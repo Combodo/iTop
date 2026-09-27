@@ -99,7 +99,6 @@ var oTable{{ sListIDForVarSuffix }} = $('#{{ oUIBlock.GetId() }}').DataTable({
         this.closest('.dataTables_scroll').find('.dataTables_scrollHead .ibo-datatable').attr('data-status', 'loaded');
 
         iTopDataTableTreeGrouping.setup('{{ oUIBlock.GetId() }}', this.api(), {
-            parentKey: '{{ oUIBlock.GetOption("sTreeGroupingParentKey") }}',
             ajaxUrl: '{{ oUIBlock.GetAjaxUrl() }}',
             ajaxData: {{ oUIBlock.GetJsonAjaxData() | raw }},
             initData: {{ oUIBlock.GetJsonInitDisplayData() | raw }}
@@ -545,7 +544,6 @@ $('#datatable_dlg_{{ oUIBlock.GetId() }}').DataTableSettings(aOptions{{ sListIDF
 {% if oUIBlock.GetOption('sTreeGroupingAttr') is not empty %}
 {# Tree mode: replace DataTableSettings._refresh() so "Configure this list" rebuilds
    the DataTable client-side in tree mode, instead of switching it to server-side. #}
-var sTreeParentKey{{ sListIDForVarSuffix }} = '{{ oUIBlock.GetOption("sTreeGroupingParentKey") }}';
 var oTreePlugin{{ sListIDForVarSuffix }} = $('#datatable_dlg_{{ oUIBlock.GetId() }}').data('itop-DataTableSettings');
 if (oTreePlugin{{ sListIDForVarSuffix }}) {
     oTreePlugin{{ sListIDForVarSuffix }}._refresh = function() {
@@ -606,7 +604,6 @@ if (oTreePlugin{{ sListIDForVarSuffix }}) {
                 this.attr('data-status', 'loaded');
                 this.closest('.dataTables_scroll').find('.dataTables_scrollHead .ibo-datatable').attr('data-status', 'loaded');
                 iTopDataTableTreeGrouping.setup(me.options.sListId, this.api(), {
-                    parentKey: sTreeParentKey{{ sListIDForVarSuffix }},
                     ajaxUrl: me.options.sRenderUrl,
                     ajaxData: oTreeAjaxData,
                     initData: null

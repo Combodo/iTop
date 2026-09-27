@@ -631,8 +631,6 @@ class DataTableUIBlockFactory extends AbstractUIBlockFactory
 		// Tree grouping options
 		if ($bIsTreeGroupingView) {
 			$aOptions['sTreeGroupingAttr'] = $sTreeGroupingAttr;
-			// The JS reads the parent ID from this data key in each row
-			$aOptions['sTreeGroupingParentKey'] = $sTreeGroupingAlias.'/'.$sTreeGroupingAttr.'/raw';
 		}
 
 		$oDataTable->SetOptions($aOptions);
@@ -647,7 +645,7 @@ class DataTableUIBlockFactory extends AbstractUIBlockFactory
 		]);
 		$oDataTable->SetDisplayColumns($aColumnDefinition);
 		$oDataTable->SetResultColumns($oCustomSettings->aColumns);
-		$oDataTable->SetInitDisplayData(AjaxRenderController::GetDataForTable($oSet, $aClassAliases, $aColumnsToLoad, $sIdName, $aExtraParams));
+		$oDataTable->SetInitDisplayData(AjaxRenderController::GetDataForTable($oSet, $aClassAliases, $aColumnsToLoad, $sIdName, $aExtraParams, 1, $sTreeGroupingAttr));
 
 		// row actions
 		if (isset($aExtraParams['row_actions'])) {

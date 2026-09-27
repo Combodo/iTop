@@ -10,6 +10,12 @@
 var iTopDataTableTreeGrouping = (function ($) {
 	'use strict';
 
+	// Keys of the row data computed server-side, must be kept in sync. with DataTableTreeGrouping::ROW_KEY_* PHP constants
+	// - ID of the tree node (object of the main class)
+	var ROW_KEY_NODE_ID = '@tree_node_id';
+	// - ID of the parent tree node, which is the nearest ancestor displayed in the list (0 if none)
+	var ROW_KEY_PARENT_NODE_ID = '@tree_parent_node_id';
+
 	// Inject CSS once
 	var bCssInjected = false;
 	function _injectCss() {
@@ -70,17 +76,16 @@ var iTopDataTableTreeGrouping = (function ($) {
 	/**
 	 * Build node map and parent-child relationships from flat data.
 	 *
-	 * @param {Array}  aData      - flat row array (each item must have an 'id' field)
-	 * @param {string} sParentKey - data key that holds the parent object ID (e.g. "MyClass/parent_id/raw")
+	 * @param {Array}  aData      - flat row array (each item must have the ROW_KEY_NODE_ID and ROW_KEY_PARENT_NODE_ID fields)
 	 * @returns {{roots: Array, nodeMap: Object}}
 	 */
-	function _buildTree(aData, sParentKey) {
+	function _buildTree(aData) {
 		var oNodeMap = {};
 		var aRoots = [];
 
 		// First pass: create a node for every row
 		aData.forEach(function (oRow) {
-			oNodeMap[String(oRow.id)] = $.extend(true, {}, oRow, {
+			oNodeMap[String(oRow[ROW_KEY_NODE_ID])] = $.extend(true, {}, oRow, {
 				_itop_children: [],
 				_itop_has_children: false,
 				_itop_parent_node_id: null,
@@ -90,8 +95,8 @@ var iTopDataTableTreeGrouping = (function ($) {
 
 		// Second pass: wire parent ↔ child links
 		aData.forEach(function (oRow) {
-			var sId = String(oRow.id);
-			var sParentId = String(oRow[sParentKey] || '');
+			var sId = String(oRow[ROW_KEY_NODE_ID]);
+			var sParentId = String(oRow[ROW_KEY_PARENT_NODE_ID] || '');
 
 			if (sParentId && sParentId !== '0' && sParentId !== sId && oNodeMap[sParentId]) {
 				oNodeMap[sParentId]._itop_children.push(oNodeMap[sId]);
@@ -156,8 +161,6 @@ var iTopDataTableTreeGrouping = (function ($) {
 	 * @param {string}         sTableId  - DOM id of the <table> element (without #)
 	 * @param {DataTables.Api} oDt       - DataTables API instance
 	 * @param {Object}         oConfig
-	 * @param {string}         oConfig.parentKey  - data key for parent ID
-	 *                                              (e.g. "MyClass/parent_id/raw")
 	 * @param {string}         oConfig.ajaxUrl    - URL used to refresh data
 	 * @param {Object}         oConfig.ajaxData   - POST params for the search operation
 	 * @param {Object}         oConfig.initData   - pre-loaded server data
@@ -177,7 +180,7 @@ var iTopDataTableTreeGrouping = (function ($) {
 
 		// ── Rebuild tree from oState.allData ──────────────────────────────────────
 		function _rebuild() {
-			var oTree = _buildTree(oState.allData, oConfig.parentKey);
+			var oTree = _buildTree(oState.allData);
 			oState.nodeMap = oTree.nodeMap;
 			oState.sortedData = _flattenTree(oTree.roots, 0);
 		}
@@ -224,7 +227,7 @@ var iTopDataTableTreeGrouping = (function ($) {
 				$(oTr).addClass('ibo-datatable--tree-processed');
 
 				var iDepth = oData._itop_depth || 0;
-				var sNodeId = String(oData.id);
+				var sNodeId = String(oData[ROW_KEY_NODE_ID]);
 				var $firstCell = $(oTr).find('td').eq(0);
 
 				// Indentation spacer

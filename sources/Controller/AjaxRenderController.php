@@ -56,6 +56,7 @@ class AjaxRenderController
 	 * @param string $sIdName
 	 * @param array $aExtraParams
 	 * @param int $iDrawNumber
+	 * @param string $sTreeGroupingAttr Hierarchical key of the main class to group the list on as a tree (must be loaded in the set), in which case each row gets its tree node ID and parent node ID. Empty for a regular list. {@see \Combodo\iTop\Application\UI\Base\Component\DataTable\DataTableTreeGrouping}
 	 *
 	 * @return mixed
 	 * @throws \CoreException
@@ -64,7 +65,7 @@ class AjaxRenderController
 	 * @throws \MySQLException
 	 * @throws \MySQLHasGoneAwayException
 	 */
-	public static function GetDataForTable(DBObjectSet $oSet, array $aClassAliases, array $aColumnsLoad, string $sIdName = "", array $aExtraParams = [], int $iDrawNumber = 1)
+	public static function GetDataForTable(DBObjectSet $oSet, array $aClassAliases, array $aColumnsLoad, string $sIdName = "", array $aExtraParams = [], int $iDrawNumber = 1, string $sTreeGroupingAttr = '')
 	{
 		if (isset($aExtraParams['show_obsolete_data'])) {
 			$bShowObsoleteData = $aExtraParams['show_obsolete_data'];
@@ -91,6 +92,9 @@ class AjaxRenderController
 		$aResult["recordsTotal"] = $iCount;
 		$aResult["recordsFiltered"] = $aResult["recordsTotal"] ;
 		$aResult["data"] = [];
+		// Tree grouping: Parent ID of each object of the main class, to compute the tree structure once all rows are known
+		$sTreeGroupingAlias = $oSet->GetClassAlias();
+		$aTreeGroupingParentIds = [];
 		while ($aObject = $oSet->FetchAssoc()) {
 			$aObj = [];
 			foreach ($aClassAliases as $sAlias => $sClass) {
@@ -154,7 +158,23 @@ class AjaxRenderController
 						throw new Exception(Dict::Format('UI:Error:AnErrorOccuredWhileRunningTheQuery_Message', $oSet->GetFilter()->ToOQL()));
 					}
 				}
+				if (utils::IsNotNullOrEmptyString($sTreeGroupingAttr) && isset($aObject[$sTreeGroupingAlias])) {
+					$aTreeGroupingParentIds[$aObject[$sTreeGroupingAlias]->GetKey()] = $aObject[$sTreeGroupingAlias]->Get($sTreeGroupingAttr);
+				}
 				array_push($aResult["data"], $aObj);
+			}
+		}
+
+		// Tree grouping: Attach each row to its nearest ancestor displayed in the list
+		if (count($aTreeGroupingParentIds) > 0) {
+			$aNearestAncestorIds = DataTableTreeGrouping::ComputeNearestDisplayedAncestors($oSet->GetClass(), $sTreeGroupingAttr, $aTreeGroupingParentIds);
+			foreach ($aResult["data"] as $iRowIndex => $aRow) {
+				if (false === isset($aRow[$sTreeGroupingAlias."/_key_/raw"])) {
+					continue;
+				}
+				$iNodeId = (int) $aRow[$sTreeGroupingAlias."/_key_/raw"];
+				$aResult["data"][$iRowIndex][DataTableTreeGrouping::ROW_KEY_NODE_ID] = $iNodeId;
+				$aResult["data"][$iRowIndex][DataTableTreeGrouping::ROW_KEY_PARENT_NODE_ID] = $aNearestAncestorIds[$iNodeId] ?? 0;
 			}
 		}
 
@@ -524,7 +544,7 @@ class AjaxRenderController
 		$oSet = new DBObjectSet($oFilter, $aOrderBy, $aQueryParams, null, $iEnd - $iStart, $iStart);
 		$oSet->OptimizeColumnLoad($aColumnsLoad);
 
-		return self::GetDataForTable($oSet, $aClassAliases, $aColumnsLoad, $sIdName, $aExtraParams, $iDrawNumber);
+		return self::GetDataForTable($oSet, $aClassAliases, $aColumnsLoad, $sIdName, $aExtraParams, $iDrawNumber, $sTreeGroupingAttr);
 	}
 
 	/**

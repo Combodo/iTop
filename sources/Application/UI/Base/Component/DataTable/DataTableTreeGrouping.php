@@ -7,6 +7,7 @@
 
 namespace Combodo\iTop\Application\UI\Base\Component\DataTable;
 
+use DBObjectSearch;
 use DBObjectSet;
 use DBSearch;
 use IssueLog;
@@ -28,6 +29,11 @@ class DataTableTreeGrouping
 {
 	/** @var string Configuration parameter for the maximum number of objects of a list to display it as a tree */
 	public const CONFIG_MAX_OBJECTS = 'list.tree_grouping.max_objects';
+
+	/** @var string Key of the row data holding the ID of the tree node (object of the main class), must be kept in sync. with the JS plugin */
+	public const ROW_KEY_NODE_ID = '@tree_node_id';
+	/** @var string Key of the row data holding the ID of the parent tree node (nearest ancestor displayed in the list, 0 if none), must be kept in sync. with the JS plugin */
+	public const ROW_KEY_PARENT_NODE_ID = '@tree_parent_node_id';
 
 	/**
 	 * @return int Maximum number of objects of a list to display it as a tree, 0 meaning no limit
@@ -144,5 +150,93 @@ class DataTableTreeGrouping
 		}
 
 		return $sApplicableAttCode;
+	}
+
+	/**
+	 * Compute for each object of a list its nearest ancestor that is also displayed in the list.
+	 * This way, an object whose parent is not displayed (filtered out, obsolete, not allowed, ...) is attached to its nearest displayed ancestor instead of the root of the tree.
+	 *
+	 * @param string $sClass Class of the objects of the list
+	 * @param string $sAttCode Hierarchical key of $sClass used to group the list
+	 * @param array $aParentIds Objects displayed in the list, as [object ID => parent ID (value of $sAttCode)]
+	 *
+	 * @return array Nearest ancestor displayed in the list of each object of $aParentIds, as [object ID => ancestor ID], 0 if there is none
+	 * @throws \ArchivedObjectException
+	 * @throws \CoreException
+	 * @throws \CoreUnexpectedValue
+	 * @throws \MySQLException
+	 */
+	public static function ComputeNearestDisplayedAncestors(string $sClass, string $sAttCode, array $aParentIds): array
+	{
+		// Parent ID of each object known so far, including the ancestors that are not displayed
+		$aKnownParentIds = [];
+		foreach ($aParentIds as $iId => $iParentId) {
+			$aKnownParentIds[(int) $iId] = (int) $iParentId;
+		}
+		$aDisplayedIds = $aKnownParentIds;
+
+		// Retrieve the ancestors that are not displayed, level by level, until reaching displayed ones or roots.
+		// Note: User rights are not applied as the user might not be allowed to read some intermediate ancestors, but only IDs of displayed objects are returned
+		$sTargetClass = MetaModel::GetAttributeDef($sClass, $sAttCode)->GetTargetClass();
+		$aIdsToRetrieve = static::GetUnknownAncestorIds($aKnownParentIds);
+		while (count($aIdsToRetrieve) > 0) {
+			$oSearch = new DBObjectSearch($sTargetClass);
+			$oSearch->AllowAllData();
+			$oSearch->SetShowObsoleteData(true);
+			$oSearch->SetArchiveMode(true);
+			$oSearch->AddCondition('id', $aIdsToRetrieve, 'IN');
+
+			$oSet = new DBObjectSet($oSearch);
+			$oSet->OptimizeColumnLoad([$oSearch->GetClassAlias() => [$sAttCode]]);
+			while ($oObject = $oSet->Fetch()) {
+				$aKnownParentIds[(int) $oObject->GetKey()] = (int) $oObject->Get($sAttCode);
+			}
+
+			// Ancestors that could not be retrieved (eg. inconsistent data) are considered as roots
+			foreach ($aIdsToRetrieve as $iId) {
+				if (false === array_key_exists($iId, $aKnownParentIds)) {
+					$aKnownParentIds[$iId] = 0;
+				}
+			}
+
+			$aIdsToRetrieve = static::GetUnknownAncestorIds($aKnownParentIds);
+		}
+
+		// Walk up the ancestors of each displayed object until finding a displayed one
+		$aNearestAncestorIds = [];
+		foreach ($aDisplayedIds as $iId => $iParentId) {
+			$iAncestorId = $iParentId;
+			$aVisitedIds = [$iId => true];
+			while (($iAncestorId !== 0) && (false === array_key_exists($iAncestorId, $aDisplayedIds))) {
+				// Protection against loops, which should not be possible with a hierarchical key
+				if (array_key_exists($iAncestorId, $aVisitedIds)) {
+					$iAncestorId = 0;
+					break;
+				}
+				$aVisitedIds[$iAncestorId] = true;
+				$iAncestorId = $aKnownParentIds[$iAncestorId] ?? 0;
+			}
+
+			$aNearestAncestorIds[$iId] = ($iAncestorId === $iId) ? 0 : $iAncestorId;
+		}
+
+		return $aNearestAncestorIds;
+	}
+
+	/**
+	 * @param array $aKnownParentIds Parent ID of objects, as [object ID => parent ID]
+	 *
+	 * @return int[] IDs of the parents that are not part of $aKnownParentIds yet
+	 */
+	protected static function GetUnknownAncestorIds(array $aKnownParentIds): array
+	{
+		$aUnknownIds = [];
+		foreach ($aKnownParentIds as $iParentId) {
+			if (($iParentId !== 0) && (false === array_key_exists($iParentId, $aKnownParentIds))) {
+				$aUnknownIds[$iParentId] = $iParentId;
+			}
+		}
+
+		return array_values($aUnknownIds);
 	}
 }
