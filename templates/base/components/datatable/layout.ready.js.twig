@@ -26,9 +26,10 @@ var oTable{{ sListIDForVarSuffix }} = $('#{{ oUIBlock.GetId() }}').DataTable({
         search: "{{ 'UI:Datatables:Language:Search'|dict_s }}",
         lengthMenu: "{{ 'UI:Datatables:Language:LengthMenu'|dict_s }}",
         zeroRecords: "{{ 'UI:Datatables:Language:ZeroRecords'|dict_s }}",
-        info: "{{ 'UI:Datatables:Language:Info'|dict_s }}",
+        {# Always display the total number of objects, even when some nodes are collapsed #}
+        info: "{{ 'UI:Datatables:Language:Info'|dict_s|replace({'_TOTAL_': '_MAX_'}) }}",
         infoEmpty: "{{ 'UI:Datatables:Language:InfoEmpty'|dict_s }}",
-        infoFiltered: "({{ 'UI:Datatables:Language:InfoFiltered'|dict_s }})",
+        infoFiltered: "",
         emptyTable: "{{ 'UI:Datatables:Language:EmptyTable'|dict_s }}",
         errorMessage: "{{ 'UI:Datatables:Language:Error'|dict_s }}",
         buttonOk: "{{ 'UI:Button:Ok'|dict_s }}",
@@ -48,7 +49,8 @@ var oTable{{ sListIDForVarSuffix }} = $('#{{ oUIBlock.GetId() }}').DataTable({
     ordering: false,
     dom: "<'ibo-datatable--toolbar'<'ibo-datatable--toolbar-left'><'ibo-datatable--toolbar-right' i>>t",
     rowId: "id",
-    filter: false,
+    {# Searching is used to hide the descendants of the collapsed nodes, no search input is displayed #}
+    searching: true,
     retrieve: true,
     destroy: true,
     processing: false,

@@ -49,89 +49,107 @@ var iTopDataTableTreeGrouping = (function ($) {
 	}
 
 	/**
-	 * Build node map and parent-child relationships from flat data.
+	 * Build the tree structure of the rows
 	 *
-	 * @param {Array}  aData      - flat row array (each item must have the ROW_KEY_NODE_ID and ROW_KEY_PARENT_NODE_ID fields)
-	 * @returns {{roots: Array, nodeMap: Object}}
+	 * @param {Array} aRows - Rows as returned by the server, in the server order. Each one must have the ROW_KEY_NODE_ID and ROW_KEY_PARENT_NODE_ID fields
+	 * @returns {{rows: Array, nodes: Object}} Rows in display order (depth-first, siblings keeping the server order) and nodes by ID as {row, parentId, childIds, depth}
 	 */
-	function _buildTree(aData) {
-		var oNodeMap = {};
-		var aRoots = [];
-
-		// First pass: create a node for every row
-		aData.forEach(function (oRow) {
-			oNodeMap[String(oRow[ROW_KEY_NODE_ID])] = $.extend(true, {}, oRow, {
-				_itop_children: [],
-				_itop_has_children: false,
-				_itop_parent_node_id: null,
-				_itop_depth: 0
-			});
+	function _buildTree(aRows) {
+		var oNodes = {};
+		aRows.forEach(function (oRow) {
+			oNodes[String(oRow[ROW_KEY_NODE_ID])] = {row: oRow, parentId: null, childIds: [], depth: 0};
 		});
 
-		// Second pass: wire parent ↔ child links
-		aData.forEach(function (oRow) {
+		var aRootIds = [];
+		aRows.forEach(function (oRow) {
 			var sId = String(oRow[ROW_KEY_NODE_ID]);
-			var sParentId = String(oRow[ROW_KEY_PARENT_NODE_ID] || '');
-
-			if (sParentId && sParentId !== '0' && sParentId !== sId && oNodeMap[sParentId]) {
-				oNodeMap[sParentId]._itop_children.push(oNodeMap[sId]);
-				oNodeMap[sParentId]._itop_has_children = true;
-				oNodeMap[sId]._itop_parent_node_id = sParentId;
+			var sParentId = String(oRow[ROW_KEY_PARENT_NODE_ID] || 0);
+			if ((sParentId !== '0') && (sParentId !== sId) && oNodes.hasOwnProperty(sParentId)) {
+				oNodes[sParentId].childIds.push(sId);
+				oNodes[sId].parentId = sParentId;
 			} else {
-				aRoots.push(oNodeMap[sId]);
+				aRootIds.push(sId);
 			}
 		});
 
-		return {roots: aRoots, nodeMap: oNodeMap};
-	}
-
-	/**
-	 * Flatten the tree in depth-first order, preserving the server-side sort order of siblings.
-	 *
-	 * @param {Array}  aNodes - nodes at the current level (roots or children)
-	 * @param {number} iDepth - depth of these nodes (0 = root)
-	 * @returns {Array} - flat list in display order
-	 */
-	function _flattenTree(aNodes, iDepth) {
-		var aResult = [];
-		aNodes.forEach(function (oNode) {
-			oNode._itop_depth = iDepth;
-			aResult.push(oNode);
-			if (oNode._itop_children.length > 0) {
-				aResult = aResult.concat(_flattenTree(oNode._itop_children, iDepth + 1));
-			}
-		});
-		return aResult;
-	}
-
-	/**
-	 * Filter the sorted flat list to hide descendants of collapsed nodes.
-	 *
-	 * @param {Array}  aSortedData - full DFS-ordered flat list
-	 * @param {Object} oNodeMap    - {id → node} map
-	 * @param {Set}    oCollapsed  - set of collapsed node IDs
-	 * @returns {Array}
-	 */
-	function _getVisibleData(aSortedData, oNodeMap, oCollapsed) {
-		return aSortedData.filter(function (oRow) {
-			var sParentId = oRow._itop_parent_node_id;
-			while (sParentId) {
-				if (oCollapsed.has(sParentId)) {
-					return false;
+		var aOrderedRows = [];
+		var oVisitedIds = {};
+		// Iterative depth-first traversal (no recursion limit), children being stacked in reverse order to be visited in the server order
+		var fnVisit = function (sRootId) {
+			var aStack = [{id: sRootId, depth: 0}];
+			while (aStack.length > 0) {
+				var oItem = aStack.pop();
+				if (oVisitedIds.hasOwnProperty(oItem.id)) {
+					continue;
 				}
-				var oParent = oNodeMap[sParentId];
-				sParentId = oParent ? oParent._itop_parent_node_id : null;
+				oVisitedIds[oItem.id] = true;
+
+				var oNode = oNodes[oItem.id];
+				oNode.depth = oItem.depth;
+				aOrderedRows.push(oNode.row);
+				for (var iIdx = oNode.childIds.length - 1; iIdx >= 0; iIdx--) {
+					aStack.push({id: oNode.childIds[iIdx], depth: oItem.depth + 1});
+				}
 			}
-			return true;
+		};
+		aRootIds.forEach(fnVisit);
+
+		// Nodes that cannot be reached from a root are part of a loop, which should not be possible with a hierarchical key.
+		// Display them as roots instead of losing them, detaching them from their parent to break the loop.
+		aRows.forEach(function (oRow) {
+			var sId = String(oRow[ROW_KEY_NODE_ID]);
+			if (oVisitedIds.hasOwnProperty(sId)) {
+				return;
+			}
+			var oNode = oNodes[sId];
+			var oParentNode = oNodes[oNode.parentId];
+			oParentNode.childIds.splice(oParentNode.childIds.indexOf(sId), 1);
+			oNode.parentId = null;
+			fnVisit(sId);
 		});
+
+		return {rows: aOrderedRows, nodes: oNodes};
+	}
+
+	/**
+	 * @param {Object} oState - Tree state of the table
+	 * @param {string} sNodeId
+	 * @returns {boolean} True if one of the ancestors of the node is collapsed
+	 */
+	function _hasCollapsedAncestor(oState, sNodeId) {
+		var oNode = oState.nodes[sNodeId];
+		var sParentId = (oNode !== undefined) ? oNode.parentId : null;
+		while (sParentId !== null) {
+			if (oState.collapsed.has(sParentId)) {
+				return true;
+			}
+			sParentId = oState.nodes[sParentId].parentId;
+		}
+
+		return false;
+	}
+
+	// Hide the descendants of the collapsed nodes of tables in tree mode, without rebuilding their rows (which keeps their selection).
+	// Note: Registered only once for all tables, even if this file is loaded several times
+	var fnSearch = function (oSettings, aSearchData, iDataIndex, oRowData) {
+		var oState = oSettings._iTopTreeGrouping;
+		if (oState === undefined) {
+			return true;
+		}
+
+		return false === _hasCollapsedAncestor(oState, String(oRowData[ROW_KEY_NODE_ID]));
+	};
+	fnSearch.bIsiTopTreeGrouping = true;
+	if (false === $.fn.dataTable.ext.search.some(function (fnExistingSearch) { return fnExistingSearch.bIsiTopTreeGrouping === true; })) {
+		$.fn.dataTable.ext.search.push(fnSearch);
 	}
 
 	/**
 	 * Initialize hierarchical mode for an already-created DataTable.
 	 *
 	 * The DataTable must have been created with serverSide:false, paging:false,
-	 * ordering:false, and data:[].  This function populates it with tree-structured
-	 * data and wires up collapse/expand and column-sort interactions.
+	 * ordering:false, searching:true (to filter the collapsed nodes) and data:[].
+	 * This function populates it with tree-structured data and wires up collapse/expand and column-sort interactions.
 	 *
 	 * @param {string}         sTableId  - DOM id of the <table> element (without #)
 	 * @param {DataTables.Api} oDt       - DataTables API instance
@@ -143,9 +161,9 @@ var iTopDataTableTreeGrouping = (function ($) {
 	 */
 	function setup(sTableId, oDt, oConfig) {
 		var oState = {
-			allData: [],
-			sortedData: [],
-			nodeMap: {},
+			// Nodes by ID, see _buildTree()
+			nodes: {},
+			// IDs of the collapsed nodes
 			collapsed: new Set(),
 			sortColIndex: -1,
 			sortDir: 'asc',
@@ -153,11 +171,25 @@ var iTopDataTableTreeGrouping = (function ($) {
 			xhr: null
 		};
 
-		// ── Rebuild tree from oState.allData ──────────────────────────────────────
-		function _rebuild() {
-			var oTree = _buildTree(oState.allData);
-			oState.nodeMap = oTree.nodeMap;
-			oState.sortedData = _flattenTree(oTree.roots, 0);
+		oDt.settings()[0]._iTopTreeGrouping = oState;
+
+		// ── (Re)load the table with rows from the server ─────────────────────────
+		function _loadRows(aRows) {
+			var oTree = _buildTree(aRows);
+			oState.nodes = oTree.nodes;
+			// Forget collapsed nodes that no longer exist or no longer have children
+			oState.collapsed.forEach(function (sNodeId) {
+				if ((false === oTree.nodes.hasOwnProperty(sNodeId)) || (oTree.nodes[sNodeId].childIds.length === 0)) {
+					oState.collapsed.delete(sNodeId);
+				}
+			});
+
+			oDt.clear();
+			oDt.rows.add(oTree.rows);
+			oDt.draw();
+
+			// Update the count of objects in the panel, as regular lists do with the server response
+			$('#' + sTableId).closest('.ibo-panel').find('.ibo-datatable--result-count').html(aRows.length);
 		}
 
 		// ── Fetch sorted data from server and rebuild tree ────────────────────────
@@ -182,12 +214,10 @@ var iTopDataTableTreeGrouping = (function ($) {
 			oState.xhr = oXhr;
 			oXhr
 				.done(function (oResponse) {
-					oState.allData = (oResponse && oResponse.data) ? oResponse.data : [];
 					if (bResetCollapsed) {
-						oState.collapsed = new Set();
+						oState.collapsed.clear();
 					}
-					_rebuild();
-					_redraw();
+					_loadRows((oResponse && oResponse.data) ? oResponse.data : []);
 				})
 				.fail(function (oFailedXhr, sTextStatus) {
 					if (sTextStatus === 'abort') {
@@ -203,40 +233,39 @@ var iTopDataTableTreeGrouping = (function ($) {
 				});
 		}
 
-		// ── Update DataTable with currently visible rows ───────────────────────────
-		function _redraw() {
-			var aVisible = _getVisibleData(oState.sortedData, oState.nodeMap, oState.collapsed);
-			oDt.clear();
-			oDt.rows.add(aVisible);
-			oDt.draw(false);
-		}
-
-		// ── Add indent spacer + toggle button to the first cell of each row ───────
+		// ── Add indent spacer + toggle button to the first cell of each row, and sync. togglers with the state ──
 		function _applyTreeUi() {
 			oDt.rows().every(function () {
 				var oTr = this.node();
-				var oData = this.data();
-				if (!oTr || $(oTr).hasClass('ibo-datatable--tree-processed')) {
+				var sNodeId = String(this.data()[ROW_KEY_NODE_ID]);
+				var oNode = oState.nodes[sNodeId];
+				if (!oTr || (oNode === undefined)) {
 					return;
 				}
-				$(oTr).addClass('ibo-datatable--tree-processed');
 
-				var iDepth = oData._itop_depth || 0;
-				var sNodeId = String(oData[ROW_KEY_NODE_ID]);
-				var $firstCell = $(oTr).find('td').eq(0);
+				var $tr = $(oTr);
+				if (false === $tr.hasClass('ibo-datatable--tree-processed')) {
+					$tr.addClass('ibo-datatable--tree-processed');
 
-				// Indentation spacer, its width depends on the depth (see SCSS)
-				var $spacer = $('<span class="ibo-datatable--tree-spacer"></span>')
-					.css('--ibo-datatable--tree-depth', iDepth);
+					// Indentation spacer, its width depends on the depth (see SCSS)
+					var $spacer = $('<span class="ibo-datatable--tree-spacer"></span>')
+						.css('--ibo-datatable--tree-depth', oNode.depth);
+					var $firstCell = $tr.find('td').eq(0);
+					if (oNode.childIds.length > 0) {
+						var $toggle = $('<span></span>')
+							.addClass('ibo-datatable--tree-toggle fas')
+							.attr('data-node-id', sNodeId);
+						$firstCell.prepend($toggle).prepend($spacer);
+					} else {
+						$firstCell.prepend($('<span class="ibo-datatable--tree-leaf"></span>')).prepend($spacer);
+					}
+				}
 
-				if (oData._itop_has_children) {
+				if (oNode.childIds.length > 0) {
 					var bCollapsed = oState.collapsed.has(sNodeId);
-					var $toggle = $('<span></span>')
-						.addClass('ibo-datatable--tree-toggle fas ' + (bCollapsed ? 'fa-caret-right' : 'fa-caret-down'))
-						.attr('data-node-id', sNodeId);
-					$firstCell.prepend($toggle).prepend($spacer);
-				} else {
-					$firstCell.prepend($('<span class="ibo-datatable--tree-leaf"></span>')).prepend($spacer);
+					$tr.find('.ibo-datatable--tree-toggle')
+						.toggleClass('fa-caret-right', bCollapsed)
+						.toggleClass('fa-caret-down', !bCollapsed);
 				}
 			});
 		}
@@ -300,7 +329,8 @@ var iTopDataTableTreeGrouping = (function ($) {
 			} else {
 				oState.collapsed.add(sNodeId);
 			}
-			_redraw();
+			// Descendants of the collapsed nodes are filtered by the search function
+			oDt.draw(false);
 		});
 
 		// ── Event: apply tree UI after every DataTable draw ───────────────────────
@@ -314,12 +344,7 @@ var iTopDataTableTreeGrouping = (function ($) {
 		});
 
 		// ── Bootstrap with pre-loaded initData (no extra round-trip needed) ───────
-		if (oConfig.initData && Array.isArray(oConfig.initData.data)) {
-			oState.allData = oConfig.initData.data;
-		}
-
-		_rebuild();
-		_redraw();
+		_loadRows((oConfig.initData && Array.isArray(oConfig.initData.data)) ? oConfig.initData.data : []);
 		_attachSortHandlers();
 	}
 
