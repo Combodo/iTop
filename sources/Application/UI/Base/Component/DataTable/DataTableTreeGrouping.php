@@ -7,6 +7,7 @@
 
 namespace Combodo\iTop\Application\UI\Base\Component\DataTable;
 
+use DBObjectSet;
 use DBSearch;
 use IssueLog;
 use LogChannels;
@@ -25,6 +26,29 @@ use utils;
  */
 class DataTableTreeGrouping
 {
+	/** @var string Configuration parameter for the maximum number of objects of a list to display it as a tree */
+	public const CONFIG_MAX_OBJECTS = 'list.tree_grouping.max_objects';
+
+	/**
+	 * @return int Maximum number of objects of a list to display it as a tree, 0 meaning no limit
+	 */
+	public static function GetMaxObjects(): int
+	{
+		return max(0, (int) MetaModel::GetConfig()->Get(static::CONFIG_MAX_OBJECTS));
+	}
+
+	/**
+	 * @param int $iCount Number of objects of the list
+	 *
+	 * @return bool True if a list of $iCount objects can be displayed as a tree, false if it has too many objects as they are all loaded at once
+	 */
+	public static function IsCountAllowed(int $iCount): bool
+	{
+		$iMaxObjects = static::GetMaxObjects();
+
+		return ($iMaxObjects === 0) || ($iCount <= $iMaxObjects);
+	}
+
 	/**
 	 * @param string $sClass
 	 * @param string $sAttCode
@@ -90,5 +114,35 @@ class DataTableTreeGrouping
 		}
 
 		return $sAttCode;
+	}
+
+	/**
+	 * @param \DBObjectSet $oSet Objects of the list
+	 * @param string|null $sAttCode Attribute requested to group the list as a tree
+	 *
+	 * @return string $sAttCode if the list can be grouped on it and does not have too many objects (see {@see static::IsCountAllowed()}), an empty string otherwise, meaning that the list must be displayed as a regular one
+	 */
+	public static function GetApplicableAttributeForSet(DBObjectSet $oSet, ?string $sAttCode): string
+	{
+		$sApplicableAttCode = static::GetApplicableAttribute($oSet->GetFilter(), $sAttCode);
+		if ($sApplicableAttCode === '') {
+			return '';
+		}
+
+		// Count on a dedicated set, so the count is not cached in $oSet while its filter can still be modified by the caller (eg. obsolete data flag)
+		$oCountSet = new DBObjectSet($oSet->GetFilter());
+		$oCountSet->SetShowObsoleteData(utils::ShowObsoleteData());
+		$iCount = $oCountSet->Count();
+		if (false === static::IsCountAllowed($iCount)) {
+			IssueLog::Debug('Tree grouping disabled as the list has too many objects, it will be displayed as a regular list', LogChannels::DATATABLE, [
+				'class' => $oSet->GetClass(),
+				'count' => $iCount,
+				'max_objects' => static::GetMaxObjects(),
+			]);
+
+			return '';
+		}
+
+		return $sApplicableAttCode;
 	}
 }

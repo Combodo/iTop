@@ -299,8 +299,8 @@ class DataTableUIBlockFactory extends AbstractUIBlockFactory
 
 		// Initialize and check the parameters
 		$bViewLink = isset($aExtraParams['view_link']) ? $aExtraParams['view_link'] : true;
-		// Check if this is a tree grouping view, falling back to a regular list if the list cannot be grouped on the requested attribute
-		$sTreeGroupingAttr = DataTableTreeGrouping::GetApplicableAttribute($oSet->GetFilter(), $aExtraParams['tree_grouping_attr'] ?? null);
+		// Check if this is a tree grouping view, falling back to a regular list if the list cannot be grouped on the requested attribute or has too many objects
+		$sTreeGroupingAttr = DataTableTreeGrouping::GetApplicableAttributeForSet($oSet, $aExtraParams['tree_grouping_attr'] ?? null);
 		$bIsTreeGroupingView = utils::IsNotNullOrEmptyString($sTreeGroupingAttr);
 		$sTreeGroupingAlias = $oSet->GetFilter()->GetClassAlias();
 		// Check if there is a list of aliases to limit the display to...

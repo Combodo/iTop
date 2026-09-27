@@ -567,6 +567,14 @@ class Config
 			'source_of_value'     => '',
 			'show_in_conf_sample' => false,
 		],
+		'list.tree_grouping.max_objects' => [
+			'type'                => 'integer',
+			'description'         => 'Maximum number of objects of a list to display it as a tree (grouped on a hierarchical key), as all its objects are then loaded at once. Above that limit, the list is displayed as a regular paginated list. 0 means no limit.',
+			'default'             => 1000,
+			'value'               => 1000,
+			'source_of_value'     => '',
+			'show_in_conf_sample' => false,
+		],
 		'tag_set_item_separator' => [
 			'type' => 'string',
 			'description' => 'Tag set from string: tag label separator',
