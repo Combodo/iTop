@@ -1,8 +1,12 @@
 /**
  * Tree grouping for iTop DataTables.
  *
- * Activated when a DataTable has the 'sTreeGroupingAttr' option set.
- * Transforms a flat list of objects into an expandable/collapsible tree grouped by parent ID.
+ * Displays the objects of a list as an expandable / collapsible tree, grouped on a hierarchical key of their class (see DataTableTreeGrouping PHP class).
+ * - All objects are loaded at once (no pagination), each row having its tree node ID and the ID of its nearest ancestor displayed in the list, computed server-side
+ * - Siblings are displayed in the server order, sorting by clicking on a header fetches the rows again from the server
+ * - Descendants of the collapsed nodes are hidden through a DataTables search function, so rows are never rebuilt
+ *
+ * Usage: Apply the tree mode on the DataTable options with ApplyTreeModeOptions() before creating the table, then call Setup() once it is initialized (initComplete).
  *
  * @copyright Copyright (C) 2010-2024 Combodo SAS
  * @license   http://opensource.org/licenses/AGPL-3.0
@@ -145,22 +149,62 @@ var iTopDataTableTreeGrouping = (function ($) {
 	}
 
 	/**
-	 * Initialize hierarchical mode for an already-created DataTable.
+	 * Apply the tree mode on the options of a DataTable (of a regular list), before creating it
 	 *
-	 * The DataTable must have been created with serverSide:false, paging:false,
-	 * ordering:false, searching:true (to filter the collapsed nodes) and data:[].
-	 * This function populates it with tree-structured data and wires up collapse/expand and column-sort interactions.
-	 *
-	 * @param {string}         sTableId  - DOM id of the <table> element (without #)
-	 * @param {DataTables.Api} oDt       - DataTables API instance
-	 * @param {Object}         oConfig
-	 * @param {string}         oConfig.ajaxUrl    - URL used to refresh data
-	 * @param {Object}         oConfig.ajaxData   - POST params for the search operation
-	 * @param {Object}         oConfig.initData   - pre-loaded server data
-	 *                                              ({draw, recordsTotal, data:[…]})
-	 * @param {Object}         oConfig.labels     - localized labels of the togglers and toolbar buttons: {expand, collapse, expandAll, collapseAll}
+	 * @param {Object} aOptions - DataTable options, modified
+	 * @param {Object} oConfig - Tree grouping configuration, kept in the options for the setup
+	 * @param {string} oConfig.ajaxUrl - URL used to (re)load the rows
+	 * @param {Object} oConfig.ajaxData - POST params of the "search" operation to (re)load the rows
+	 * @param {Object|null} oConfig.initData - Pre-loaded server data ({draw, recordsTotal, data:[…]}), null to load them from the server
+	 * @param {Array} [oConfig.order] - Current sort of the rows as [column index, 'asc'|'desc'], if any
+	 * @param {number} [oConfig.treeColumnIndex] - Index of the column displaying the tree structure (default is 0, 1 if there is a selection column)
+	 * @param {Object} [oConfig.labels] - Localized labels of the togglers and toolbar buttons: {expand, collapse, expandAll, collapseAll}
+	 * @returns {Object} aOptions
 	 */
-	function setup(sTableId, oDt, oConfig) {
+	function ApplyTreeModeOptions(aOptions, oConfig) {
+		aOptions.itopTreeGrouping = oConfig;
+
+		// All rows are loaded at once by the plugin, in the tree order
+		aOptions.serverSide = false;
+		aOptions.processing = false;
+		aOptions.paging = false;
+		aOptions.data = [];
+		delete aOptions.ajax;
+		// Sorting is done server-side when clicking on the headers, DataTables must keep the tree order
+		aOptions.ordering = false;
+		// Searching is used to hide the descendants of the collapsed nodes, no search input is displayed
+		aOptions.searching = true;
+		aOptions.filter = true;
+		aOptions.dom = "<'ibo-datatable--toolbar'<'ibo-datatable--toolbar-left'><'ibo-datatable--toolbar-right' i>>t";
+		// Always count all objects, even when some nodes are collapsed
+		aOptions.language = $.extend({}, aOptions.language, {
+			info: (aOptions.language && aOptions.language.info) ? aOptions.language.info.replace('_TOTAL_', '_MAX_') : '_MAX_',
+			infoFiltered: ''
+		});
+
+		return aOptions;
+	}
+
+	/**
+	 * @param {DataTables.Api|Object} oApiOrOptions - DataTables API instance or DataTable options
+	 * @returns {boolean} True if the DataTable is (or will be) in tree grouping mode
+	 */
+	function IsEnabled(oApiOrOptions) {
+		var aOptions = (oApiOrOptions instanceof $.fn.dataTable.Api) ? oApiOrOptions.settings()[0].oInit : oApiOrOptions;
+
+		return (aOptions !== undefined) && (aOptions !== null) && (aOptions.itopTreeGrouping !== undefined);
+	}
+
+	/**
+	 * Initialize the tree mode of a DataTable created with options from ApplyTreeModeOptions(): load the rows as a tree and wire up collapse / expand and sort interactions.
+	 * Can be called several times on the same table.
+	 *
+	 * @param {DataTables.Api} oDt - DataTables API instance
+	 */
+	function Setup(oDt) {
+		var oConfig = oDt.settings()[0].oInit.itopTreeGrouping;
+		var $table = $(oDt.table().node());
+
 		var oLabels = $.extend({
 			expand: Dict.S('UI:Datatables:TreeGrouping:Expand'),
 			collapse: Dict.S('UI:Datatables:TreeGrouping:Collapse'),
@@ -173,8 +217,9 @@ var iTopDataTableTreeGrouping = (function ($) {
 			nodes: {},
 			// IDs of the collapsed nodes
 			collapsed: new Set(),
-			sortColIndex: -1,
-			sortDir: 'asc',
+			// Current sort, as sent to the server
+			sortColIndex: Array.isArray(oConfig.order) ? parseInt(oConfig.order[0], 10) : -1,
+			sortDir: (Array.isArray(oConfig.order) && (oConfig.order[1] === 'desc')) ? 'desc' : 'asc',
 			// Pending request, if any
 			xhr: null
 		};
@@ -200,10 +245,10 @@ var iTopDataTableTreeGrouping = (function ($) {
 			var bHasHierarchy = Object.keys(oTree.nodes).some(function (sNodeId) {
 				return oTree.nodes[sNodeId].childIds.length > 0;
 			});
-			$('#' + sTableId).closest('.dataTables_wrapper').find('.ibo-datatable--tree-toolbar').toggleClass('ibo-is-hidden', !bHasHierarchy);
+			$table.closest('.dataTables_wrapper').find('.ibo-datatable--tree-toolbar').toggleClass('ibo-is-hidden', !bHasHierarchy);
 
 			// Update the count of objects in the panel, as regular lists do with the server response
-			$('#' + sTableId).closest('.ibo-panel').find('.ibo-datatable--result-count').html(aRows.length);
+			$table.closest('.ibo-panel').find('.ibo-datatable--result-count').html(aRows.length);
 		}
 
 		// ── Fetch sorted data from server and rebuild tree ────────────────────────
@@ -214,7 +259,7 @@ var iTopDataTableTreeGrouping = (function ($) {
 			if (oState.sortColIndex >= 0) {
 				oParams.order = [{column: oState.sortColIndex, dir: oState.sortDir}];
 			}
-			var $wrapper = $('#' + sTableId).closest('.dataTables_wrapper');
+			var $wrapper = $table.closest('.dataTables_wrapper');
 			$wrapper.block({
 				message: '<i class="fa fa-sync-alt fa-spin fa-fw"></i>',
 				css: {border: '0px'}
@@ -264,15 +309,15 @@ var iTopDataTableTreeGrouping = (function ($) {
 					// Indentation spacer, its width depends on the depth (see SCSS)
 					var $spacer = $('<span class="ibo-datatable--tree-spacer"></span>')
 						.css('--ibo-datatable--tree-depth', oNode.depth);
-					var $firstCell = $tr.find('td').eq(0);
+					var $treeCell = $tr.find('td').eq(oConfig.treeColumnIndex || 0);
 					if (oNode.childIds.length > 0) {
 						var $toggle = $('<button type="button"></button>')
 							.addClass('ibo-datatable--tree-toggle')
 							.attr('data-node-id', sNodeId)
 							.append('<span class="fas" aria-hidden="true"></span>');
-						$firstCell.prepend($toggle).prepend($spacer);
+						$treeCell.prepend($toggle).prepend($spacer);
 					} else {
-						$firstCell.prepend($('<span class="ibo-datatable--tree-leaf"></span>')).prepend($spacer);
+						$treeCell.prepend($('<span class="ibo-datatable--tree-leaf"></span>')).prepend($spacer);
 					}
 				}
 
@@ -307,7 +352,7 @@ var iTopDataTableTreeGrouping = (function ($) {
 
 		// ── Add the "Expand all" / "Collapse all" buttons in the toolbar above the table ──
 		function _addToolbarButtons() {
-			var $toolbar = $('#' + sTableId).closest('.dataTables_wrapper').find('.ibo-datatable--toolbar-left').first();
+			var $toolbar = $table.closest('.dataTables_wrapper').find('.ibo-datatable--toolbar-left').first();
 			$toolbar.find('.ibo-datatable--tree-toolbar').remove();
 
 			var fnMakeButton = function (sLabel, sIconClass, fnOnClick) {
@@ -328,25 +373,36 @@ var iTopDataTableTreeGrouping = (function ($) {
 			// DataTables with scrollX duplicates the header; the user sees/clicks the
 			// copy in .dataTables_scrollHead.  Attach there first, fall back to the
 			// table's own <thead> if no wrapper exists.
-			var $wrapper = $('#' + sTableId).closest('.dataTables_wrapper');
+			var $wrapper = $table.closest('.dataTables_wrapper');
 			var $ths = $wrapper.find('.dataTables_scrollHead thead th');
 			if ($ths.length === 0) {
-				$ths = $('#' + sTableId + ' thead th');
+				$ths = $table.find('thead th');
 			}
 
-			// Reuse the DataTables native classes so sorting indicators look the same as for a regular list
+			// Reuse the DataTables native classes so sorting indicators look the same as for a regular list.
+			// Note: Columns that cannot be sorted in a regular list (selection, row actions) cannot be sorted either here.
+			// Note: DataTables marks all columns as not sortable as ordering is disabled, so we rely on the columns definition
 			var oSettings = oDt.settings()[0];
+			var aColumnsDefinition = oSettings.oInit.columns || oSettings.oInit.aoColumns || [];
+			var fnIsSortable = function (iColIndex) {
+				var oColumnDefinition = aColumnsDefinition[iColIndex];
+				return (oColumnDefinition !== undefined) && (oColumnDefinition !== null)
+					&& (oColumnDefinition.orderable !== false) && (oColumnDefinition.sortable !== false) && (oColumnDefinition.bSortable !== false);
+			};
 			$ths.each(function (iIdx) {
-				var oCol = oSettings.aoColumns[iIdx];
-				if (oCol && typeof oCol.mData === 'string') {
-					$(this).addClass('sorting');
+				if (fnIsSortable(iIdx)) {
+					$(this).removeClass('sorting_disabled').addClass('sorting');
+					if (iIdx === oState.sortColIndex) {
+						$(this)
+							.addClass('sorting_' + oState.sortDir)
+							.attr('aria-sort', (oState.sortDir === 'asc') ? 'ascending' : 'descending');
+					}
 				}
 			});
 
 			$ths.off('click' + EVENT_NAMESPACE).on('click' + EVENT_NAMESPACE, function () {
 				var iColIndex = $(this).index();
-				var oCol = oSettings.aoColumns[iColIndex];
-				if (!oCol || typeof oCol.mData !== 'string') {
+				if (false === fnIsSortable(iColIndex)) {
 					return;
 				}
 
@@ -369,7 +425,6 @@ var iTopDataTableTreeGrouping = (function ($) {
 		}
 
 		// Unbind events of a previous setup on the same table, if any
-		var $table = $('#' + sTableId);
 		$table.off(EVENT_NAMESPACE);
 
 		// ── Event: collapse / expand a node ───────────────────────────────────────
@@ -396,12 +451,20 @@ var iTopDataTableTreeGrouping = (function ($) {
 			_fetchData(true);
 		});
 
-		// ── Bootstrap with pre-loaded initData (no extra round-trip needed) ───────
+		// ── Bootstrap with pre-loaded initData if any (no extra round-trip needed) ─
 		_addToolbarButtons();
-		_loadRows((oConfig.initData && Array.isArray(oConfig.initData.data)) ? oConfig.initData.data : []);
 		_attachSortHandlers();
+		if (oConfig.initData && Array.isArray(oConfig.initData.data)) {
+			_loadRows(oConfig.initData.data);
+		} else {
+			_fetchData(false);
+		}
 	}
 
-	return {setup: setup};
+	return {
+		ApplyTreeModeOptions: ApplyTreeModeOptions,
+		IsEnabled: IsEnabled,
+		Setup: Setup
+	};
 
 }(jQuery));

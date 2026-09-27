@@ -18,118 +18,17 @@ if ($('#{{ oUIBlock.GetId() }}') != 'undefined' && $.fn.dataTable.isDataTable('#
     $('#{{ oUIBlock.GetId() }}').DataTable().destroy(false);
 }
 
-{% if oUIBlock.GetOption('sTreeGroupingAttr') is not empty %}
-{# ── HIERARCHICAL TREE MODE ─────────────────────────────────────────────────── #}
+{% set bIsTreeGrouping = oUIBlock.GetOption('sTreeGroupingAttr') is not empty %}
+{% if bIsTreeGrouping %}
 var oTreeGroupingLabels{{ sListIDForVarSuffix }} = {
     expand: "{{ 'UI:Datatables:TreeGrouping:Expand'|dict_s|escape('js') }}",
     collapse: "{{ 'UI:Datatables:TreeGrouping:Collapse'|dict_s|escape('js') }}",
     expandAll: "{{ 'UI:Treeview:ExpandAll'|dict_s|escape('js') }}",
     collapseAll: "{{ 'UI:Treeview:CollapseAll'|dict_s|escape('js') }}"
 };
-var oTable{{ sListIDForVarSuffix }} = $('#{{ oUIBlock.GetId() }}').DataTable({
-    language: {
-        processing: "{{ 'UI:Datatables:Language:Processing'|dict_s }}",
-        search: "{{ 'UI:Datatables:Language:Search'|dict_s }}",
-        lengthMenu: "{{ 'UI:Datatables:Language:LengthMenu'|dict_s }}",
-        zeroRecords: "{{ 'UI:Datatables:Language:ZeroRecords'|dict_s }}",
-        {# Always display the total number of objects, even when some nodes are collapsed #}
-        info: "{{ 'UI:Datatables:Language:Info'|dict_s|replace({'_TOTAL_': '_MAX_'}) }}",
-        infoEmpty: "{{ 'UI:Datatables:Language:InfoEmpty'|dict_s }}",
-        infoFiltered: "",
-        emptyTable: "{{ 'UI:Datatables:Language:EmptyTable'|dict_s }}",
-        errorMessage: "{{ 'UI:Datatables:Language:Error'|dict_s }}",
-        buttonOk: "{{ 'UI:Button:Ok'|dict_s }}",
-        paginate: {
-            first: "<i class=\"fas fa-angle-double-left\"></i>",
-            previous: "<i class=\"fas fa-angle-left\"></i>",
-            next: "<i class=\"fas fa-angle-right\"></i>",
-            last: "<i class=\"fas fa-angle-double-right\"></i>"
-        }
-    },
-    scrollX: true,
-    {% if oUIBlock.GetOption('sMaxHeight') is not empty %}
-    scrollY: "{{ oUIBlock.GetOption('sMaxHeight') }}",
-    {% endif %}
-    scrollCollapse: true,
-    paging: false,
-    ordering: false,
-    dom: "<'ibo-datatable--toolbar'<'ibo-datatable--toolbar-left'><'ibo-datatable--toolbar-right' i>>t",
-    rowId: "id",
-    {# Searching is used to hide the descendants of the collapsed nodes, no search input is displayed #}
-    searching: true,
-    retrieve: true,
-    destroy: true,
-    processing: false,
-    serverSide: false,
-    data: [],
-    columns: [
-        {% for aColumn in oUIBlock.GetDisplayColumns() %}
-        {
-            autoWidth: true,
-            searchable: false,
-            orderable: false,
-            title: "{{ aColumn["attribute_label"] }}",
-            defaultContent: "",
-            type: "html",
-            metadata: {
-                object_class: "{{ aColumn["object_class"] }}",
-                attribute_code: "{{ aColumn["attribute_code"] }}",
-                attribute_type: "{{ aColumn["attribute_type"] }}",
-                attribute_label: "{{ aColumn["attribute_label"] }}"
-            },
-            data: "{{ aColumn["class_alias"] }}/{{ aColumn["attribute_code"] }}",
-            createdCell: function (td, cellData, rowData, row, col) {
-                $(td).attr('data-object-class', '{{ aColumn["object_class"] }}');
-                $(td).attr('data-attribute-label', '{{ aColumn["attribute_label"] }}');
-                {% if aColumn["attribute_code"] != "_key_" %}
-                $(td).attr('data-attribute-code', '{{ aColumn["attribute_code"] }}');
-                $(td).attr('data-attribute-type', '{{ aColumn["attribute_type"] }}');
-                {% endif %}
-                if (rowData["{{ aColumn["class_alias"] }}/{{ aColumn["attribute_code"] }}/raw"]) {
-                    $(td).attr('data-value-raw', rowData["{{ aColumn["class_alias"] }}/{{ aColumn["attribute_code"] }}/raw"]);
-                }
-            },
-            render: {
-                display: function (data, type, row) { {{ aColumn["render"]|raw }}},
-                _: "{{ aColumn["class_alias"] }}/{{ aColumn["attribute_code"] }}"
-            }
-        },
-        {% endfor %}
-    ],
-    drawCallback: function (settings) {
-        $(this).closest('.dataTables_wrapper').unblock();
-    },
-    createdRow: function (row, data, dataIndex) {
-        if (data['@class'] !== undefined) {
-            $(row).addClass(data['@class']);
-        }
-    },
-    initComplete: function () {
-        this.attr('data-status', 'loaded');
-        this.closest('.dataTables_scroll').find('.dataTables_scrollHead .ibo-datatable').attr('data-status', 'loaded');
-
-        iTopDataTableTreeGrouping.setup('{{ oUIBlock.GetId() }}', this.api(), {
-            ajaxUrl: '{{ oUIBlock.GetAjaxUrl() }}',
-            ajaxData: {{ oUIBlock.GetJsonAjaxData() | raw }},
-            initData: {{ oUIBlock.GetJsonInitDisplayData() | raw }},
-            labels: oTreeGroupingLabels{{ sListIDForVarSuffix }}
-        });
-
-        if (window.ResizeObserver) {
-            let oTable{{ sListIDForVarSuffix }}ResizeTimeout = null;
-            const oTable{{ sListIDForVarSuffix }}Resize = new ResizeObserver(function () {
-                clearTimeout(oTable{{ sListIDForVarSuffix }}ResizeTimeout);
-                oTable{{ sListIDForVarSuffix }}ResizeTimeout = setTimeout(function () {
-                    $('#{{ oUIBlock.GetId() }}').DataTable().columns.adjust();
-                }, 120);
-            });
-            oTable{{ sListIDForVarSuffix }}Resize.observe($('#{{ oUIBlock.GetId() }}')[0]);
-        }
-    }
-});
-{% else %}
-{# ── NORMAL SERVER-SIDE MODE ────────────────────────────────────────────────── #}
-var oTable{{ sListIDForVarSuffix }} = $('#{{ oUIBlock.GetId() }}').DataTable({
+{% endif %}
+{# Options of the list, the tree grouping mode being applied on top of them (see below) #}
+var oDataTableOptions{{ sListIDForVarSuffix }} = {
     language: {
         processing: "{{ 'UI:Datatables:Language:Processing'|dict_s }}",
         search: "{{ 'UI:Datatables:Language:Search'|dict_s }}",
@@ -218,7 +117,8 @@ var oTable{{ sListIDForVarSuffix }} = $('#{{ oUIBlock.GetId() }}').DataTable({
 
         // Disable hyperlinks if necessary
         {% if oUIBlock.GetOption("disable_hyperlinks") is not same as false %}
-        $("#{{ oUIBlock.GetId() }} a").on('click', function (e) {
+        // Note: Unbind first as draws can happen without re-rendering the rows (eg. tree grouping)
+        $("#{{ oUIBlock.GetId() }} a").off('click.itop-disable-hyperlinks').on('click.itop-disable-hyperlinks', function (e) {
                 e.preventDefault();
             });
         {% endif %}
@@ -243,7 +143,8 @@ var oTable{{ sListIDForVarSuffix }} = $('#{{ oUIBlock.GetId() }}').DataTable({
         
         // Disable hyperlinks if necessary
         {% if oUIBlock.GetOption("disable_hyperlinks") is same as true %}
-        $("#{{ oUIBlock.GetId() }} a").on('click', function (e) {
+        // Note: Unbind first as draws can happen without re-rendering the rows (eg. tree grouping)
+        $("#{{ oUIBlock.GetId() }} a").off('click.itop-disable-hyperlinks').on('click.itop-disable-hyperlinks', function (e) {
             e.preventDefault();
         });
         {% endif %}
@@ -323,6 +224,7 @@ var oTable{{ sListIDForVarSuffix }} = $('#{{ oUIBlock.GetId() }}').DataTable({
             getRowActionsColumnDefinition('{{ oUIBlock.GetId() }}'),
         {% endif %}
     ],
+    {% if bIsTreeGrouping == false %}
     ajax: $.fn.dataTable.pipeline({
                 url: "{{ oUIBlock.GetAjaxUrl() }}",
                 data: {{ oUIBlock.GetJsonAjaxData() |raw }},
@@ -331,6 +233,7 @@ var oTable{{ sListIDForVarSuffix }} = $('#{{ oUIBlock.GetId() }}').DataTable({
             }, // number of pages to cache
             {{ oUIBlock.GetJsonInitDisplayData() |raw }}
     ),
+    {% endif %}
     createdRow: function (row, data, dataIndex) {
         if (data['@class'] !== undefined)
         {
@@ -468,18 +371,35 @@ var oTable{{ sListIDForVarSuffix }} = $('#{{ oUIBlock.GetId() }}').DataTable({
         // Set header and body datatables status as loaded
         this.attr('data-status', 'loaded');
         this.closest('.dataTables_scroll').find('.dataTables_scrollHead .ibo-datatable').attr('data-status', 'loaded');
-    }
-});
-{% endif %}{# end {% else %} normal mode #}
 
-{% if oUIBlock.GetOption('sTreeGroupingAttr') is empty %}
-{# ── POST-INIT: normal-mode-only behaviors ───────────────────────────────── #}
+        // Tree grouping mode: load the rows as a tree, see js/dataTables.tree-grouping.js
+        if (iTopDataTableTreeGrouping.IsEnabled(this.api())) {
+            iTopDataTableTreeGrouping.Setup(this.api());
+        }
+    }
+};
+{% if bIsTreeGrouping %}
+iTopDataTableTreeGrouping.ApplyTreeModeOptions(oDataTableOptions{{ sListIDForVarSuffix }}, {
+    ajaxUrl: "{{ oUIBlock.GetAjaxUrl() }}",
+    ajaxData: {{ oUIBlock.GetJsonAjaxData()|raw }},
+    initData: {{ oUIBlock.GetJsonInitDisplayData()|raw }},
+    {% if oUIBlock.GetOption("sort")[0] is defined %}
+    order: [{{ oUIBlock.GetOptions()["sort"][0] }}, '{{ oUIBlock.GetOptions()["sort"][1] }}'],
+    {% endif %}
+    treeColumnIndex: {% if oUIBlock.GetOption("select_mode") is not empty %}1{% else %}0{% endif %},
+    labels: oTreeGroupingLabels{{ sListIDForVarSuffix }}
+});
+{% endif %}
+var oTable{{ sListIDForVarSuffix }} = $('#{{ oUIBlock.GetId() }}').DataTable(oDataTableOptions{{ sListIDForVarSuffix }});
+
 oTable{{ sListIDForVarSuffix }}.select();
 
+{% if bIsTreeGrouping == false %}
 $('#{{ oUIBlock.GetId() }}').on('refresh.datatable.itop', function (){
     oTable{{ sListIDForVarSuffix }}.clearPipeline();
     oTable{{ sListIDForVarSuffix }}.ajax.reload(null, false);
 });
+{% endif %}
 
 {% if oUIBlock.GetModalCreationHandler() is not empty %}
 $('body').on('open_creation_modal.object.itop','#{{ oUIBlock.GetId() }}', function (){
@@ -493,9 +413,7 @@ $('#{{ sListId }} [name="selectionCount"]').on('change', function () {
     $('{{ oUIBlock.GetOption('sCountSelector') }}').trigger('change');
 });
 {% endif %}
-{% endif %}{# end normal-mode-only post-init #}
 
-{# ── CONFIGURE THIS LIST DIALOG (both modes) ──────────────────────────────── #}
 $('#datatable_dlg_{{ oUIBlock.GetId() }}').dialog(
         {
             autoOpen: false,
@@ -505,9 +423,8 @@ $('#datatable_dlg_{{ oUIBlock.GetId() }}').dialog(
             open: function () {
                 $('#datatable_dlg_{{ oUIBlock.GetId() }}').find('[name=action]').val("none");
             },
-            close: function (event, ui) {
-                var sAction = $('#datatable_dlg_{{ oUIBlock.GetId() }}').find('[name=action]').val();
-                if (sAction === "none")
+            close: function (event, ui) { //save data and refresh
+                if ($('#datatable_dlg_{{ oUIBlock.GetId() }}').find('[name=action]').val() === "none")
                 {
                     $('#datatable_dlg_{{ oUIBlock.GetId() }}').DataTableSettings('onDlgCancel');
                 }
@@ -552,85 +469,6 @@ if ($('#datatable_dlg_{{ oUIBlock.GetId() }}').hasClass('itop-datatable'))
 }
 $('#datatable_dlg_{{ oUIBlock.GetId() }}').DataTableSettings(aOptions{{ sListIDForVarSuffix }});
 
-{% if oUIBlock.GetOption('sTreeGroupingAttr') is not empty %}
-{# Tree mode: replace DataTableSettings._refresh() so "Configure this list" rebuilds
-   the DataTable client-side in tree mode, instead of switching it to server-side. #}
-var oTreePlugin{{ sListIDForVarSuffix }} = $('#datatable_dlg_{{ oUIBlock.GetId() }}').data('itop-DataTableSettings');
-if (oTreePlugin{{ sListIDForVarSuffix }}) {
-    oTreePlugin{{ sListIDForVarSuffix }}._refresh = function() {
-        var me = this;
-        var oParams = me.options.oData;
-        oParams.operation = 'search_and_refresh';
-        oParams.start = 0;
-        oParams.end = me.options.iPageSize;
-        oParams.select_mode = me.options.sSelectMode;
-        oParams.display_key = me.options.sViewLink;
-        oParams.class_aliases = me.options.oClassAliases;
-        oParams.columns = me.options.oColumns;
-        oParams.list_id = me.options.sListId;
-        me.element.block();
-        $.post(me.options.sRenderUrl, oParams, function(data) {
-            var $table = $('#' + me.options.sListId);
-            var $parent = $table.closest('.dataTables_wrapper').parent();
-            var aPrevOptions = $table.DataTable().context[0].oInit;
-            $table.DataTable().destroy(true);
-
-            var aOptions = $.extend({}, aPrevOptions, JSON.parse(data));
-
-            // Compile per-column render functions returned as strings by the server
-            $.each(aOptions['columns'], function (i) {
-                aOptions['columns'][i]['render']['display'] = new Function("data, type, row", aOptions['columns'][i]['render']['display']);
-                if (aOptions['columns'][i]['createdCell'] != undefined) {
-                    aOptions['columns'][i]['createdCell'] = new Function("td, cellData, rowData, row, col", aOptions['columns'][i]['createdCell']);
-                }
-                // Tree mode handles its own sorting — disable native ordering per column
-                aOptions['columns'][i].orderable = false;
-                aOptions['columns'][i].sortable = false;
-            });
-
-            // Rebuild <thead> from the new column list
-            var sThead = '';
-            $.each(aOptions['allColumns'], function (i, item) {
-                $.each(item, function (j, champs) {
-                    if (champs.checked == 'true') {
-                        sThead += '<th>' + champs.label + '</th>';
-                    }
-                });
-            });
-            $parent.append('<table id="' + me.options.sListId + '" width="100%" class="ibo-datatable"><thead><tr>' + sThead + '</tr></thead></table>');
-
-            // Force tree-mode options (the server response is shaped for server-side mode)
-            aOptions.serverSide = false;
-            aOptions.paging = false;
-            aOptions.ordering = false;
-            aOptions.data = [];
-            aOptions.dom = "<'ibo-datatable--toolbar'<'ibo-datatable--toolbar-left'><'ibo-datatable--toolbar-right' i>>t";
-            delete aOptions.ajax;
-
-            // ajaxData passed to tree-grouping setup: same params, but operation=search to fetch rows
-            var oTreeAjaxData = $.extend({}, oParams);
-            oTreeAjaxData.operation = 'search';
-
-            aOptions.initComplete = function () {
-                this.attr('data-status', 'loaded');
-                this.closest('.dataTables_scroll').find('.dataTables_scrollHead .ibo-datatable').attr('data-status', 'loaded');
-                iTopDataTableTreeGrouping.setup(me.options.sListId, this.api(), {
-                    ajaxUrl: me.options.sRenderUrl,
-                    ajaxData: oTreeAjaxData,
-                    initData: null,
-                    labels: oTreeGroupingLabels{{ sListIDForVarSuffix }}
-                });
-                // Fetch rows and rebuild the tree
-                $('#' + me.options.sListId).trigger('refresh.datatable.itop');
-            };
-
-            $('#' + me.options.sListId).DataTable(aOptions);
-            me.element.unblock();
-        }, 'html');
-    };
-}
-{% else %}
-{# Normal mode: ResizeObserver and row actions #}
 if(window.ResizeObserver){
         let oTable{{ sListIDForVarSuffix }}ResizeTimeout = null;
         const oTable{{ sListIDForVarSuffix }}Resize = new ResizeObserver(function(){
@@ -645,4 +483,3 @@ if(window.ResizeObserver){
 {% if oUIBlock.HasRowActions() %}
     {% include 'base/components/datatable/row-actions/handler.js.twig' %}
 {% endif %}
-{% endif %}{# end mode-specific post-init #}

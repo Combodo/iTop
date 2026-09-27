@@ -124,8 +124,17 @@ $(function () {
 
 					parentElt.append("<table id=\""+me.options.sListId+"\" width=\"100%\" class=\"ibo-datatable\">"+
 						"<thead><tr>"+sThead+"</tr></thead></table>");
-					aOptions["lengthMenu"] = [[oParams.end, oParams.end * 2, oParams.end * 3, oParams.end * 4, -1], [oParams.end, oParams.end * 2, oParams.end * 3, oParams.end * 4, aOptions["lengthMenu"]]];
-					aOptions["ajax"] = eval(aOptions["ajax"]);
+					if (iTopDataTableTreeGrouping.IsEnabled(aOptions)) {
+						// Tree grouping mode: rows are loaded by the plugin instead of the server-side pipeline, see js/dataTables.tree-grouping.js
+						iTopDataTableTreeGrouping.ApplyTreeModeOptions(aOptions, $.extend({}, aOptions.itopTreeGrouping, {
+							ajaxData: $.extend({}, oParams, {operation: 'search'}),
+							initData: null,
+							order: (aOptions.order.length > 0) ? aOptions.order[0] : undefined
+						}));
+					} else {
+						aOptions["lengthMenu"] = [[oParams.end, oParams.end * 2, oParams.end * 3, oParams.end * 4, -1], [oParams.end, oParams.end * 2, oParams.end * 3, oParams.end * 4, aOptions["lengthMenu"]]];
+						aOptions["ajax"] = eval(aOptions["ajax"]);
+					}
 
 					$('#'+me.options.sListId).DataTable(aOptions);
 
