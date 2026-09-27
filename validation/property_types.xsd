@@ -247,6 +247,7 @@
                 <xsd:enumeration value="date"/>
                 <xsd:enumeration value="link"/>
                 <xsd:enumeration value="string"/>
+                <xsd:enumeration value="hierarchical_key"/>
               </xsd:restriction>
             </xsd:simpleType>
           </xsd:element>

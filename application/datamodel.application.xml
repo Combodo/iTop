@@ -988,6 +988,11 @@ Call $this->AddInitialAttributeFlags($sAttCode, $iFlags) for all the initial att
             <node id="query" xsi:type="Combodo-ValueType-OQL">
               <label>UI:DashletObjectList:Prop-Query</label>
             </node>
+            <node id="tree_grouping_attr" xsi:type="Combodo-ValueType-ClassAttribute">
+              <label>UI:DashletObjectList:Prop-TreeGroupingAttr</label>
+              <class>{{query.selected_class}}</class>
+              <category>hierarchical_key</category>
+            </node>
             <node id="menu" xsi:type="Combodo-ValueType-Boolean">
               <label>UI:DashletObjectList:Prop-Menu</label>
               <on>

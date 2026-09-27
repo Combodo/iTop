@@ -166,6 +166,13 @@ class AttributeChoiceFormBlock extends ChoiceFormBlock
 					}
 					break;
 
+				// Attributes to group objects as a tree (eg. objects lists), plain external keys are excluded as they can form loops
+				case 'hierarchical_key':
+					if (is_a($sAttType, 'AttributeHierarchicalKey', true)) {
+						$aAttributeCodes[$sLabel] = $sAttCode;
+					}
+					break;
+
 				case 'all':
 				case '':
 					$aAttributeCodes[$sLabel] = $sAttCode;
