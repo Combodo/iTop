@@ -241,8 +241,8 @@ class DataTable extends UIContentBlock
 
 	public function GetJSRefresh(): string
 	{
-		return "$('#".$this->sId."').DataTable().clearPipeline();
-				$('#".$this->sId."').DataTable().ajax.reload(null, false);";
+		// The list reloads its rows itself, depending on its mode (regular or grouped as a tree), see layout.ready.js.twig
+		return "$('#".$this->sId."').trigger('refresh.datatable.itop');";
 	}
 
 	public function GetDisabledSelect(): array

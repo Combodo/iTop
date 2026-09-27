@@ -394,12 +394,22 @@ var oTable{{ sListIDForVarSuffix }} = $('#{{ oUIBlock.GetId() }}').DataTable(oDa
 
 oTable{{ sListIDForVarSuffix }}.select();
 
-{% if bIsTreeGrouping == false %}
-$('#{{ oUIBlock.GetId() }}').on('refresh.datatable.itop', function (){
-    oTable{{ sListIDForVarSuffix }}.clearPipeline();
-    oTable{{ sListIDForVarSuffix }}.ajax.reload(null, false);
-});
-{% endif %}
+{# Reload the rows from the server, whatever the mode of the list (see DataTable::GetJSRefresh()).
+   Note: Delegated as the table can be recreated (eg. "Configure this list"), unbound first to avoid stacking handlers when the list is rendered again #}
+$(document)
+    .off('refresh.datatable.itop', '#{{ oUIBlock.GetId() }}')
+    .on('refresh.datatable.itop', '#{{ oUIBlock.GetId() }}', function () {
+        if (false === $.fn.dataTable.isDataTable(this)) {
+            return;
+        }
+        let oDataTable = $(this).DataTable();
+        if (iTopDataTableTreeGrouping.IsEnabled(oDataTable)) {
+            iTopDataTableTreeGrouping.Refresh(oDataTable);
+        } else {
+            oDataTable.clearPipeline();
+            oDataTable.ajax.reload(null, false);
+        }
+    });
 
 {% if oUIBlock.GetModalCreationHandler() is not empty %}
 $('body').on('open_creation_modal.object.itop','#{{ oUIBlock.GetId() }}', function (){

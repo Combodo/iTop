@@ -251,10 +251,8 @@ var iTopDataTableTreeGrouping = (function ($) {
 			$table.closest('.ibo-panel').find('.ibo-datatable--result-count').html(aRows.length);
 		}
 
-		// ── Fetch sorted data from server and rebuild tree ────────────────────────
-		// bResetCollapsed: true resets expanded/collapsed state (use for full refresh),
-		//                  false preserves it (use for sort-only re-fetch).
-		function _fetchData(bResetCollapsed) {
+		// ── Fetch sorted data from server and rebuild tree, keeping the collapsed nodes ──
+		function _fetchData() {
 			var oParams = $.extend({}, oConfig.ajaxData, {start: 0, end: 0, draw: 1});
 			if (oState.sortColIndex >= 0) {
 				oParams.order = [{column: oState.sortColIndex, dir: oState.sortDir}];
@@ -273,9 +271,6 @@ var iTopDataTableTreeGrouping = (function ($) {
 			oState.xhr = oXhr;
 			oXhr
 				.done(function (oResponse) {
-					if (bResetCollapsed) {
-						oState.collapsed.clear();
-					}
 					_loadRows((oResponse && oResponse.data) ? oResponse.data : []);
 				})
 				.fail(function (oFailedXhr, sTextStatus) {
@@ -420,7 +415,7 @@ var iTopDataTableTreeGrouping = (function ($) {
 					.attr('aria-sort', (oState.sortDir === 'asc') ? 'ascending' : 'descending');
 
 				// Re-fetch from server with new sort params, preserving collapse state
-				_fetchData(false);
+				_fetchData();
 			});
 		}
 
@@ -446,10 +441,8 @@ var iTopDataTableTreeGrouping = (function ($) {
 			_applyTreeUi();
 		});
 
-		// ── Event: refresh (triggered externally via refresh.datatable.itop) ──────
-		$table.on('refresh.datatable.itop' + EVENT_NAMESPACE, function () {
-			_fetchData(true);
-		});
+		// Used by Refresh()
+		oState.refresh = _fetchData;
 
 		// ── Bootstrap with pre-loaded initData if any (no extra round-trip needed) ─
 		_addToolbarButtons();
@@ -457,14 +450,29 @@ var iTopDataTableTreeGrouping = (function ($) {
 		if (oConfig.initData && Array.isArray(oConfig.initData.data)) {
 			_loadRows(oConfig.initData.data);
 		} else {
-			_fetchData(false);
+			_fetchData();
+		}
+	}
+
+	/**
+	 * Reload the rows of a DataTable in tree mode from the server, keeping the collapsed nodes and the current sort.
+	 * Note: Lists are refreshed by triggering the "refresh.datatable.itop" event on the table, which calls this method in tree mode.
+	 *
+	 * @param {DataTables.Api} oDt - DataTables API instance
+	 */
+	function Refresh(oDt) {
+		var oState = oDt.settings()[0]._iTopTreeGrouping;
+		// Nothing to refresh if the tree is not set up yet, its rows will be loaded by the setup
+		if (oState !== undefined) {
+			oState.refresh();
 		}
 	}
 
 	return {
 		ApplyTreeModeOptions: ApplyTreeModeOptions,
 		IsEnabled: IsEnabled,
-		Setup: Setup
+		Setup: Setup,
+		Refresh: Refresh
 	};
 
 }(jQuery));
