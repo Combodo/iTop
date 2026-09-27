@@ -299,9 +299,10 @@ class DataTableUIBlockFactory extends AbstractUIBlockFactory
 
 		// Initialize and check the parameters
 		$bViewLink = isset($aExtraParams['view_link']) ? $aExtraParams['view_link'] : true;
-		// Check if this is a tree grouping view
-		$sTreeGroupingAttr = $aExtraParams['tree_grouping_attr'] ?? '';
+		// Check if this is a tree grouping view, falling back to a regular list if the list cannot be grouped on the requested attribute
+		$sTreeGroupingAttr = DataTableTreeGrouping::GetApplicableAttribute($oSet->GetFilter(), $aExtraParams['tree_grouping_attr'] ?? null);
 		$bIsTreeGroupingView = utils::IsNotNullOrEmptyString($sTreeGroupingAttr);
+		$sTreeGroupingAlias = $oSet->GetFilter()->GetClassAlias();
 		// Check if there is a list of aliases to limit the display to...
 		$aDisplayAliases = isset($aExtraParams['display_aliases']) ? explode(',', $aExtraParams['display_aliases']) : [];
 		$sZListName = isset($aExtraParams['zlist']) ? ($aExtraParams['zlist']) : 'list';
@@ -500,7 +501,7 @@ class DataTableUIBlockFactory extends AbstractUIBlockFactory
 
 			// Tree grouping mode: ensure the grouping attribute is loaded even if not displayed
 			if ($bIsTreeGroupingView
-				&& MetaModel::IsValidAttCode($sClass, $sTreeGroupingAttr)
+				&& ($sAlias === $sTreeGroupingAlias)
 				&& !in_array($sTreeGroupingAttr, $aColumnsToLoad[$sAlias] ?? [])) {
 				$aColumnsToLoad[$sAlias][] = $sTreeGroupingAttr;
 			}
@@ -632,10 +633,9 @@ class DataTableUIBlockFactory extends AbstractUIBlockFactory
 
 		// Tree grouping options
 		if ($bIsTreeGroupingView) {
-			$sFirstAlias = array_key_first($aAuthorizedClasses);
 			$aOptions['sTreeGroupingAttr'] = $sTreeGroupingAttr;
 			// The JS reads the parent ID from this data key in each row
-			$aOptions['sTreeGroupingParentKey'] = $sFirstAlias.'/'.$sTreeGroupingAttr.'/raw';
+			$aOptions['sTreeGroupingParentKey'] = $sTreeGroupingAlias.'/'.$sTreeGroupingAttr.'/raw';
 		}
 
 		$oDataTable->SetOptions($aOptions);

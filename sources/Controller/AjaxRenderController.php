@@ -19,6 +19,7 @@ use cmdbAbstractObject;
 use CMDBObjectSet;
 use CMDBSource;
 use Combodo\iTop\Application\UI\Base\Component\DataTable\DataTableSettings;
+use Combodo\iTop\Application\UI\Base\Component\DataTable\DataTableTreeGrouping;
 use Combodo\iTop\Application\UI\Base\Component\DataTable\DataTableUIBlockFactory;
 use Combodo\iTop\Application\WebPage\AjaxPage;
 use Combodo\iTop\Application\WebPage\JsonPage;
@@ -443,6 +444,10 @@ class AjaxRenderController
 		$aOrderBy = [];
 		$iSortIndex = 0;
 
+		// Tree grouping: attribute to load so the frontend can build parent-child links, if the list can be grouped on it
+		$sTreeGroupingAttr = DataTableTreeGrouping::GetApplicableAttribute($oFilter, $aExtraParams['tree_grouping_attr'] ?? null);
+		$sTreeGroupingAlias = $oFilter->GetClassAlias();
+
 		$aColumnsLoad = [];
 		foreach ($aClassAliases as $sAlias => $sClassName) {
 			$aColumnsLoad[$sAlias] = [];
@@ -507,9 +512,8 @@ class AjaxRenderController
 			}
 
 			// Tree grouping: ensure the parent key attribute is loaded so the frontend can build parent-child links
-			$sTreeGroupingAttr = $extraParams['tree_grouping_attr'] ?? '';
 			if (utils::IsNotNullOrEmptyString($sTreeGroupingAttr)
-				&& MetaModel::IsValidAttCode($sClassName, $sTreeGroupingAttr)
+				&& ($sAlias === $sTreeGroupingAlias)
 				&& !in_array($sTreeGroupingAttr, $aColumnsLoad[$sAlias])) {
 				$aColumnsLoad[$sAlias][] = $sTreeGroupingAttr;
 			}
