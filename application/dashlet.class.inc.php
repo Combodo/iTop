@@ -32,6 +32,7 @@ use Combodo\iTop\Core\AttributeDefinition\AttributeEncryptedString;
 use Combodo\iTop\Core\AttributeDefinition\AttributeEnum;
 use Combodo\iTop\Core\AttributeDefinition\AttributeExternalField;
 use Combodo\iTop\Core\AttributeDefinition\AttributeFriendlyName;
+use Combodo\iTop\Core\AttributeDefinition\AttributeHierarchicalKey;
 use Combodo\iTop\Core\AttributeDefinition\AttributeInteger;
 use Combodo\iTop\Core\AttributeDefinition\AttributeLinkedSet;
 use Combodo\iTop\Core\AttributeDefinition\AttributeOneWayPassword;
@@ -897,7 +898,7 @@ class DashletObjectList extends Dashlet
 
 	/**
 	 * Return all attribute codes allowed for tree grouping for the class targeted by $sOql.
-	 * Which means any hierarchical keys of the same class (or child classes)
+	 * Which means the hierarchical keys of the class, as they always point to the class hierarchy and cannot form loops.
 	 *
 	 * @param string $sOql
 	 * @return array  [attcode => label]
@@ -911,12 +912,6 @@ class DashletObjectList extends Dashlet
 			foreach ($this->oModelReflection->ListAttributes($sClass) as $sAttCode => $sAttType) {
 				// Ignore non-hierarchical key attributes
 				if (false === is_a($sAttType, AttributeHierarchicalKey::class, true)) {
-					continue;
-				}
-
-				// Ignore hierarchical that do not point to the same class
-				$sExtKeyTargetClass = $this->oModelReflection->GetAttributeProperty($sClass, $sAttCode, 'targetclass', '');
-				if (false === is_a($sExtKeyTargetClass, $sClass, true)) {
 					continue;
 				}
 
@@ -1055,16 +1050,33 @@ HTML;
 		$oField->AddCSSClass("ibo-is-code");
 		$oForm->AddField($oField);
 
-		$aTreeGroupingAttrs = $this->GetTreeGroupingAttributes($this->aProperties['query']);
+		$this->AddTreeGroupingAttributeField($oForm, $this->aProperties['query']);
+
+		$oField = new DesignerBooleanField('menu', Dict::S('UI:DashletObjectList:Prop-Menu'), $this->aProperties['menu']);
+		$oForm->AddField($oField);
+	}
+
+	/**
+	 * Add the field to choose the tree grouping attribute, only if the class targeted by $sOql has at least one candidate attribute
+	 *
+	 * @param \DesignerForm $oForm
+	 * @param string $sOql
+	 *
+	 * @return void
+	 */
+	protected function AddTreeGroupingAttributeField(DesignerForm $oForm, string $sOql): void
+	{
+		$aTreeGroupingAttrs = $this->GetTreeGroupingAttributes($sOql);
+		if (count($aTreeGroupingAttrs) === 0) {
+			return;
+		}
+
 		$oField = new DesignerComboField(
 			'tree_grouping_attr',
 			Dict::S('UI:DashletObjectList:Prop-TreeGroupingAttr'),
 			$this->aProperties['tree_grouping_attr']
 		);
 		$oField->SetAllowedValues($aTreeGroupingAttrs);
-		$oForm->AddField($oField);
-
-		$oField = new DesignerBooleanField('menu', Dict::S('UI:DashletObjectList:Prop-Menu'), $this->aProperties['menu']);
 		$oForm->AddField($oField);
 	}
 
@@ -1103,17 +1115,12 @@ HTML;
 		$oForm->AddField($oField);
 
 		if (!is_null($sOQL)) {
-			$oField = new DesignerComboField(
-				'tree_grouping_attr',
-				Dict::S('UI:DashletObjectList:Prop-TreeGroupingAttr'),
-				$this->aProperties['tree_grouping_attr']
-			);
-			$oField->SetAllowedValues($this->GetTreeGroupingAttributes($sOQL));
+			$this->AddTreeGroupingAttributeField($oForm, $sOQL);
 		} else {
 			// Creating a form for reading parameters!
 			$oField = new DesignerTextField('tree_grouping_attr', Dict::S('UI:DashletObjectList:Prop-TreeGroupingAttr'), $this->aProperties['tree_grouping_attr']);
+			$oForm->AddField($oField);
 		}
-		$oForm->AddField($oField);
 
 		$oField = new DesignerBooleanField('menu', Dict::S('UI:DashletObjectList:Prop-Menu'), $this->aProperties['menu']);
 		$oForm->AddField($oField);
