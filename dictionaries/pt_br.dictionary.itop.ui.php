@@ -1111,6 +1111,7 @@ Quando associada a um gatilho, cada ação recebe um número de "ordem", especif
 	'UI:DashletObjectList:Prop-Title' => 'Título',
 	'UI:DashletObjectList:Prop-Query' => 'Questão',
 	'UI:DashletObjectList:Prop-Menu' => 'Menu',
+	'UI:DashletObjectList:Prop-TreeGroupingAttr' => 'Tree group by~~',
 	'UI:DashletGroupBy:Prop-Title' => 'Título',
 	'UI:DashletGroupBy:Prop-Query' => 'Questão',
 	'UI:DashletGroupBy:Prop-Style' => 'Estilo',

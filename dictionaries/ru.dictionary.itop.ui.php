@@ -1111,6 +1111,7 @@ Dict::Add('RU RU', 'Russian', 'Русский', [
 	'UI:DashletObjectList:Prop-Title' => 'Заголовок',
 	'UI:DashletObjectList:Prop-Query' => 'Запрос',
 	'UI:DashletObjectList:Prop-Menu' => 'Меню',
+	'UI:DashletObjectList:Prop-TreeGroupingAttr' => 'Tree group by~~',
 	'UI:DashletGroupBy:Prop-Title' => 'Заголовок',
 	'UI:DashletGroupBy:Prop-Query' => 'Запрос',
 	'UI:DashletGroupBy:Prop-Style' => 'Стиль',

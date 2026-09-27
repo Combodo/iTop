@@ -1111,6 +1111,7 @@ W przypadku powiązania z wyzwalaczem, każde działanie otrzymuje numer "porzą
 	'UI:DashletObjectList:Prop-Title' => 'Tytuł',
 	'UI:DashletObjectList:Prop-Query' => 'Zapytanie',
 	'UI:DashletObjectList:Prop-Menu' => 'Menu',
+	'UI:DashletObjectList:Prop-TreeGroupingAttr' => 'Tree group by~~',
 	'UI:DashletGroupBy:Prop-Title' => 'Tytuł',
 	'UI:DashletGroupBy:Prop-Query' => 'Zapytanie',
 	'UI:DashletGroupBy:Prop-Style' => 'Styl',

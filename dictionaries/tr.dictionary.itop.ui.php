@@ -1111,6 +1111,7 @@ Tetikleme gerçekleştiriğinde işlemler tanımlanan sıra numarası ile gerçe
 	'UI:DashletObjectList:Prop-Title' => 'Başlık',
 	'UI:DashletObjectList:Prop-Query' => 'Sorgu',
 	'UI:DashletObjectList:Prop-Menu' => 'Menü',
+	'UI:DashletObjectList:Prop-TreeGroupingAttr' => 'Tree group by~~',
 	'UI:DashletGroupBy:Prop-Title' => 'Başlık',
 	'UI:DashletGroupBy:Prop-Query' => 'Sorgu',
 	'UI:DashletGroupBy:Prop-Style' => 'Stil',

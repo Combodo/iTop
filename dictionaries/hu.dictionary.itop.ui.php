@@ -1115,6 +1115,7 @@ A művelet eseményindítóhoz rendelésekor kap egy sorszámot , amely meghatá
 	'UI:DashletObjectList:Prop-Title' => 'Cím',
 	'UI:DashletObjectList:Prop-Query' => 'Lekérdezés',
 	'UI:DashletObjectList:Prop-Menu' => 'Menü',
+	'UI:DashletObjectList:Prop-TreeGroupingAttr' => 'Tree group by~~',
 	'UI:DashletGroupBy:Prop-Title' => 'Cím',
 	'UI:DashletGroupBy:Prop-Query' => 'Lekérdezés',
 	'UI:DashletGroupBy:Prop-Style' => 'Stílus',

@@ -1111,6 +1111,7 @@ Domain usually correspond to who is responsible for checking and fixing errors~~
 	'UI:DashletObjectList:Prop-Title' => '題名',
 	'UI:DashletObjectList:Prop-Query' => 'クエリ',
 	'UI:DashletObjectList:Prop-Menu' => 'メニュー',
+	'UI:DashletObjectList:Prop-TreeGroupingAttr' => 'Tree group by~~',
 	'UI:DashletGroupBy:Prop-Title' => '題名',
 	'UI:DashletGroupBy:Prop-Query' => 'クエリ',
 	'UI:DashletGroupBy:Prop-Style' => 'スタイル',

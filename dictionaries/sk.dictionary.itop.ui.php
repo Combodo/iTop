@@ -1117,6 +1117,7 @@ Keď sú priradené spúštačom, každej akcii je dané číslo "príkazu", šp
 	'UI:DashletObjectList:Prop-Title' => 'Nadpis',
 	'UI:DashletObjectList:Prop-Query' => 'Dopyt',
 	'UI:DashletObjectList:Prop-Menu' => 'Menu',
+	'UI:DashletObjectList:Prop-TreeGroupingAttr' => 'Tree group by~~',
 	'UI:DashletGroupBy:Prop-Title' => 'Nadpis',
 	'UI:DashletGroupBy:Prop-Query' => 'Dopyt',
 	'UI:DashletGroupBy:Prop-Style' => 'Štýl',

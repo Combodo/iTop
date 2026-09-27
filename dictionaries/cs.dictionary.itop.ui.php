@@ -1109,6 +1109,7 @@ Domény nejčastěji odpovídají skupinám řešitelů, které následně oprav
 	'UI:DashletObjectList:Prop-Title' => 'Titul',
 	'UI:DashletObjectList:Prop-Query' => 'Dotaz',
 	'UI:DashletObjectList:Prop-Menu' => 'Menu',
+	'UI:DashletObjectList:Prop-TreeGroupingAttr' => 'Tree group by~~',
 	'UI:DashletGroupBy:Prop-Title' => 'Titul',
 	'UI:DashletGroupBy:Prop-Query' => 'Dotaz',
 	'UI:DashletGroupBy:Prop-Style' => 'Styl',

@@ -1115,6 +1115,7 @@ Dict::Add('ZH CN', 'Chinese', '简体中文', [
 	'UI:DashletObjectList:Prop-Title' => '标题',
 	'UI:DashletObjectList:Prop-Query' => '查询',
 	'UI:DashletObjectList:Prop-Menu' => '菜单',
+	'UI:DashletObjectList:Prop-TreeGroupingAttr' => 'Tree group by~~',
 	'UI:DashletGroupBy:Prop-Title' => '标题',
 	'UI:DashletGroupBy:Prop-Query' => '查询',
 	'UI:DashletGroupBy:Prop-Style' => '样式',
