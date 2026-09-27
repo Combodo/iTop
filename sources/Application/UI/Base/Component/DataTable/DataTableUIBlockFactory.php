@@ -30,8 +30,10 @@ use Combodo\iTop\Application\UI\Base\Layout\UIContentBlock;
 use Combodo\iTop\Application\WebPage\WebPage;
 use Combodo\iTop\Controller\AjaxRenderController;
 use DBObjectSet;
+use DBSearch;
 use Dict;
 use DisplayBlock;
+use Exception;
 use IssueLog;
 use LogChannels;
 use MenuBlock;
@@ -299,10 +301,6 @@ class DataTableUIBlockFactory extends AbstractUIBlockFactory
 
 		// Initialize and check the parameters
 		$bViewLink = isset($aExtraParams['view_link']) ? $aExtraParams['view_link'] : true;
-		// Check if this is a tree grouping view, falling back to a regular list if the list cannot be grouped on the requested attribute or has too many objects
-		$sTreeGroupingAttr = DataTableTreeGrouping::GetApplicableAttributeForSet($oSet, $aExtraParams['tree_grouping_attr'] ?? null);
-		$bIsTreeGroupingView = utils::IsNotNullOrEmptyString($sTreeGroupingAttr);
-		$sTreeGroupingAlias = $oSet->GetFilter()->GetClassAlias();
 		// Check if there is a list of aliases to limit the display to...
 		$aDisplayAliases = isset($aExtraParams['display_aliases']) ? explode(',', $aExtraParams['display_aliases']) : [];
 		$sZListName = isset($aExtraParams['zlist']) ? ($aExtraParams['zlist']) : 'list';
@@ -429,6 +427,8 @@ class DataTableUIBlockFactory extends AbstractUIBlockFactory
 		}
 
 		$oDefaultSettings = DataTableSettings::GetDataModelSettings($aAuthorizedClasses, $bViewLink, $aLists);
+		// Default tree grouping of the list, as set by the developer
+		$oDefaultSettings->sTreeGroupingAttr = (string) ($aExtraParams['tree_grouping_attr'] ?? '');
 
 		$bDisplayLimit = isset($aExtraParams['display_limit']) ? $aExtraParams['display_limit'] : true;
 		if ($bDisplayLimit) {
@@ -454,6 +454,13 @@ class DataTableUIBlockFactory extends AbstractUIBlockFactory
 		} else {
 			$oCustomSettings = $oDefaultSettings;
 		}
+
+		// Check if this is a tree grouping view: as set in the user settings if defined, otherwise by default for the list.
+		// Falls back to a regular list if the list cannot be grouped on the requested attribute or has too many objects
+		$sRequestedTreeGroupingAttr = $oCustomSettings->sTreeGroupingAttr ?? $oDefaultSettings->sTreeGroupingAttr;
+		$sTreeGroupingAttr = DataTableTreeGrouping::GetApplicableAttributeForSet($oSet, $sRequestedTreeGroupingAttr);
+		$bIsTreeGroupingView = utils::IsNotNullOrEmptyString($sTreeGroupingAttr);
+		$sTreeGroupingAlias = $oSet->GetFilter()->GetClassAlias();
 
 		// Tree grouping mode: Disable pagination so the full dataset is embedded in the page, otherwise there will be glitches in grouping / sorting.
 		// Note: The settings must not be altered, as they are passed to the "Configure this list" dialog and can be saved in the user preferences.
@@ -582,7 +589,7 @@ class DataTableUIBlockFactory extends AbstractUIBlockFactory
 
 		$aOptions = [];
 		if ($oDefaultSettings != null) {
-			$aOptions['oDefaultSettings'] = json_encode(['iDefaultPageSize' => $oDefaultSettings->iDefaultPageSize, 'oColumns' => $oDefaultSettings->aColumns]);
+			$aOptions['oDefaultSettings'] = json_encode(['iDefaultPageSize' => $oDefaultSettings->iDefaultPageSize, 'oColumns' => $oDefaultSettings->aColumns, 'sTreeGroupingAttr' => $oDefaultSettings->sTreeGroupingAttr]);
 		}
 
 		// Selection mode
@@ -632,6 +639,10 @@ class DataTableUIBlockFactory extends AbstractUIBlockFactory
 		if ($bIsTreeGroupingView) {
 			$aOptions['sTreeGroupingAttr'] = $sTreeGroupingAttr;
 		}
+		// - For the "Configure this list" dialog: attributes the list can be grouped on, and the one currently requested (even if not applicable)
+		$aOptions['aTreeGroupingAttributes'] = DataTableTreeGrouping::ListAllowedAttributesForFilter($oSet->GetFilter());
+		$aOptions['sRequestedTreeGroupingAttr'] = (string) $sRequestedTreeGroupingAttr;
+		$aOptions['iTreeGroupingMaxObjects'] = DataTableTreeGrouping::GetMaxObjects();
 
 		$oDataTable->SetOptions($aOptions);
 		$oDataTable->SetAjaxUrl(utils::GetAbsoluteUrlAppRoot()."pages/ajax.render.php");
@@ -642,6 +653,7 @@ class DataTableUIBlockFactory extends AbstractUIBlockFactory
 			"extra_params"  => $aExtraParams,
 			"class_aliases" => $aClassAliases,
 			"select_mode"   => $sSelectMode,
+			"tree_grouping_attr" => $sTreeGroupingAttr,
 		]);
 		$oDataTable->SetDisplayColumns($aColumnDefinition);
 		$oDataTable->SetResultColumns($oCustomSettings->aColumns);
@@ -783,6 +795,30 @@ JS;
 
 		$aOptions['pageLength'] = $iLength;
 
+		// Tree grouping, as requested in the "Configure this list" dialog.
+		// Falls back to a regular list if the list cannot be grouped on the requested attribute or has too many objects (so the user can be warned)
+		$sRequestedTreeGroupingAttr = utils::ReadParam('tree_grouping_attr', '', false, utils::ENUM_SANITIZATION_FILTER_RAW_DATA);
+		$sTreeGroupingAttr = '';
+		$bTreeGroupingTooManyObjects = false;
+		if (is_string($sRequestedTreeGroupingAttr) && utils::IsNotNullOrEmptyString($sRequestedTreeGroupingAttr)) {
+			try {
+				$oTreeGroupingFilter = DBSearch::unserialize($sFilter);
+				$sTreeGroupingAttr = DataTableTreeGrouping::GetApplicableAttribute($oTreeGroupingFilter, $sRequestedTreeGroupingAttr);
+				if (($sTreeGroupingAttr !== '') && (false === DataTableTreeGrouping::IsSetCountAllowed(new DBObjectSet($oTreeGroupingFilter, [], $aExtraParams['query_params'] ?? [])))) {
+					$sTreeGroupingAttr = '';
+					$bTreeGroupingTooManyObjects = true;
+				}
+			} catch (Exception $oException) {
+				IssueLog::Error('Tree grouping ignored as the list filter could not be read', LogChannels::DATATABLE, [
+					'tree_grouping_attr' => $sRequestedTreeGroupingAttr,
+					'exception_message' => $oException->getMessage(),
+				]);
+				$sTreeGroupingAttr = '';
+			}
+		}
+		$aOptions['sTreeGroupingAttr'] = $sTreeGroupingAttr;
+		$aOptions['bTreeGroupingTooManyObjects'] = $bTreeGroupingTooManyObjects;
+
 		$sAjaxData = json_encode([
 			"operation" => 'search',
 			"filter" => $sFilter,
@@ -790,6 +826,7 @@ JS;
 			"extra_params" => $aExtraParams,
 			"class_aliases" => $aClassAliases,
 			"select_mode" => $sSelectMode,
+			"tree_grouping_attr" => $sTreeGroupingAttr,
 		]);
 
 		$oAppContext = new ApplicationContext();

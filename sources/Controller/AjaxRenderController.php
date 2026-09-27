@@ -464,8 +464,10 @@ class AjaxRenderController
 		$aOrderBy = [];
 		$iSortIndex = 0;
 
-		// Tree grouping: attribute to load so the frontend can build parent-child links, if the list can be grouped on it
-		$sTreeGroupingAttr = DataTableTreeGrouping::GetApplicableAttribute($oFilter, $aExtraParams['tree_grouping_attr'] ?? null);
+		// Tree grouping: attribute to load so the frontend can build parent-child links, if the list can be grouped on it.
+		// Note: Not read from the extra params as the user settings can differ from the default of the list
+		$sTreeGroupingAttr = utils::ReadParam('tree_grouping_attr', '', false, utils::ENUM_SANITIZATION_FILTER_RAW_DATA);
+		$sTreeGroupingAttr = DataTableTreeGrouping::GetApplicableAttribute($oFilter, is_string($sTreeGroupingAttr) ? $sTreeGroupingAttr : null);
 		$sTreeGroupingAlias = $oFilter->GetClassAlias();
 
 		$aColumnsLoad = [];
@@ -558,6 +560,8 @@ class AjaxRenderController
 		$bSaveAsDefaults = (utils::ReadParam('defaults', 'true') == 'true');
 		$aClassAliases = utils::ReadParam('class_aliases', [], false, 'raw_data');
 		$aColumns = utils::ReadParam('columns', [], false, 'raw_data');
+		// Tree grouping: not sent if the list cannot be grouped, empty string to display the list flat
+		$sTreeGroupingAttr = utils::ReadParam('tree_grouping_attr', null, false, 'raw_data');
 
 		foreach ($aColumns as $sAlias => $aList) {
 			foreach ($aList as $sAttCode => $aData) {
@@ -570,6 +574,7 @@ class AjaxRenderController
 		$oSettings = new DataTableSettings($aClassAliases, $sTableId);
 		$oSettings->iDefaultPageSize = $iPageSize;
 		$oSettings->aColumns = $aColumns;
+		$oSettings->sTreeGroupingAttr = static::GetTreeGroupingAttributeToSave($aClassAliases, $sTreeGroupingAttr);
 
 		if ($bSaveAsDefaults) {
 			if ($sTableId != null) {
@@ -584,6 +589,30 @@ class AjaxRenderController
 		}
 
 		return $bRet;
+	}
+
+	/**
+	 * @param array $aClassAliases Class aliases of the list
+	 * @param mixed $sTreeGroupingAttr Tree grouping attribute sent by the "Configure this list" dialog
+	 *
+	 * @return string|null Tree grouping attribute to save in the list settings: null if not sent, empty string if the list must be displayed flat (including if the attribute is not allowed for the list)
+	 * @since 3.3.0
+	 */
+	protected static function GetTreeGroupingAttributeToSave(array $aClassAliases, $sTreeGroupingAttr): ?string
+	{
+		if (false === is_string($sTreeGroupingAttr)) {
+			return null;
+		}
+		if ($sTreeGroupingAttr === '') {
+			return '';
+		}
+
+		$aClasses = array_values($aClassAliases);
+		if ((count($aClasses) !== 1) || (false === DataTableTreeGrouping::IsAllowedAttribute($aClasses[0], $sTreeGroupingAttr))) {
+			return '';
+		}
+
+		return $sTreeGroupingAttr;
 	}
 
 	/**

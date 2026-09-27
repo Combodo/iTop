@@ -27,4 +27,8 @@ Dict::Add('FR FR', 'French', 'Français', [
 	'UI:Datatables:RowActions:ConfirmationMessage' => 'Confirmez-vous cette action ?',
 	'UI:Datatables:TreeGrouping:Expand' => 'Déplier',
 	'UI:Datatables:TreeGrouping:Collapse' => 'Replier',
+	'UI:Datatables:TreeGrouping:Label' => 'Afficher en arborescence selon',
+	'UI:Datatables:TreeGrouping:None' => 'Aucune (liste à plat)',
+	'UI:Datatables:TreeGrouping:MaxObjectsHint' => 'Les listes de plus de %1$s objets sont toujours affichées à plat.',
+	'UI:Datatables:TreeGrouping:TooManyObjects' => 'Cette liste contient plus de %1$s objets, elle ne peut pas être affichée en arborescence.',
 ]);

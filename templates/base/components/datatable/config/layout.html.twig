@@ -20,7 +20,24 @@
                         </ul>
                     </div>
                 </div>
-                <p> {{ 'UI:Display_X_ItemsPerPage_prefix'|dict_s }}<input class="ibo-datatableconfig--attributes-panel--per-page--input" type="number" min="1" size="4" name="page_size" value="{{ oUIBlock.GetOption("iPageSize") }}">{{ 'UI:Display_X_ItemsPerPage_suffix'|dict_s }}</p>
+                {# Hidden when the list is displayed as a tree, as it is not paginated #}
+                <p data-role="ibo-datatableconfig--page-size"> {{ 'UI:Display_X_ItemsPerPage_prefix'|dict_s }}<input class="ibo-datatableconfig--attributes-panel--per-page--input" type="number" min="1" size="4" name="page_size" value="{{ oUIBlock.GetOption("iPageSize") }}">{{ 'UI:Display_X_ItemsPerPage_suffix'|dict_s }}</p>
+                {% if oUIBlock.GetOption("aTreeGroupingAttributes") is not empty %}
+                <div class="ibo-datatableconfig--attributes-panel--tree-grouping">
+                    <label for="dtbl_dlg_tree_grouping_{{ oUIBlock.GetTableId() }}">{{ 'UI:Datatables:TreeGrouping:Label'|dict_s }}</label>
+                    <span class="ibo-input-select-wrapper">
+                        <select id="dtbl_dlg_tree_grouping_{{ oUIBlock.GetTableId() }}" class="ibo-input ibo-input-select" name="tree_grouping_attr">
+                            <option value="">{{ 'UI:Datatables:TreeGrouping:None'|dict_s }}</option>
+                            {% for sAttCode, sAttLabel in oUIBlock.GetOption("aTreeGroupingAttributes") %}
+                                <option value="{{ sAttCode }}" {% if sAttCode == oUIBlock.GetOption("sRequestedTreeGroupingAttr") %}selected{% endif %}>{{ sAttLabel }}</option>
+                            {% endfor %}
+                        </select>
+                    </span>
+                    {% if oUIBlock.GetOption("iTreeGroupingMaxObjects") > 0 %}
+                    <span class="ibo-datatableconfig--attributes-panel--tree-grouping--hint">{{ 'UI:Datatables:TreeGrouping:MaxObjectsHint'|dict_format(oUIBlock.GetOption("iTreeGroupingMaxObjects")) }}</span>
+                    {% endif %}
+                </div>
+                {% endif %}
             </div>
         </div>
         <div class="ibo-datatableconfig--settings-panel ibo-panel ibo-is-neutral ibo-is-opened" data-role="ibo-panel">

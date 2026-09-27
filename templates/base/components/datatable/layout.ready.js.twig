@@ -19,14 +19,16 @@ if ($('#{{ oUIBlock.GetId() }}') != 'undefined' && $.fn.dataTable.isDataTable('#
 }
 
 {% set bIsTreeGrouping = oUIBlock.GetOption('sTreeGroupingAttr') is not empty %}
-{% if bIsTreeGrouping %}
-var oTreeGroupingLabels{{ sListIDForVarSuffix }} = {
-    expand: "{{ 'UI:Datatables:TreeGrouping:Expand'|dict_s|escape('js') }}",
-    collapse: "{{ 'UI:Datatables:TreeGrouping:Collapse'|dict_s|escape('js') }}",
-    expandAll: "{{ 'UI:Treeview:ExpandAll'|dict_s|escape('js') }}",
-    collapseAll: "{{ 'UI:Treeview:CollapseAll'|dict_s|escape('js') }}"
+{# Configuration of the tree grouping mode that does not depend on the rows, also used if the user switches to that mode in the "Configure this list" dialog #}
+var oTreeGroupingConfig{{ sListIDForVarSuffix }} = {
+    treeColumnIndex: {% if oUIBlock.GetOption("select_mode") is not empty %}1{% else %}0{% endif %},
+    labels: {
+        expand: "{{ 'UI:Datatables:TreeGrouping:Expand'|dict_s|escape('js') }}",
+        collapse: "{{ 'UI:Datatables:TreeGrouping:Collapse'|dict_s|escape('js') }}",
+        expandAll: "{{ 'UI:Treeview:ExpandAll'|dict_s|escape('js') }}",
+        collapseAll: "{{ 'UI:Treeview:CollapseAll'|dict_s|escape('js') }}"
+    }
 };
-{% endif %}
 {# Options of the list, the tree grouping mode being applied on top of them (see below) #}
 var oDataTableOptions{{ sListIDForVarSuffix }} = {
     language: {
@@ -379,16 +381,14 @@ var oDataTableOptions{{ sListIDForVarSuffix }} = {
     }
 };
 {% if bIsTreeGrouping %}
-iTopDataTableTreeGrouping.ApplyTreeModeOptions(oDataTableOptions{{ sListIDForVarSuffix }}, {
+iTopDataTableTreeGrouping.ApplyTreeModeOptions(oDataTableOptions{{ sListIDForVarSuffix }}, $.extend({}, oTreeGroupingConfig{{ sListIDForVarSuffix }}, {
     ajaxUrl: "{{ oUIBlock.GetAjaxUrl() }}",
     ajaxData: {{ oUIBlock.GetJsonAjaxData()|raw }},
     initData: {{ oUIBlock.GetJsonInitDisplayData()|raw }},
     {% if oUIBlock.GetOption("sort")[0] is defined %}
-    order: [{{ oUIBlock.GetOptions()["sort"][0] }}, '{{ oUIBlock.GetOptions()["sort"][1] }}'],
+    order: [{{ oUIBlock.GetOptions()["sort"][0] }}, '{{ oUIBlock.GetOptions()["sort"][1] }}']
     {% endif %}
-    treeColumnIndex: {% if oUIBlock.GetOption("select_mode") is not empty %}1{% else %}0{% endif %},
-    labels: oTreeGroupingLabels{{ sListIDForVarSuffix }}
-});
+}));
 {% endif %}
 var oTable{{ sListIDForVarSuffix }} = $('#{{ oUIBlock.GetId() }}').DataTable(oDataTableOptions{{ sListIDForVarSuffix }});
 
@@ -471,6 +471,10 @@ var aOptions{{ sListIDForVarSuffix }} = {
     oDefaultSettings: {{ oUIBlock.GetOption("oDefaultSettings")|raw }},
     oLabels: {moveup: "{{ 'UI:Button:MoveUp'|dict_s }}", movedown: "{{ 'UI:Button:MoveDown'|dict_s }}"},
     bHasRowActions: {{ oUIBlock.HasRowActions()|var_export }},
+    sTreeGroupingAttr: "{{ oUIBlock.GetOption('sRequestedTreeGroupingAttr')|escape('js') }}",
+    bTreeGroupingAvailable: {{ (oUIBlock.GetOption('aTreeGroupingAttributes') is not empty)|var_export }},
+    oTreeGroupingConfig: oTreeGroupingConfig{{ sListIDForVarSuffix }},
+    sTreeGroupingTooManyObjectsMessage: "{{ 'UI:Datatables:TreeGrouping:TooManyObjects'|dict_format(oUIBlock.GetOption('iTreeGroupingMaxObjects'))|escape('js') }}",
 };
 
 if ($('#datatable_dlg_{{ oUIBlock.GetId() }}').hasClass('itop-datatable'))

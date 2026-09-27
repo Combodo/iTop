@@ -24,12 +24,17 @@ $(function () {
 					sRenderUrl: 'index.php',
 					oRenderParameters: {},
 					oDefaultSettings: {},
-					oLabels: {moveup: 'Move Up', movedown: 'Move Down'}
+					oLabels: {moveup: 'Move Up', movedown: 'Move Down'},
+					// Tree grouping: requested attribute ('' for a flat list), whether the list can be grouped, configuration of the tree mode (see js/dataTables.tree-grouping.js)
+					sTreeGroupingAttr: '',
+					bTreeGroupingAvailable: false,
+					oTreeGroupingConfig: {},
+					sTreeGroupingTooManyObjectsMessage: ''
 				},
 
 			// the constructor
 			_create: function(mydatatable, options) {
-				this.aDlgStateParams = ['iDefaultPageSize', 'oColumns'];
+				this.aDlgStateParams = ['iDefaultPageSize', 'oColumns', 'sTreeGroupingAttr'];
 				this.element.addClass('itop-datatable');
 
 				var me = this;
@@ -37,7 +42,12 @@ $(function () {
 				$('#sfl_'+me.options.sListId).fieldsorter({hasKeyColumn: bViewLink, labels: this.options.oLabels, fields: this.options.oColumns, onChange: function() { me._onSpecificSettings(); } });
 				$('#datatable_dlg_'+me.options.sListId).find('input[name="page_size"]').on('click', function() { me._onSpecificSettings(); });
 				$('#datatable_dlg_'+me.options.sListId).find('input[name="save_settings"]').on('click', function() { me._updateSaveScope(); });
+				$('#datatable_dlg_'+me.options.sListId).find('select[name="tree_grouping_attr"]').on('change', function() {
+					me._onSpecificSettings();
+					me._updatePageSizeVisibility();
+				});
 				this._updateSaveScope();
+				this._updatePageSizeVisibility();
 				this._saveDlgState();
 			},
 
@@ -52,6 +62,7 @@ $(function () {
 				oParams.display_key = this.options.sViewLink;
 				oParams.class_aliases = this.options.oClassAliases;
 				oParams.columns = this.options.oColumns;
+				this._setTreeGroupingParam(oParams);
 				var iSortCol = 0;
 				var aCurrentSort = [];
 				for(var k1 in oParams.columns) //Aliases
@@ -124,16 +135,22 @@ $(function () {
 
 					parentElt.append("<table id=\""+me.options.sListId+"\" width=\"100%\" class=\"ibo-datatable\">"+
 						"<thead><tr>"+sThead+"</tr></thead></table>");
-					if (iTopDataTableTreeGrouping.IsEnabled(aOptions)) {
-						// Tree grouping mode: rows are loaded by the plugin instead of the server-side pipeline, see js/dataTables.tree-grouping.js
-						iTopDataTableTreeGrouping.ApplyTreeModeOptions(aOptions, $.extend({}, aOptions.itopTreeGrouping, {
-							ajaxData: $.extend({}, oParams, {operation: 'search'}),
+					if (aOptions.sTreeGroupingAttr) {
+						// Tree grouping mode (as computed by the server): rows are loaded by the plugin instead of the server-side pipeline, see js/dataTables.tree-grouping.js
+						iTopDataTableTreeGrouping.ApplyTreeModeOptions(aOptions, $.extend({}, me.options.oTreeGroupingConfig, {
+							ajaxUrl: me.options.sRenderUrl,
+							ajaxData: $.extend({}, oParams, {operation: 'search', tree_grouping_attr: aOptions.sTreeGroupingAttr}),
 							initData: null,
 							order: (aOptions.order.length > 0) ? aOptions.order[0] : undefined
 						}));
 					} else {
+						iTopDataTableTreeGrouping.RemoveTreeModeOptions(aOptions);
 						aOptions["lengthMenu"] = [[oParams.end, oParams.end * 2, oParams.end * 3, oParams.end * 4, -1], [oParams.end, oParams.end * 2, oParams.end * 3, oParams.end * 4, aOptions["lengthMenu"]]];
 						aOptions["ajax"] = eval(aOptions["ajax"]);
+						// Tree grouping requested but the list has too many objects
+						if (aOptions.bTreeGroupingTooManyObjects) {
+							CombodoToast.OpenWarningToast(me.options.sTreeGroupingTooManyObjectsMessage);
+						}
 					}
 
 					$('#'+me.options.sListId).DataTable(aOptions);
@@ -163,6 +180,7 @@ $(function () {
 				oParams.table_id = this.options.sTableId;
 				oParams.defaults = bSaveAsDefaults;
 				oParams.columns = this.options.oColumns;
+				this._setTreeGroupingParam(oParams);
 				var iSortCol = 0;
 				var sSortOrder = '';
 				for(var i in this.options.oColumns) {
@@ -186,7 +204,8 @@ $(function () {
 				oSettings = $('#datatable_dlg_'+this.options.sListId).find('input[name="settings"]:checked');
 				if (oSettings.val() == 'defaults') {
 					oOptions = { iPageSize: this.options.oDefaultSettings.iDefaultPageSize,
-						oColumns: this.options.oDefaultSettings.oColumns
+						oColumns: this.options.oDefaultSettings.oColumns,
+						sTreeGroupingAttr: this.options.oDefaultSettings.sTreeGroupingAttr || ''
 					};
 				} else {
 					var oDisplayColumns = {};
@@ -202,6 +221,10 @@ $(function () {
 					}
 
 					oOptions = {oColumns: oColumns, iPageSize: iPageSize, iDefaultPageSize: iPageSize };
+					var oTreeGroupingSelect = $('#datatable_dlg_'+this.options.sListId).find('select[name="tree_grouping_attr"]');
+					if (oTreeGroupingSelect.length > 0) {
+						oOptions.sTreeGroupingAttr = oTreeGroupingSelect.val();
+					}
 				}
 				this._setOptions(oOptions);
 				this._refresh();
@@ -226,6 +249,21 @@ $(function () {
 			},
 			_onSpecificSettings: function() {
 				$('#datatable_dlg_'+this.options.sListId).find('input.specific_settings').prop('checked', true);
+			},
+			// Tree grouping: send the requested attribute only if the list can be grouped, so the settings are not altered otherwise
+			_setTreeGroupingParam: function(oParams) {
+				if (this.options.bTreeGroupingAvailable) {
+					oParams.tree_grouping_attr = this.options.sTreeGroupingAttr;
+				} else {
+					delete oParams.tree_grouping_attr;
+				}
+			},
+			// Items per page are useless when the list is displayed as a tree, as it is not paginated
+			_updatePageSizeVisibility: function() {
+				var dlgElement = $('#datatable_dlg_'+this.options.sListId);
+				var oTreeGroupingSelect = dlgElement.find('select[name="tree_grouping_attr"]');
+				var bIsTree = (oTreeGroupingSelect.length > 0) && (oTreeGroupingSelect.val() !== '');
+				dlgElement.find('[data-role="ibo-datatableconfig--page-size"]').toggleClass('ibo-is-hidden', bIsTree);
 			},
 			_updateSaveScope: function() {
 				var oSaveCheck = $('#datatable_dlg_'+this.options.sListId).find('input[name="save_settings"]');
@@ -296,6 +334,8 @@ $(function () {
 				}
 
 				dlgElement.find('input[name="page_size"]').val(this.originalState.iDefaultPageSize);
+				dlgElement.find('select[name="tree_grouping_attr"]').val(this.originalState.sTreeGroupingAttr);
+				this._updatePageSizeVisibility();
 
 				dlgElement.find(':itop-fieldsorter').fieldsorter('option', {fields: this.originalState.oFields});
 

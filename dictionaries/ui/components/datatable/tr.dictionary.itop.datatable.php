@@ -27,4 +27,8 @@ Dict::Add('TR TR', 'Turkish', 'Türkçe', [
 	'UI:Datatables:RowActions:ConfirmationMessage' => 'Do you confirm action ?~~',
 	'UI:Datatables:TreeGrouping:Expand' => 'Expand~~',
 	'UI:Datatables:TreeGrouping:Collapse' => 'Collapse~~',
+	'UI:Datatables:TreeGrouping:Label' => 'Display as a tree grouped by~~',
+	'UI:Datatables:TreeGrouping:None' => 'None (flat list)~~',
+	'UI:Datatables:TreeGrouping:MaxObjectsHint' => 'Lists of more than %1$s objects are always displayed flat.~~',
+	'UI:Datatables:TreeGrouping:TooManyObjects' => 'This list has more than %1$s objects, it cannot be displayed as a tree.~~',
 ]);

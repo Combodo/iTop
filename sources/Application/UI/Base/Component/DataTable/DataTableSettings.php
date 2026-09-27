@@ -45,6 +45,11 @@ class DataTableSettings
 	 * @var array
 	 */
 	public $aSortOrder;
+	/**
+	 * @var string|null Hierarchical key to group the list on as a tree (see {@see \Combodo\iTop\Application\UI\Base\Component\DataTable\DataTableTreeGrouping}), empty string to display it as a regular list, null if not defined (the default of the list applies)
+	 * @since 3.3.0
+	 */
+	public $sTreeGroupingAttr;
 
 	/**
 	 * DataTableSettings constructor.
@@ -58,6 +63,7 @@ class DataTableSettings
 		$this->sTableId = $sTableId;
 		$this->iDefaultPageSize = 10;
 		$this->aColumns = [];
+		$this->sTreeGroupingAttr = null;
 	}
 
 	/**
@@ -124,6 +130,7 @@ class DataTableSettings
 			[
 				'iDefaultPageSize' => $this->iDefaultPageSize,
 				'aColumns' => $aColumns,
+				'sTreeGroupingAttr' => $this->sTreeGroupingAttr,
 			]
 		);
 	}
@@ -141,6 +148,8 @@ class DataTableSettings
 		}
 		$this->iDefaultPageSize = $aData['iDefaultPageSize'];
 		$this->aColumns = $aData['aColumns'];
+		// Settings saved before 3.3.0 do not have this entry
+		$this->sTreeGroupingAttr = $aData['sTreeGroupingAttr'] ?? null;
 		foreach ($this->aClassAliases as $sAlias => $sClass) {
 			foreach ($this->aColumns[$sAlias] as $sAttCode => $aData) {
 				$aFieldData = false;

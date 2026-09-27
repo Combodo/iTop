@@ -89,6 +89,20 @@ class DataTableTreeGrouping
 
 	/**
 	 * @param \DBSearch $oFilter Filter of the list
+	 *
+	 * @return array Attributes that can be used to group the list as a tree, as [attcode => label]. Empty if the list cannot be grouped (eg. several classes selected)
+	 */
+	public static function ListAllowedAttributesForFilter(DBSearch $oFilter): array
+	{
+		if (count($oFilter->GetSelectedClasses()) !== 1) {
+			return [];
+		}
+
+		return static::ListAllowedAttributes($oFilter->GetClass());
+	}
+
+	/**
+	 * @param \DBSearch $oFilter Filter of the list
 	 * @param string|null $sAttCode Attribute requested to group the list as a tree
 	 *
 	 * @return string $sAttCode if the list can be grouped on it, an empty string otherwise, meaning that the list must be displayed as a regular one
@@ -135,6 +149,27 @@ class DataTableTreeGrouping
 			return '';
 		}
 
+		if (false === static::IsSetCountAllowed($oSet)) {
+			return '';
+		}
+
+		return $sApplicableAttCode;
+	}
+
+	/**
+	 * @param \DBObjectSet $oSet Objects of the list
+	 *
+	 * @return bool True if the list does not have too many objects to be displayed as a tree, {@see static::IsCountAllowed()}
+	 * @throws \CoreException
+	 * @throws \MySQLException
+	 */
+	public static function IsSetCountAllowed(DBObjectSet $oSet): bool
+	{
+		// Unlimited, no need to count
+		if (static::GetMaxObjects() === 0) {
+			return true;
+		}
+
 		// Count on a dedicated set, so the count is not cached in $oSet while its filter can still be modified by the caller (eg. obsolete data flag)
 		$oCountSet = new DBObjectSet($oSet->GetFilter());
 		$oCountSet->SetShowObsoleteData(utils::ShowObsoleteData());
@@ -146,10 +181,10 @@ class DataTableTreeGrouping
 				'max_objects' => static::GetMaxObjects(),
 			]);
 
-			return '';
+			return false;
 		}
 
-		return $sApplicableAttCode;
+		return true;
 	}
 
 	/**

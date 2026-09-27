@@ -12,6 +12,10 @@ $ibo-datatableconfig--attributes-panel--per-page--input--margin-y: $ibo-spacing-
 
 $ibo-datatableconfig--settings-panel--option--margin-right: $ibo-spacing-200 !default;
 
+$ibo-datatableconfig--attributes-panel--tree-grouping--margin-top: $ibo-spacing-300 !default;
+$ibo-datatableconfig--attributes-panel--tree-grouping--input--margin-y: $ibo-spacing-200 !default;
+$ibo-datatableconfig--attributes-panel--tree-grouping--hint--text-color: $ibo-color-grey-700 !default;
+
 .ibo-datatableconfig--attributes-panel .ibo-panel--body{
   @extend %ibo-font-ral-nor-100;
 }
@@ -39,4 +43,18 @@ $ibo-datatableconfig--settings-panel--option--margin-right: $ibo-spacing-200 !de
   flex-direction: row;
   align-items: first baseline;
   margin-right: $ibo-datatableconfig--settings-panel--option--margin-right;
+}
+
+.ibo-datatableconfig--attributes-panel--tree-grouping {
+  display: flex;
+  flex-direction: column;
+  margin-top: $ibo-datatableconfig--attributes-panel--tree-grouping--margin-top;
+
+  .ibo-input-select-wrapper {
+    margin: $ibo-datatableconfig--attributes-panel--tree-grouping--input--margin-y 0;
+  }
+}
+.ibo-datatableconfig--attributes-panel--tree-grouping--hint {
+  color: $ibo-datatableconfig--attributes-panel--tree-grouping--hint--text-color;
+  @extend %ibo-font-size-50;
 }

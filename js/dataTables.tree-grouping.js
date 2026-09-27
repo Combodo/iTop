@@ -186,6 +186,23 @@ var iTopDataTableTreeGrouping = (function ($) {
 	}
 
 	/**
+	 * Remove the tree mode from the options of a DataTable, so it can be used for a regular (server-side) list.
+	 * Note: Only restores options that a regular list does not define itself, see DataTableUIBlockFactory::GetOptionsForRendering()
+	 *
+	 * @param {Object} aOptions - DataTable options, modified
+	 * @returns {Object} aOptions
+	 */
+	function RemoveTreeModeOptions(aOptions) {
+		delete aOptions.itopTreeGrouping;
+		delete aOptions.data;
+		aOptions.paging = true;
+		aOptions.searching = false;
+		aOptions.filter = false;
+
+		return aOptions;
+	}
+
+	/**
 	 * @param {DataTables.Api|Object} oApiOrOptions - DataTables API instance or DataTable options
 	 * @returns {boolean} True if the DataTable is (or will be) in tree grouping mode
 	 */
@@ -470,6 +487,7 @@ var iTopDataTableTreeGrouping = (function ($) {
 
 	return {
 		ApplyTreeModeOptions: ApplyTreeModeOptions,
+		RemoveTreeModeOptions: RemoveTreeModeOptions,
 		IsEnabled: IsEnabled,
 		Setup: Setup,
 		Refresh: Refresh
