@@ -455,12 +455,9 @@ class DataTableUIBlockFactory extends AbstractUIBlockFactory
 			$oCustomSettings = $oDefaultSettings;
 		}
 
-		// Tree grouping mode: Disable pagination so the full dataset is embedded in the page, otherwise there will be glitches in grouping / sorting
-		if ($bIsTreeGroupingView) {
-			$oCustomSettings->iDefaultPageSize = 0;
-		}
-
-		if ($oCustomSettings->iDefaultPageSize > 0) {
+		// Tree grouping mode: Disable pagination so the full dataset is embedded in the page, otherwise there will be glitches in grouping / sorting.
+		// Note: The settings must not be altered, as they are passed to the "Configure this list" dialog and can be saved in the user preferences.
+		if (($oCustomSettings->iDefaultPageSize > 0) && (false === $bIsTreeGroupingView)) {
 			$oSet->SetLimit($oCustomSettings->iDefaultPageSize);
 		}
 
