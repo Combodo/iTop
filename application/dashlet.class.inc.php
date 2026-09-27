@@ -1102,7 +1102,6 @@ HTML;
 		$oField->AddCSSClass("ibo-is-code");
 		$oForm->AddField($oField);
 
-		// TODO: Add tree grouping attr. But what is this for?
 		$aTreeGroupingAttrs = $this->GetTreeGroupingAttributes($this->aProperties['query']);
 		$oField = new DesignerComboField(
 			'tree_grouping_attr',
