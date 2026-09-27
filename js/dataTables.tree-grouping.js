@@ -16,6 +16,38 @@ var iTopDataTableTreeGrouping = (function ($) {
 	// - ID of the parent tree node, which is the nearest ancestor displayed in the list (0 if none)
 	var ROW_KEY_PARENT_NODE_ID = '@tree_parent_node_id';
 
+	// Namespace of all events bound by the plugin, so they can be unbound all at once
+	var EVENT_NAMESPACE = '.itop-tree-grouping';
+
+	/**
+	 * Display the error returned by the server, the same way as dataTables.pipeline.js does for regular lists
+	 *
+	 * @param {Object} oSettings - DataTables settings
+	 * @param {Object} oXhr      - jqXHR of the failed request
+	 */
+	function _showAjaxError(oSettings, oXhr) {
+		var oDlg = $('<div></div>');
+		$('body').append(oDlg);
+		oDlg.html(oXhr.responseText);
+		oDlg.dialog({
+			title: oSettings.oLanguage.errorMessage,
+			modal: true,
+			width: 'auto',
+			height: 'auto',
+			maxHeight: $(window).height() * 0.7,
+			maxWidth: '500',
+			position: {my: "center", at: "center", of: window},
+			buttons: [
+				{
+					text: oSettings.oLanguage.buttonOk,
+					class: "ibo-is-primary ibo-is-neutral",
+					click: function () {
+						$(this).dialog('close');
+					}
+				}],
+		});
+	}
+
 	/**
 	 * Build node map and parent-child relationships from flat data.
 	 *
@@ -116,7 +148,9 @@ var iTopDataTableTreeGrouping = (function ($) {
 			nodeMap: {},
 			collapsed: new Set(),
 			sortColIndex: -1,
-			sortDir: 'asc'
+			sortDir: 'asc',
+			// Pending request, if any
+			xhr: null
 		};
 
 		// ── Rebuild tree from oState.allData ──────────────────────────────────────
@@ -134,11 +168,19 @@ var iTopDataTableTreeGrouping = (function ($) {
 			if (oState.sortColIndex >= 0) {
 				oParams.order = [{column: oState.sortColIndex, dir: oState.sortDir}];
 			}
-			$('#' + sTableId).closest('.dataTables_wrapper').block({
+			var $wrapper = $('#' + sTableId).closest('.dataTables_wrapper');
+			$wrapper.block({
 				message: '<i class="fa fa-sync-alt fa-spin fa-fw"></i>',
 				css: {border: '0px'}
 			});
-			$.post(oConfig.ajaxUrl, oParams)
+
+			// Only the last request matters (eg. when clicking several times on the headers)
+			if (oState.xhr !== null) {
+				oState.xhr.abort();
+			}
+			var oXhr = $.post(oConfig.ajaxUrl, oParams);
+			oState.xhr = oXhr;
+			oXhr
 				.done(function (oResponse) {
 					oState.allData = (oResponse && oResponse.data) ? oResponse.data : [];
 					if (bResetCollapsed) {
@@ -146,6 +188,18 @@ var iTopDataTableTreeGrouping = (function ($) {
 					}
 					_rebuild();
 					_redraw();
+				})
+				.fail(function (oFailedXhr, sTextStatus) {
+					if (sTextStatus === 'abort') {
+						return;
+					}
+					$wrapper.unblock();
+					_showAjaxError(oDt.settings()[0], oFailedXhr);
+				})
+				.always(function () {
+					if (oState.xhr === oXhr) {
+						oState.xhr = null;
+					}
 				});
 		}
 
@@ -207,7 +261,7 @@ var iTopDataTableTreeGrouping = (function ($) {
 				}
 			});
 
-			$ths.off('click.itop-external-key-grouping').on('click.itop-external-key-grouping', function () {
+			$ths.off('click' + EVENT_NAMESPACE).on('click' + EVENT_NAMESPACE, function () {
 				var iColIndex = $(this).index();
 				var oCol = oSettings.aoColumns[iColIndex];
 				if (!oCol || typeof oCol.mData !== 'string') {
@@ -232,8 +286,13 @@ var iTopDataTableTreeGrouping = (function ($) {
 			});
 		}
 
+		// Unbind events of a previous setup on the same table, if any
+		var $table = $('#' + sTableId);
+		$table.off(EVENT_NAMESPACE);
+
 		// ── Event: collapse / expand a node ───────────────────────────────────────
-		$('#' + sTableId).on('click', '.ibo-datatable--tree-toggle', function (e) {
+		// Note: Bound on the tbody so propagation can be stopped before reaching the handlers selecting the row (bound on the table wrapper)
+		$(oDt.table().body()).off(EVENT_NAMESPACE).on('click' + EVENT_NAMESPACE, '.ibo-datatable--tree-toggle', function (e) {
 			e.stopPropagation();
 			var sNodeId = $(this).attr('data-node-id');
 			if (oState.collapsed.has(sNodeId)) {
@@ -245,12 +304,12 @@ var iTopDataTableTreeGrouping = (function ($) {
 		});
 
 		// ── Event: apply tree UI after every DataTable draw ───────────────────────
-		$('#' + sTableId).on('draw.dt', function () {
+		$table.on('draw.dt' + EVENT_NAMESPACE, function () {
 			_applyTreeUi();
 		});
 
 		// ── Event: refresh (triggered externally via refresh.datatable.itop) ──────
-		$('#' + sTableId).on('refresh.datatable.itop', function () {
+		$table.on('refresh.datatable.itop' + EVENT_NAMESPACE, function () {
 			_fetchData(true);
 		});
 
