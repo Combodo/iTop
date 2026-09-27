@@ -158,12 +158,14 @@ var iTopDataTableTreeGrouping = (function ($) {
 	 * @param {Object}         oConfig.ajaxData   - POST params for the search operation
 	 * @param {Object}         oConfig.initData   - pre-loaded server data
 	 *                                              ({draw, recordsTotal, data:[…]})
-	 * @param {Object}         oConfig.labels     - localized labels of the togglers: {expand, collapse}
+	 * @param {Object}         oConfig.labels     - localized labels of the togglers and toolbar buttons: {expand, collapse, expandAll, collapseAll}
 	 */
 	function setup(sTableId, oDt, oConfig) {
 		var oLabels = $.extend({
 			expand: Dict.S('UI:Datatables:TreeGrouping:Expand'),
-			collapse: Dict.S('UI:Datatables:TreeGrouping:Collapse')
+			collapse: Dict.S('UI:Datatables:TreeGrouping:Collapse'),
+			expandAll: Dict.S('UI:Treeview:ExpandAll'),
+			collapseAll: Dict.S('UI:Treeview:CollapseAll')
 		}, oConfig.labels);
 
 		var oState = {
@@ -193,6 +195,12 @@ var iTopDataTableTreeGrouping = (function ($) {
 			oDt.clear();
 			oDt.rows.add(oTree.rows);
 			oDt.draw();
+
+			// Expand / collapse all buttons are useless if no node has children
+			var bHasHierarchy = Object.keys(oTree.nodes).some(function (sNodeId) {
+				return oTree.nodes[sNodeId].childIds.length > 0;
+			});
+			$('#' + sTableId).closest('.dataTables_wrapper').find('.ibo-datatable--tree-toolbar').toggleClass('ibo-is-hidden', !bHasHierarchy);
 
 			// Update the count of objects in the panel, as regular lists do with the server response
 			$('#' + sTableId).closest('.ibo-panel').find('.ibo-datatable--result-count').html(aRows.length);
@@ -282,6 +290,39 @@ var iTopDataTableTreeGrouping = (function ($) {
 			});
 		}
 
+		// ── Expand / collapse all nodes ───────────────────────────────────────────
+		function _expandAll() {
+			oState.collapsed.clear();
+			oDt.draw(false);
+		}
+
+		function _collapseAll() {
+			$.each(oState.nodes, function (sNodeId, oNode) {
+				if (oNode.childIds.length > 0) {
+					oState.collapsed.add(sNodeId);
+				}
+			});
+			oDt.draw(false);
+		}
+
+		// ── Add the "Expand all" / "Collapse all" buttons in the toolbar above the table ──
+		function _addToolbarButtons() {
+			var $toolbar = $('#' + sTableId).closest('.dataTables_wrapper').find('.ibo-datatable--toolbar-left').first();
+			$toolbar.find('.ibo-datatable--tree-toolbar').remove();
+
+			var fnMakeButton = function (sLabel, sIconClass, fnOnClick) {
+				return $('<button type="button" class="ibo-button ibo-is-alternative ibo-is-neutral" data-role="ibo-button"></button>')
+					.attr('title', sLabel)
+					.append($('<span class="ibo-button--icon" aria-hidden="true"></span>').addClass(sIconClass))
+					.append($('<span class="ibo-button--label"></span>').text(sLabel))
+					.on('click' + EVENT_NAMESPACE, fnOnClick);
+			};
+			$('<div class="ibo-datatable--tree-toolbar ibo-button-group"></div>')
+				.append(fnMakeButton(oLabels.expandAll, 'fas fa-plus-square', _expandAll).attr('data-role', 'ibo-datatable--tree-expand-all'))
+				.append(fnMakeButton(oLabels.collapseAll, 'fas fa-minus-square', _collapseAll).attr('data-role', 'ibo-datatable--tree-collapse-all'))
+				.appendTo($toolbar);
+		}
+
 		// ── Attach sort click handlers to visible column headers ──────────────────
 		function _attachSortHandlers() {
 			// DataTables with scrollX duplicates the header; the user sees/clicks the
@@ -356,6 +397,7 @@ var iTopDataTableTreeGrouping = (function ($) {
 		});
 
 		// ── Bootstrap with pre-loaded initData (no extra round-trip needed) ───────
+		_addToolbarButtons();
 		_loadRows((oConfig.initData && Array.isArray(oConfig.initData.data)) ? oConfig.initData.data : []);
 		_attachSortHandlers();
 	}

@@ -22,7 +22,9 @@ if ($('#{{ oUIBlock.GetId() }}') != 'undefined' && $.fn.dataTable.isDataTable('#
 {# ── HIERARCHICAL TREE MODE ─────────────────────────────────────────────────── #}
 var oTreeGroupingLabels{{ sListIDForVarSuffix }} = {
     expand: "{{ 'UI:Datatables:TreeGrouping:Expand'|dict_s|escape('js') }}",
-    collapse: "{{ 'UI:Datatables:TreeGrouping:Collapse'|dict_s|escape('js') }}"
+    collapse: "{{ 'UI:Datatables:TreeGrouping:Collapse'|dict_s|escape('js') }}",
+    expandAll: "{{ 'UI:Treeview:ExpandAll'|dict_s|escape('js') }}",
+    collapseAll: "{{ 'UI:Treeview:CollapseAll'|dict_s|escape('js') }}"
 };
 var oTable{{ sListIDForVarSuffix }} = $('#{{ oUIBlock.GetId() }}').DataTable({
     language: {
