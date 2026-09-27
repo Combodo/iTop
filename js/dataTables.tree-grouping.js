@@ -16,63 +16,6 @@ var iTopDataTableTreeGrouping = (function ($) {
 	// - ID of the parent tree node, which is the nearest ancestor displayed in the list (0 if none)
 	var ROW_KEY_PARENT_NODE_ID = '@tree_parent_node_id';
 
-	// Inject CSS once
-	var bCssInjected = false;
-	function _injectCss() {
-		if (bCssInjected) {
-			return;
-		}
-		bCssInjected = true;
-		$('<style>')
-			.prop('type', 'text/css')
-			.html(
-				'.ibo-datatable--tree-toggle,' +
-				'.ibo-datatable--tree-leaf {' +
-				'  display: inline-block;' +
-				'  width: 16px;' +
-				'  margin-right: 4px;' +
-				'  text-align: center;' +
-				'}' +
-				'.ibo-datatable--tree-toggle {' +
-				'  cursor: pointer;' +
-				'  color: #666;' +
-				'}' +
-				'.ibo-datatable--tree-toggle:hover {' +
-				'  color: #333;' +
-				'}' +
-				'.ibo-datatable--tree-spacer {' +
-				'  display: inline-block;' +
-				'}' +
-				'.dataTables_scrollHead th.ibo-datatable--tree-sortable {' +
-				'  cursor: pointer;' +
-				'  user-select: none;' +
-				'}' +
-				'.dataTables_scrollHead th.ibo-datatable--tree-sortable::after {' +
-				'  font-family: "Font Awesome 5 Free";' +
-				'  font-weight: 900;' +
-				'  content: "\\f0dc";' +
-				'  margin-left: 6px;' +
-				'  opacity: 0.4;' +
-				'  font-size: 0.85em;' +
-				'}' +
-				'.dataTables_scrollHead th.ibo-datatable--tree-sort-asc::after {' +
-				'  content: "\\f0de";' +
-				'  opacity: 1;' +
-				'}' +
-				'.dataTables_scrollHead th.ibo-datatable--tree-sort-desc::after {' +
-				'  content: "\\f0dd";' +
-				'  opacity: 1;' +
-				'}' +
-				/* Suppress ::after on the minimised thead clone that DataTables injects
-				   into scrollBody on every draw — it copies scrollHead classes verbatim,
-				   so our sort-icon classes would show there too without this rule. */
-				'.dataTables_scrollBody thead th::after {' +
-				'  display: none !important;' +
-				'}'
-			)
-			.appendTo('head');
-	}
-
 	/**
 	 * Build node map and parent-child relationships from flat data.
 	 *
@@ -167,8 +110,6 @@ var iTopDataTableTreeGrouping = (function ($) {
 	 *                                              ({draw, recordsTotal, data:[…]})
 	 */
 	function setup(sTableId, oDt, oConfig) {
-		_injectCss();
-
 		var oState = {
 			allData: [],
 			sortedData: [],
@@ -230,9 +171,9 @@ var iTopDataTableTreeGrouping = (function ($) {
 				var sNodeId = String(oData[ROW_KEY_NODE_ID]);
 				var $firstCell = $(oTr).find('td').eq(0);
 
-				// Indentation spacer
+				// Indentation spacer, its width depends on the depth (see SCSS)
 				var $spacer = $('<span class="ibo-datatable--tree-spacer"></span>')
-					.css('width', (iDepth * 20) + 'px');
+					.css('--ibo-datatable--tree-depth', iDepth);
 
 				if (oData._itop_has_children) {
 					var bCollapsed = oState.collapsed.has(sNodeId);
@@ -257,11 +198,12 @@ var iTopDataTableTreeGrouping = (function ($) {
 				$ths = $('#' + sTableId + ' thead th');
 			}
 
+			// Reuse the DataTables native classes so sorting indicators look the same as for a regular list
 			var oSettings = oDt.settings()[0];
 			$ths.each(function (iIdx) {
 				var oCol = oSettings.aoColumns[iIdx];
 				if (oCol && typeof oCol.mData === 'string') {
-					$(this).addClass('ibo-datatable--tree-sortable');
+					$(this).addClass('sorting');
 				}
 			});
 
@@ -280,8 +222,10 @@ var iTopDataTableTreeGrouping = (function ($) {
 				}
 
 				// Update visual indicators
-				$ths.removeClass('ibo-datatable--tree-sort-asc ibo-datatable--tree-sort-desc');
-				$(this).addClass('ibo-datatable--tree-sort-' + oState.sortDir);
+				$ths.removeClass('sorting_asc sorting_desc').removeAttr('aria-sort');
+				$(this)
+					.addClass('sorting_' + oState.sortDir)
+					.attr('aria-sort', (oState.sortDir === 'asc') ? 'ascending' : 'descending');
 
 				// Re-fetch from server with new sort params, preserving collapse state
 				_fetchData(false);

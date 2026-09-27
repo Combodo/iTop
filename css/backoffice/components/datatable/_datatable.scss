@@ -27,6 +27,12 @@ $ibo-fieldsorter--selected--background-color: $ibo-color-blue-200 !default;
 $ibo-datatable--selected-result-count--padding-right: 0.2em !default;
 $ibo-datatable--selected-result-count--padding-left: 0.1em !default;
 
+$ibo-datatable--tree-node--indentation: 20px !default;
+$ibo-datatable--tree-toggle--width: 16px !default;
+$ibo-datatable--tree-toggle--margin-right: $ibo-spacing-200 !default;
+$ibo-datatable--tree-toggle--text-color: $ibo-color-grey-700 !default;
+$ibo-datatable--tree-toggle--text-color--is-hover: $ibo-color-grey-900 !default;
+
 /* CSS variables (can be changed directly from the browser) */
 :root {
   --ibo-datatable-panel--table-spacing: #{$ibo-datatable-panel--table-spacing};
@@ -139,6 +145,30 @@ $ibo-datatable--selected-result-count--padding-left: 0.1em !default;
 .ibo-datatable--selected-count, .ibo-datatable--result-count{
   padding-right: $ibo-datatable--selected-result-count--padding-right;
   padding-left: $ibo-datatable--selected-result-count--padding-left;
+}
+
+// Tree grouping: indentation and expand / collapse toggler of the nodes, see js/dataTables.tree-grouping.js
+.ibo-datatable--tree-spacer {
+  display: inline-block;
+  /* Depth of the node is set by the JS plugin */
+  width: calc(var(--ibo-datatable--tree-depth, 0) * #{$ibo-datatable--tree-node--indentation});
+}
+
+.ibo-datatable--tree-toggle,
+.ibo-datatable--tree-leaf {
+  display: inline-block;
+  width: $ibo-datatable--tree-toggle--width;
+  margin-right: $ibo-datatable--tree-toggle--margin-right;
+  text-align: center;
+}
+
+.ibo-datatable--tree-toggle {
+  cursor: pointer;
+  color: $ibo-datatable--tree-toggle--text-color;
+
+  &:hover {
+    color: $ibo-datatable--tree-toggle--text-color--is-hover;
+  }
 }
 
 //
