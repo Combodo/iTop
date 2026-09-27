@@ -25,4 +25,6 @@ Dict::Add('DE DE', 'German', 'Deutsch', [
 	'UI:Datatables:Column:RowActions:Description' => '~~',
 	'UI:Datatables:RowActions:ConfirmationDialog' => 'Aktion bestätigen',
 	'UI:Datatables:RowActions:ConfirmationMessage' => 'Möchten Sie diese Aktion ausführen?',
+	'UI:Datatables:TreeGrouping:Expand' => 'Expand~~',
+	'UI:Datatables:TreeGrouping:Collapse' => 'Collapse~~',
 ]);

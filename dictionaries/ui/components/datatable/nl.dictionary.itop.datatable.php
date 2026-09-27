@@ -26,4 +26,6 @@ Dict::Add('NL NL', 'Dutch', 'Nederlands', [
 	'UI:Datatables:Column:RowActions:Description' => '~~',
 	'UI:Datatables:RowActions:ConfirmationDialog' => 'Bevestiging actie',
 	'UI:Datatables:RowActions:ConfirmationMessage' => 'Bevestig je deze actie?',
+	'UI:Datatables:TreeGrouping:Expand' => 'Expand~~',
+	'UI:Datatables:TreeGrouping:Collapse' => 'Collapse~~',
 ]);

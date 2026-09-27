@@ -25,4 +25,6 @@ Dict::Add('ZH CN', 'Chinese', '简体中文', [
 	'UI:Datatables:Column:RowActions:Description' => '备注',
 	'UI:Datatables:RowActions:ConfirmationDialog' => '操作确认',
 	'UI:Datatables:RowActions:ConfirmationMessage' => '确认操作?',
+	'UI:Datatables:TreeGrouping:Expand' => 'Expand~~',
+	'UI:Datatables:TreeGrouping:Collapse' => 'Collapse~~',
 ]);

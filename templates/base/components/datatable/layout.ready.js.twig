@@ -20,6 +20,10 @@ if ($('#{{ oUIBlock.GetId() }}') != 'undefined' && $.fn.dataTable.isDataTable('#
 
 {% if oUIBlock.GetOption('sTreeGroupingAttr') is not empty %}
 {# ── HIERARCHICAL TREE MODE ─────────────────────────────────────────────────── #}
+var oTreeGroupingLabels{{ sListIDForVarSuffix }} = {
+    expand: "{{ 'UI:Datatables:TreeGrouping:Expand'|dict_s|escape('js') }}",
+    collapse: "{{ 'UI:Datatables:TreeGrouping:Collapse'|dict_s|escape('js') }}"
+};
 var oTable{{ sListIDForVarSuffix }} = $('#{{ oUIBlock.GetId() }}').DataTable({
     language: {
         processing: "{{ 'UI:Datatables:Language:Processing'|dict_s }}",
@@ -105,7 +109,8 @@ var oTable{{ sListIDForVarSuffix }} = $('#{{ oUIBlock.GetId() }}').DataTable({
         iTopDataTableTreeGrouping.setup('{{ oUIBlock.GetId() }}', this.api(), {
             ajaxUrl: '{{ oUIBlock.GetAjaxUrl() }}',
             ajaxData: {{ oUIBlock.GetJsonAjaxData() | raw }},
-            initData: {{ oUIBlock.GetJsonInitDisplayData() | raw }}
+            initData: {{ oUIBlock.GetJsonInitDisplayData() | raw }},
+            labels: oTreeGroupingLabels{{ sListIDForVarSuffix }}
         });
 
         if (window.ResizeObserver) {
@@ -610,7 +615,8 @@ if (oTreePlugin{{ sListIDForVarSuffix }}) {
                 iTopDataTableTreeGrouping.setup(me.options.sListId, this.api(), {
                     ajaxUrl: me.options.sRenderUrl,
                     ajaxData: oTreeAjaxData,
-                    initData: null
+                    initData: null,
+                    labels: oTreeGroupingLabels{{ sListIDForVarSuffix }}
                 });
                 // Fetch rows and rebuild the tree
                 $('#' + me.options.sListId).trigger('refresh.datatable.itop');

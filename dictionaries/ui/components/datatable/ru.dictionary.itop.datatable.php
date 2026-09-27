@@ -25,4 +25,6 @@ Dict::Add('RU RU', 'Russian', 'Русский', [
 	'UI:Datatables:Column:RowActions:Description' => '~~',
 	'UI:Datatables:RowActions:ConfirmationDialog' => 'Подтверждение действия',
 	'UI:Datatables:RowActions:ConfirmationMessage' => 'Подтверждаете действие?',
+	'UI:Datatables:TreeGrouping:Expand' => 'Expand~~',
+	'UI:Datatables:TreeGrouping:Collapse' => 'Collapse~~',
 ]);

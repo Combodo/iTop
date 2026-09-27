@@ -25,4 +25,6 @@ Dict::Add('FR FR', 'French', 'Français', [
 	'UI:Datatables:Column:RowActions:Description' => '~~',
 	'UI:Datatables:RowActions:ConfirmationDialog' => 'Confirmation',
 	'UI:Datatables:RowActions:ConfirmationMessage' => 'Confirmez-vous cette action ?',
+	'UI:Datatables:TreeGrouping:Expand' => 'Déplier',
+	'UI:Datatables:TreeGrouping:Collapse' => 'Replier',
 ]);

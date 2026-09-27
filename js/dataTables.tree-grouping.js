@@ -158,8 +158,14 @@ var iTopDataTableTreeGrouping = (function ($) {
 	 * @param {Object}         oConfig.ajaxData   - POST params for the search operation
 	 * @param {Object}         oConfig.initData   - pre-loaded server data
 	 *                                              ({draw, recordsTotal, data:[…]})
+	 * @param {Object}         oConfig.labels     - localized labels of the togglers: {expand, collapse}
 	 */
 	function setup(sTableId, oDt, oConfig) {
+		var oLabels = $.extend({
+			expand: Dict.S('UI:Datatables:TreeGrouping:Expand'),
+			collapse: Dict.S('UI:Datatables:TreeGrouping:Collapse')
+		}, oConfig.labels);
+
 		var oState = {
 			// Nodes by ID, see _buildTree()
 			nodes: {},
@@ -252,9 +258,10 @@ var iTopDataTableTreeGrouping = (function ($) {
 						.css('--ibo-datatable--tree-depth', oNode.depth);
 					var $firstCell = $tr.find('td').eq(0);
 					if (oNode.childIds.length > 0) {
-						var $toggle = $('<span></span>')
-							.addClass('ibo-datatable--tree-toggle fas')
-							.attr('data-node-id', sNodeId);
+						var $toggle = $('<button type="button"></button>')
+							.addClass('ibo-datatable--tree-toggle')
+							.attr('data-node-id', sNodeId)
+							.append('<span class="fas" aria-hidden="true"></span>');
 						$firstCell.prepend($toggle).prepend($spacer);
 					} else {
 						$firstCell.prepend($('<span class="ibo-datatable--tree-leaf"></span>')).prepend($spacer);
@@ -263,7 +270,12 @@ var iTopDataTableTreeGrouping = (function ($) {
 
 				if (oNode.childIds.length > 0) {
 					var bCollapsed = oState.collapsed.has(sNodeId);
+					var sLabel = bCollapsed ? oLabels.expand : oLabels.collapse;
 					$tr.find('.ibo-datatable--tree-toggle')
+						.attr('aria-expanded', bCollapsed ? 'false' : 'true')
+						.attr('aria-label', sLabel)
+						.attr('title', sLabel)
+						.children('.fas')
 						.toggleClass('fa-caret-right', bCollapsed)
 						.toggleClass('fa-caret-down', !bCollapsed);
 				}

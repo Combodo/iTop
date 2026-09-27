@@ -163,6 +163,13 @@ $ibo-datatable--tree-toggle--text-color--is-hover: $ibo-color-grey-900 !default;
 }
 
 .ibo-datatable--tree-toggle {
+  /* Reset button appearance, only the caret icon is displayed */
+  padding: 0;
+  border: none;
+  background: none;
+  font-size: inherit;
+  line-height: inherit;
+
   cursor: pointer;
   color: $ibo-datatable--tree-toggle--text-color;
 
