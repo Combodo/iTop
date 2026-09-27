@@ -1102,13 +1102,17 @@ HTML;
 		$oField->AddCSSClass("ibo-is-code");
 		$oForm->AddField($oField);
 
-		$aTreeGroupingAttrs = $this->GetTreeGroupingAttributes($this->aProperties['query']);
-		$oField = new DesignerComboField(
-			'tree_grouping_attr',
-			Dict::S('UI:DashletObjectList:Prop-TreeGroupingAttr'),
-			$this->aProperties['tree_grouping_attr']
-		);
-		$oField->SetAllowedValues($aTreeGroupingAttrs);
+		if (!is_null($sOQL)) {
+			$oField = new DesignerComboField(
+				'tree_grouping_attr',
+				Dict::S('UI:DashletObjectList:Prop-TreeGroupingAttr'),
+				$this->aProperties['tree_grouping_attr']
+			);
+			$oField->SetAllowedValues($this->GetTreeGroupingAttributes($sOQL));
+		} else {
+			// Creating a form for reading parameters!
+			$oField = new DesignerTextField('tree_grouping_attr', Dict::S('UI:DashletObjectList:Prop-TreeGroupingAttr'), $this->aProperties['tree_grouping_attr']);
+		}
 		$oForm->AddField($oField);
 
 		$oField = new DesignerBooleanField('menu', Dict::S('UI:DashletObjectList:Prop-Menu'), $this->aProperties['menu']);
