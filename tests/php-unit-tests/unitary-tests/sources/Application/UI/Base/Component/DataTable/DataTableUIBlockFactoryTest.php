@@ -248,6 +248,9 @@ class DataTableUIBlockFactoryTest extends ItopDataTestCase
 	 */
 	public function testRenderedScriptDependsOnTheMode(array $aExtraParams, bool $bExpectedTree)
 	{
+		// Needed by the KPI report of the page, if enabled
+		$_SERVER['REQUEST_URI'] = $_SERVER['REQUEST_URI'] ?? 'DataTableUIBlockFactoryTest';
+		$_SERVER['REQUEST_METHOD'] = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 		$oPage = new WebPage('test');
 		$oPage->AddUiBlock(DataTableUIBlockFactory::MakeForResult($oPage, 'list_test', new DBObjectSet($this->GetFilter()), $aExtraParams + ['table_id' => self::TABLE_ID]));
 		$sContent = $oPage->GenerateResponse()->getContent();

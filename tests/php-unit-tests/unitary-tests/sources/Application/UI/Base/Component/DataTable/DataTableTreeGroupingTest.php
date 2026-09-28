@@ -225,7 +225,6 @@ class DataTableTreeGroupingTest extends ItopDataTestCase
 
 	public function testComputeNearestDisplayedAncestorsGoesThroughAncestorsNotAllowedForTheUser()
 	{
-		$this->RequireOnceItopFile('application/startup.inc.php');
 		DBSearch::EnableQueryCache(false, false);
 
 		// Groups hierarchy G1 > G2 > G3, G2 belonging to an organization the user is not allowed on
