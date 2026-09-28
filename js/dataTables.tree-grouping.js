@@ -220,7 +220,16 @@ var iTopDataTableTreeGrouping = (function ($) {
 	 */
 	function Setup(oDt) {
 		var oConfig = oDt.settings()[0].oInit.itopTreeGrouping;
+		if (oConfig === undefined) {
+			return;
+		}
 		var $table = $(oDt.table().node());
+
+		// Setup again on the same table: the response of a pending request of the previous setup must not be loaded
+		var oPreviousState = oDt.settings()[0]._iTopTreeGrouping;
+		if ((oPreviousState !== undefined) && (oPreviousState.xhr !== null)) {
+			oPreviousState.xhr.abort();
+		}
 
 		var oLabels = $.extend({
 			expand: Dict.S('UI:Datatables:TreeGrouping:Expand'),
@@ -304,7 +313,7 @@ var iTopDataTableTreeGrouping = (function ($) {
 				});
 		}
 
-		// ── Add indent spacer + toggle button to the first cell of each row, and sync. togglers with the state ──
+		// ── Add indent spacer + toggle button to the tree cell of each row, and sync. togglers with the state ──
 		function _applyTreeUi() {
 			oDt.rows().every(function () {
 				var oTr = this.node();
