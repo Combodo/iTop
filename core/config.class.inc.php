@@ -1787,6 +1787,14 @@ class Config
 			'source_of_value'     => '',
 			'show_in_conf_sample' => false,
 		],
+		'security.soap.enabled' => [
+			'type' => 'bool',
+			'description' => 'If true, enables the deprecated webservices/soapserver.php endpoint for existing integrations. This exposes the legacy SOAP interface; migrate to the REST/JSON API instead.',
+			'default' => false,
+			'value' => false,
+			'source_of_value' => '',
+			'show_in_conf_sample' => false,
+		],
 		'behind_reverse_proxy' => [
 			'type' => 'bool',
 			'description' => 'If true, then proxies custom header (X-Forwarded-*) are taken into account. Use only if the webserver is not publicly accessible (reachable only by the reverse proxy)',
