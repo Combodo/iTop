@@ -24,6 +24,9 @@
  * @license     http://opensource.org/licenses/AGPL-3.0
  */
 
+use Combodo\iTop\Core\Config\Sensitive\SensitiveConfigStore;
+use Combodo\iTop\Core\Config\Sensitive\SensitiveParameters;
+
 require_once APPROOT."setup/modulediscovery.class.inc.php";
 require_once APPROOT.'setup/modelfactory.class.inc.php';
 require_once APPROOT.'setup/compiler.class.inc.php';
@@ -340,6 +343,21 @@ class RunTimeEnvironment
 		self::MakeDirSafe(APPCONF.$this->sTargetEnv);
 
 		$sTargetConfigFile = APPCONF.$this->sTargetEnv.'/'.ITOP_CONFIG_FILE;
+
+		// N°10293: on an instance where the sensitive store is active, never write secrets back to config-itop.php
+		$oSensitiveStore = SensitiveConfigStore::ForEnvironment($this->sFinalEnv);
+		if ($oSensitiveStore->IsActive()) {
+			if ($oConfig->GetSensitiveConfigStore() === null) {
+				$oConfig->BindSensitiveConfigStore($oSensitiveStore);
+			}
+			$oParameters = $oConfig->GetSensitiveParameters();
+			foreach ($oParameters->GetRemoved() as $sId) {
+				SetupLog::Warning("Sensitive parameter declassified through ".SensitiveParameters::LOCAL_FILE_NAME.": $sId");
+			}
+			if (!$oParameters->WriteMaterializedFile(SensitiveParameters::GetDefaultMaterializedFilePath())) {
+				SetupLog::Warning('Could not write '.SensitiveParameters::GetDefaultMaterializedFilePath());
+			}
+		}
 
 		// Write the config file
 		@chmod($sTargetConfigFile, 0770); // In case it exists: RWX for owner and group, nothing for others

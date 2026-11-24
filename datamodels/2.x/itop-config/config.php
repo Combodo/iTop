@@ -14,7 +14,9 @@ use Combodo\iTop\Application\UI\Base\Component\Input\InputUIBlockFactory;
 use Combodo\iTop\Application\UI\Base\Component\Title\TitleUIBlockFactory;
 use Combodo\iTop\Application\WebPage\iTopWebPage;
 use Combodo\iTop\Config\Validator\iTopConfigAstValidator;
+use Combodo\iTop\Config\Validator\iTopConfigSensitiveEnvValidator;
 use Combodo\iTop\Config\Validator\iTopConfigSyntaxValidator;
+use Combodo\iTop\Core\Config\Sensitive\SensitiveConfigStore;
 
 require_once(APPROOT.'application/startup.inc.php');
 
@@ -98,6 +100,16 @@ function GetAlertFromException(Exception $e): Alert
 	return $oAlert;
 }
 
+/**
+ * @param string[] $aKeys parameter names (never values)
+ *
+ * @since 3.2.4 N°10293
+ */
+function FormatSensitiveKeys(array $aKeys): string
+{
+	return utils::EscapeHtml(implode(', ', $aKeys));
+}
+
 /////////////////////////////////////////////////////////////////////
 // Main program
 //
@@ -137,6 +149,20 @@ try {
 	$sConfigContent = file_get_contents($sConfigFile);
 	$sConfigChecksum = md5($sConfigContent);
 	$sConfig = str_replace("\r\n", "\n", $sConfigContent);
+
+	// N°10293: sensitive parameters are managed by the system administrator, outside of this editor
+	$oSensitiveStore = SensitiveConfigStore::ForEnvironment(utils::GetCurrentEnvironment());
+	$bSensitiveStoreActive = $oSensitiveStore->IsActive();
+	$aShadowedKeys = [];
+	if ($bSensitiveStoreActive) {
+		$oCurrentConfig = new Config($sConfigFile, true, $oSensitiveStore);
+		$oP->AddUiBlock(AlertUIBlockFactory::MakeForInformation('', Dict::Format('config-sensitive-managed-by-sysadmin', FormatSensitiveKeys($oCurrentConfig->GetSensitiveKeys()))));
+		$aShadowedKeys = $oCurrentConfig->GetShadowedSensitiveKeys();
+		if (count($aShadowedKeys) > 0) {
+			// Never display the values: show the file as it will be written
+			$sConfig = $oCurrentConfig->RenderFileContent();
+		}
+	}
 	$sOriginalConfig = $sConfig;
 
 	if (!empty($sOperation)) {
@@ -160,7 +186,7 @@ try {
 				throw new Exception(Dict::S('config-error-file-changed'), CONFIG_ERROR);
 			}
 
-			if ($sConfig === $sOriginalConfig) {
+			if (($sConfig === $sOriginalConfig) && (count($aShadowedKeys) === 0)) {
 				throw new Exception(Dict::S('config-no-change'), CONFIG_INFO);
 			}
 			TestConfig($sConfig, $oP); // throws exceptions
@@ -179,12 +205,39 @@ try {
 			//     'config_editor' => 'disabled',
 			// )
 			file_put_contents($sTmpFile, $sConfig);
-			$oTempConfig = new Config($sTmpFile, true);
+			try {
+				$bReadsProtectedEnv = false;
+				if ($bSensitiveStoreActive) {
+					// N°10293: never let the editor read the variables carrying secrets (checked before any placeholder resolution)
+					$oEnvValidator = new iTopConfigSensitiveEnvValidator($oSensitiveStore->GetPlaceholderVariableNames());
+					$bReadsProtectedEnv = $oEnvValidator->Check($sConfig, $sTmpFile);
+				}
+				// N°10293: the temporary file is explicitly bound to the sensitive store of the current environment
+				$oTempConfig = $bReadsProtectedEnv ? null : new Config($sTmpFile, true, $bSensitiveStoreActive ? $oSensitiveStore : null);
+			} finally {
+				@unlink($sTmpFile);
+			}
+			if ($bReadsProtectedEnv) {
+				@chmod($sConfigFile, 0440);
+				IssueLog::Warning('Config editor: attempt to read protected environment variables refused', LogChannels::SECURITY, [
+					'user' => UserRights::GetUserId() ? UserRights::GetUser() : '',
+				]);
+				throw new Exception(Dict::S('config-sensitive-env-refused'), CONFIG_ERROR);
+			}
+			$aSubmittedSensitiveKeys = $oTempConfig->GetShadowedSensitiveKeys();
+			if (count($aSubmittedSensitiveKeys) > 0) {
+				@chmod($sConfigFile, 0440);
+				IssueLog::Warning('Config editor: attempt to write sensitive parameters refused', LogChannels::SECURITY, [
+					'user' => UserRights::GetUserId() ? UserRights::GetUser() : '',
+					'keys' => $aSubmittedSensitiveKeys,
+				]);
+				throw new Exception(Dict::Format('config-sensitive-write-refused', FormatSensitiveKeys($aSubmittedSensitiveKeys)), CONFIG_ERROR);
+			}
 			$oTempConfig->WriteToFile($sConfigFile);
-			@unlink($sTmpFile);
 			@chmod($sConfigFile, 0440); // Read-only
 
-			if (DBPasswordInNewConfigIsOk($sConfig)) {
+			// N°10293: with the sensitive store, db_pwd is not in the config file
+			if ($bSensitiveStoreActive || DBPasswordInNewConfigIsOk($sConfig)) {
 				$oAlert = AlertUIBlockFactory::MakeForSuccess('', Dict::S('config-saved'));
 			} else {
 				$oAlert = AlertUIBlockFactory::MakeForInformation('', Dict::S('config-saved-warning-db-password'));
@@ -198,10 +251,15 @@ try {
 			$sConfigChecksum = md5($sConfigContent);
 			$sConfig = str_replace("\r\n", "\n", $sConfigContent);
 			$sOriginalConfig = $sConfig;
+			$aShadowedKeys = [];
 		}
 	} catch (Exception $e) {
 		$oAlert = GetAlertFromException($e);
 		$oP->AddUiBlock($oAlert);
+	}
+
+	if (count($aShadowedKeys) > 0) {
+		$oP->AddUiBlock(AlertUIBlockFactory::MakeForWarning('', Dict::Format('config-sensitive-shadowed', FormatSensitiveKeys($aShadowedKeys))));
 	}
 
 	// (remove EscapeHtml)  N°5914 - Wrong encoding in modules configuration editor

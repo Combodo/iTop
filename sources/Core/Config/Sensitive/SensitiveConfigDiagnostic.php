@@ -1,0 +1,271 @@
+<?php
+
+/*
+ * @copyright   Copyright (C) 2010-2026 Combodo SAS
+ * @license     http://opensource.org/licenses/AGPL-3.0
+ */
+
+namespace Combodo\iTop\Core\Config\Sensitive;
+
+use Config;
+use ConfigException;
+use Throwable;
+
+/**
+ * Consistency check between config-itop.php and the sensitive store (N°10293).
+ * Read only. Findings and plan contain parameter NAMES only, never values.
+ *
+ * @since 3.3.0 N°10293
+ */
+final class SensitiveConfigDiagnostic
+{
+	public const SEVERITY_INFO = 'INFO';
+	public const SEVERITY_WARNING = 'WARNING';
+	public const SEVERITY_ERROR = 'ERROR';
+
+	public const PLAN_MOVE = 'MOVE';
+	public const PLAN_DEDUPE = 'DEDUPE';
+	public const PLAN_CONFLICT = 'CONFLICT';
+
+	private const PLACEHOLDER_PATTERN = '/%(env|server)\(\w+\)/';
+
+	/** @var array<int, array{severity: string, code: string, key: string, message: string}> */
+	private array $aFindings = [];
+	/** @var array<int, array{action: string, key: string}> */
+	private array $aPlan = [];
+	private Config $oDefaults;
+
+	public function __construct(
+		private readonly string $sConfigFile,
+		private readonly SensitiveConfigStore $oStore,
+		private readonly ?string $sLocalFile = null,
+		private readonly ?array $aEnv = null
+	) {
+	}
+
+	/**
+	 * @return array<int, array{severity: string, code: string, key: string, message: string}>
+	 */
+	public function Run(): array
+	{
+		$this->aFindings = [];
+		$this->aPlan = [];
+
+		[$aFileSettings, $aFileModuleSettings] = $this->ReadConfigFile();
+		$this->oDefaults = $oDefaults = new Config(null, false);
+
+		if (!$this->oStore->IsActive()) {
+			$this->Add(self::SEVERITY_INFO, 'SENSITIVE_STORE_INACTIVE', '', 'Sensitive store not found, feature inactive: '.$this->oStore->GetPath());
+			$oParameters = new SensitiveParameters($oDefaults->GetCoreSensitiveKeys());
+			foreach ($oParameters->GetBaseline() as $sId) {
+				if ($this->IsInFile($sId, $aFileSettings, $aFileModuleSettings)) {
+					$this->Add(self::SEVERITY_INFO, 'PLAINTEXT_SENSITIVE', $sId, 'Sensitive parameter still stored in the standard configuration file');
+				}
+			}
+
+			return $this->aFindings;
+		}
+
+		$this->CheckPermissions();
+		try {
+			$aStoreRaw = $this->oStore->GetRawValues();
+		} catch (ConfigException $e) {
+			// The message holds the path and line number only (see SensitiveConfigStore)
+			$this->Add(self::SEVERITY_ERROR, 'E_STORE_INVALID', '', $e->getMessage());
+
+			return $this->aFindings;
+		}
+
+		$oParameters = SensitiveParameters::FromLocalFile($oDefaults->GetCoreSensitiveKeys(), $this->sLocalFile ?? $this->oStore->GetLocalFilePath());
+		foreach ($oParameters->GetRemoved() as $sId) {
+			$this->Add(self::SEVERITY_INFO, 'I_DECLASSIFIED', $sId, 'Parameter declassified through '.SensitiveParameters::LOCAL_FILE_NAME);
+		}
+		foreach (array_keys($oParameters->GetInvalidLines()) as $iLine) {
+			$this->Add(self::SEVERITY_WARNING, 'W_LOCAL_SYNTAX', 'line '.$iLine, 'Invalid line ignored in '.SensitiveParameters::LOCAL_FILE_NAME);
+		}
+
+		$aEffective = $oParameters->GetEffective();
+		foreach ($aEffective as $sId) {
+			$bInStore = array_key_exists($sId, $aStoreRaw);
+			$bInFile = $this->IsInFile($sId, $aFileSettings, $aFileModuleSettings);
+			if ($bInStore && $bInFile) {
+				$bSame = ($aStoreRaw[$sId] === $this->GetFileValue($sId, $aFileSettings, $aFileModuleSettings));
+				$this->Add(self::SEVERITY_WARNING, 'W_DUPLICATE', $sId, 'Defined in both files, the value of the standard configuration file is ignored');
+				$this->aPlan[] = ['action' => $bSame ? self::PLAN_DEDUPE : self::PLAN_CONFLICT, 'key' => $sId];
+			} elseif ($bInFile) {
+				$this->Add(self::SEVERITY_ERROR, 'E_MISPLACED', $sId, 'Only defined in the standard configuration file, where it is ignored');
+				$this->aPlan[] = ['action' => self::PLAN_MOVE, 'key' => $sId];
+			} elseif (!$bInStore) {
+				$bIsCore = $oDefaults->IsProperty($sId);
+				if (in_array($sId, SensitiveParameters::LEGACY_BASELINE, true) || ($bIsCore && $oDefaults->GetDefault($sId) === null)) {
+					$this->Add(self::SEVERITY_ERROR, 'E_MISSING', $sId, 'Missing from the sensitive store and without usable default');
+				}
+			}
+			if ($bInStore && $oDefaults->IsProperty($sId) && !$this->IsTypeCompatible($oDefaults->GetDescription($sId)['type'], $aStoreRaw[$sId])) {
+				$this->Add(self::SEVERITY_WARNING, 'W_TYPE', $sId, 'Value type inconsistent with the declared type ('.$oDefaults->GetDescription($sId)['type'].')');
+			}
+		}
+
+		$bPlaceholdersEnabled = $this->ArePlaceholdersEnabled();
+		foreach ($aStoreRaw as $sId => $value) {
+			$bKnown = $oDefaults->IsProperty($sId) || in_array($sId, SensitiveParameters::LEGACY_BASELINE, true) || preg_match('/^[^.]+\.[^.].*$/', $sId);
+			if (!$bKnown) {
+				$this->Add(self::SEVERITY_WARNING, 'W_UNKNOWN', $sId, 'Unknown parameter (probable typo)');
+			}
+			if (!in_array($sId, $aEffective, true)) {
+				$this->Add(self::SEVERITY_WARNING, 'W_ORPHAN', $sId, 'Not in the effective sensitive set: ignored');
+			}
+			if (!$bPlaceholdersEnabled && $this->ContainsPlaceholder($value)) {
+				$this->Add(self::SEVERITY_WARNING, 'W_PLACEHOLDER_DISABLED', $sId, 'Placeholder found but ITOP_CONFIG_PLACEHOLDERS is not set in this context');
+			}
+		}
+
+		return $this->aFindings;
+	}
+
+	/**
+	 * @return array<int, array{action: string, key: string}> reconciliation plan (never applied by this class)
+	 */
+	public function GetPlan(): array
+	{
+		return $this->aPlan;
+	}
+
+	public static function HasErrors(array $aFindings): bool
+	{
+		foreach ($aFindings as $aFinding) {
+			if ($aFinding['severity'] === self::SEVERITY_ERROR) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * Remediation commands for the store permissions, according to the OS
+	 */
+	public static function GetRemediationCommand(string $sPath, string $sOsFamily = PHP_OS_FAMILY): string
+	{
+		$sArg = escapeshellarg($sPath);
+		if ($sOsFamily === 'Windows') {
+			return 'icacls "'.$sPath.'" /inheritance:r /grant:r "SYSTEM:F" "Administrators:F" "IIS_IUSRS:R"';
+		}
+
+		return "chown root:<web-server-group> $sArg && chmod 0440 $sArg";
+	}
+
+	private function CheckPermissions(): void
+	{
+		$sPath = $this->oStore->GetPath();
+		$sFix = ' - remediation: '.self::GetRemediationCommand($sPath);
+		if (!is_readable($sPath)) {
+			$this->Add(self::SEVERITY_ERROR, 'E_PERMS_UNREADABLE', '', 'Sensitive store not readable by the current user (run this tool as the web server user)'.$sFix);
+
+			return;
+		}
+		if (is_writable($sPath)) {
+			$this->Add(self::SEVERITY_WARNING, 'W_PERMS_WRITABLE', '', 'Sensitive store writable by the current user'.$sFix);
+		}
+		if (PHP_OS_FAMILY !== 'Windows' && (fileperms($sPath) & 0004)) {
+			$this->Add(self::SEVERITY_WARNING, 'W_PERMS_WORLD_READABLE', '', 'Sensitive store readable by others'.$sFix);
+		}
+	}
+
+	/**
+	 * @return array{0: array, 1: array} $MySettings and $MyModuleSettings of the config file (evaluated in isolation)
+	 */
+	private function ReadConfigFile(): array
+	{
+		if (!is_file($this->sConfigFile) || !is_readable($this->sConfigFile)) {
+			throw new ConfigException('Could not read the configuration file', ['file' => $this->sConfigFile]);
+		}
+		$sFile = $this->sConfigFile;
+		$fnRead = static function () use ($sFile): array {
+			$MySettings = [];
+			$MyModuleSettings = [];
+			$MyModules = [];
+			ob_start();
+			try {
+				include $sFile;
+			} finally {
+				ob_end_clean();
+			}
+
+			return [is_array($MySettings) ? $MySettings : [], is_array($MyModuleSettings) ? $MyModuleSettings : []];
+		};
+		try {
+			return $fnRead();
+		} catch (Throwable $e) {
+			throw new ConfigException('Error in configuration file', ['file' => $this->sConfigFile, 'line' => $e->getLine()]);
+		}
+	}
+
+	/**
+	 * @return array{0: string, 1?: string, 2?: string}
+	 */
+	private function SplitId(string $sId): array
+	{
+		if ($this->oDefaults->IsProperty($sId) || in_array($sId, SensitiveParameters::LEGACY_BASELINE, true) || !str_contains($sId, '.')) {
+			return ['setting'];
+		}
+		[$sModule, $sProperty] = explode('.', $sId, 2);
+
+		return ['module', $sModule, $sProperty];
+	}
+
+	private function IsInFile(string $sId, array $aFileSettings, array $aFileModuleSettings): bool
+	{
+		$aSplit = $this->SplitId($sId);
+		if ($aSplit[0] === 'setting') {
+			return array_key_exists($sId, $aFileSettings);
+		}
+
+		return isset($aFileModuleSettings[$aSplit[1]]) && is_array($aFileModuleSettings[$aSplit[1]]) && array_key_exists($aSplit[2], $aFileModuleSettings[$aSplit[1]]);
+	}
+
+	private function GetFileValue(string $sId, array $aFileSettings, array $aFileModuleSettings): mixed
+	{
+		$aSplit = $this->SplitId($sId);
+
+		return ($aSplit[0] === 'setting') ? $aFileSettings[$sId] : $aFileModuleSettings[$aSplit[1]][$aSplit[2]];
+	}
+
+	private function IsTypeCompatible(string $sType, mixed $value): bool
+	{
+		return match ($sType) {
+			'array' => is_array($value),
+			'string', 'integer', 'float', 'bool' => is_scalar($value) || $value === null,
+			default => true,
+		};
+	}
+
+	private function ContainsPlaceholder(mixed $value): bool
+	{
+		if (is_array($value)) {
+			foreach ($value as $item) {
+				if ($this->ContainsPlaceholder($item)) {
+					return true;
+				}
+			}
+
+			return false;
+		}
+
+		return is_string($value) && preg_match(self::PLACEHOLDER_PATTERN, $value) === 1;
+	}
+
+	private function ArePlaceholdersEnabled(): bool
+	{
+		if ($this->aEnv !== null) {
+			return !empty($this->aEnv['ITOP_CONFIG_PLACEHOLDERS']);
+		}
+
+		return !empty(getenv('ITOP_CONFIG_PLACEHOLDERS')) || !empty($_ENV['ITOP_CONFIG_PLACEHOLDERS']) || !empty($_SERVER['ITOP_CONFIG_PLACEHOLDERS']);
+	}
+
+	private function Add(string $sSeverity, string $sCode, string $sKey, string $sMessage): void
+	{
+		$this->aFindings[] = ['severity' => $sSeverity, 'code' => $sCode, 'key' => $sKey, 'message' => $sMessage];
+	}
+}

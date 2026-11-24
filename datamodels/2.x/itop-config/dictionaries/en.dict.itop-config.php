@@ -41,4 +41,8 @@ Dict::Add('EN US', 'English', 'English', [
 	'config-error-file-changed' => 'Error: The Configuration file has changed since you opened it and cannot be saved. Refresh and apply your changes again.',
 	'config-not-allowed-in-demo' => 'Sorry, '.ITOP_APPLICATION_SHORT.' is in <b>demonstration mode</b>: the configuration file cannot be edited.',
 	'config-interactive-not-allowed' => ITOP_APPLICATION_SHORT." interactive edition of the configuration as been disabled. See <code>'config_editor' => 'disabled'</code> in the configuration file.",
+	'config-sensitive-managed-by-sysadmin' => 'The following sensitive parameters are managed by the system administrator in a dedicated file and cannot be viewed nor modified here: %1$s.',
+	'config-sensitive-shadowed' => 'The configuration file still contains sensitive parameters, which are ignored and hidden here: %1$s. They will be removed from the file at the next save.',
+	'config-sensitive-write-refused' => 'Error: sensitive parameters cannot be set in this editor: %1$s. The configuration was <b>NOT</b> modified.',
+	'config-sensitive-env-refused' => 'Error: the configuration references environment or server variables that carry sensitive parameters (or uses $GLOBALS, dynamic variables, or non-literal $_SERVER / $_ENV indexes). The configuration was <b>NOT</b> modified.',
 ]);

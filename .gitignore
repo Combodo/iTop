@@ -165,3 +165,4 @@ local.properties
 # Windows
 Thumbs.db
 
+/docs/

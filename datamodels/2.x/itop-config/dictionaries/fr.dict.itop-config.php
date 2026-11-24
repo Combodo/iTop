@@ -28,4 +28,8 @@ Dict::Add('FR FR', 'French', 'Français', [
 	'config-error-file-changed' => 'Erreur : La configuration a été modifiée depuis que vous l\'avez ouvert. Vos modifications ne peuvent <b>PAS</b> être enregistrées. Rechargez la page et recommencez.',
 	'config-not-allowed-in-demo' => 'Désolé, '.ITOP_APPLICATION_SHORT.' est en <b>mode démonstration</b> : la configuration ne peut pas être modifiée.',
 	'config-interactive-not-allowed' => 'La modification interactive de la configuration n\'est pas autorisée. Voir le paramètre <code>\'config_editor\' => \'disabled\'</code> dans le fichier de configuration.',
+	'config-sensitive-managed-by-sysadmin' => 'Les paramètres sensibles suivants sont gérés par l\'administrateur système dans un fichier dédié et ne peuvent être ni consultés ni modifiés ici : %1$s.',
+	'config-sensitive-shadowed' => 'Le fichier de configuration contient encore des paramètres sensibles, ignorés et masqués ici : %1$s. Ils seront supprimés du fichier au prochain enregistrement.',
+	'config-sensitive-write-refused' => 'Erreur : les paramètres sensibles ne peuvent pas être définis dans cet éditeur : %1$s. La configuration n\'a <b>PAS</b> été modifiée.',
+	'config-sensitive-env-refused' => 'Erreur : la configuration référence des variables d\'environnement ou serveur portant des paramètres sensibles (ou utilise $GLOBALS, des variables dynamiques, ou des index non littéraux de $_SERVER / $_ENV). La configuration n\'a <b>PAS</b> été modifiée.',
 ]);

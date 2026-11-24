@@ -51,6 +51,9 @@ define('ACCESS_READONLY', 0);
 require_once('attributedef.class.inc.php'); // For the defines
 require_once('simplecrypt.class.inc.php');
 
+use Combodo\iTop\Core\Config\Sensitive\SensitiveConfigStore;
+use Combodo\iTop\Core\Config\Sensitive\SensitiveParameters;
+
 // was utf8 but it only supports BMP chars (https://dev.mysql.com/doc/refman/5.5/en/charset-unicode-utf8mb4.html)
 // so we switched to utf8mb4 in iTop 2.5, adding dependency to MySQL 5.5.3
 // The config params db_character_set and db_collation were introduced as a temporary workaround and removed in iTop 2.5
@@ -104,6 +107,16 @@ class Config
 	private $oItopConfigParser;
 	//for each conf entry, whether the non interpreted value can be kept in case is is written back to the disk.
 	private $m_aCanOverrideSettings;
+
+	/** @var \Combodo\iTop\Core\Config\Sensitive\SensitiveConfigStore|null store bound to this config (N°10293) */
+	private ?SensitiveConfigStore $oSensitiveStore = null;
+	/** @var bool whether the bound store exists (opt-in) */
+	private bool $bSensitiveStoreActive = false;
+	private ?SensitiveParameters $oSensitiveParameters = null;
+	/** @var bool write guard on sensitive keys (disabled while loading the file) */
+	private bool $bSensitiveGuardEnabled = false;
+	/** @var string[] sensitive keys found in the config file and ignored */
+	private array $aShadowedSensitiveKeys = [];
 
 	/**
 	 * New way to store the settings !
@@ -233,6 +246,7 @@ class Config
 		],
 		'db_pwd' => [
 			'type' => 'string',
+			'sensitive' => true,
 			'default' => null,
 			'value' => '',
 			'source_of_value' => '',
@@ -659,6 +673,7 @@ class Config
 		'email_transport_smtp.password'            => [
 			'type'                => 'string',
 			'description'         => 'Authentication password (optional)',
+			'sensitive'           => true,
 			'default'             => "",
 			'value'               => "",
 			'source_of_value'     => '',
@@ -1890,24 +1905,14 @@ class Config
 		$sType = $this->m_aSettings[$sPropCode]['type'];
 
 		$value = $this->oConfigPlaceholdersResolver->Resolve($value);
+		$value = static::CastSettingValue($sPropCode, $sType, $value);
 
-		switch ($sType) {
-			case 'bool':
-				$value = (bool)$value;
-				break;
-			case 'string':
-				$value = (string)$value;
-				break;
-			case 'integer':
-				$value = (int)$value;
-				break;
-			case 'float':
-				$value = (float)$value;
-				break;
-			case 'array':
-				break;
-			default:
-				throw new CoreException('Unknown type for setting', ['property' => $sPropCode, 'type' => $sType]);
+		if ($this->IsSensitiveGuarded($sPropCode)) {
+			// N°10293: no-op when unchanged (setup replays the same values), refused otherwise
+			if ($value !== static::CastSettingValue($sPropCode, $sType, $this->GetSensitiveEffectiveValue($sPropCode))) {
+				throw new ConfigException('This parameter is managed in the sensitive configuration file and cannot be modified here', ['key' => $sPropCode]);
+			}
+			return;
 		}
 
 		if ($this->m_aSettings[$sPropCode]['value'] == $value) {
@@ -1918,6 +1923,27 @@ class Config
 		$this->m_aSettings[$sPropCode]['value'] = $value;
 		$this->m_aSettings[$sPropCode]['source_of_value'] = $sSourceDesc;
 		$this->m_aCanOverrideSettings[$sPropCode] = $bCanOverride;
+	}
+
+	/**
+	 * @throws \CoreException
+	 */
+	protected static function CastSettingValue(string $sPropCode, string $sType, $value)
+	{
+		switch ($sType) {
+			case 'bool':
+				return (bool)$value;
+			case 'string':
+				return (string)$value;
+			case 'integer':
+				return (int)$value;
+			case 'float':
+				return (float)$value;
+			case 'array':
+				return $value;
+			default:
+				throw new CoreException('Unknown type for setting', ['property' => $sPropCode, 'type' => $sType]);
+		}
 	}
 
 	/**
@@ -2042,7 +2068,7 @@ class Config
 	 * @throws \ConfigException
 	 * @throws \CoreException
 	 */
-	public function __construct($sConfigFile = null, $bLoadConfig = true)
+	public function __construct($sConfigFile = null, $bLoadConfig = true, ?SensitiveConfigStore $oSensitiveStore = null)
 	{
 		$this->oConfigPlaceholdersResolver = new ConfigPlaceholdersResolver();
 
@@ -2083,10 +2109,16 @@ class Config
 
 		$this->m_aModuleSettings = [];
 
+		$oSensitiveStore ??= $this->ResolveSensitiveStoreForFile($sConfigFile);
+		if ($oSensitiveStore !== null) {
+			$this->DoBindSensitiveConfigStore($oSensitiveStore);
+		}
+
 		if ($bLoadConfig) {
 			$this->Load($sConfigFile);
 			$this->Verify();
 		}
+		$this->bSensitiveGuardEnabled = true;
 
 		// Application root url: set a default value, then normalize it
 		/*
@@ -2194,6 +2226,9 @@ class Config
 		$this->m_aAddons = $MyModules['addons'];
 
 		foreach ($MySettings as $sPropCode => $rawvalue) {
+			if ($this->IsSensitive($sPropCode)) {
+				continue; // N°10293: ignored, read from the sensitive store (see ApplySensitiveStore)
+			}
 			if ($this->IsProperty($sPropCode)) {
 				if (is_string($rawvalue)) {
 					$value = trim($rawvalue);
@@ -2229,6 +2264,200 @@ class Config
 		$this->m_aCharsets = isset($MySettings['csv_import_charsets']) ? $MySettings['csv_import_charsets'] : [];
 		$this->m_iPasswordHashAlgo = isset($MySettings['password_hash_algo']) ? $MySettings['password_hash_algo'] : $this->m_iPasswordHashAlgo;
 		$this->m_sAppSecret = isset($MySettings['application.secret']) ? trim($MySettings['application.secret']) : $this->m_sAppSecret;
+
+		if ($this->bSensitiveStoreActive) {
+			$this->ApplySensitiveStore($MySettings, $MyModuleSettings ?? []);
+		}
+	}
+
+	/**
+	 * N°10293 strict mode: a sensitive parameter is always read from the sensitive store, never from the config file.
+	 * Values of the config file for those parameters are dropped (and reported as "shadowed").
+	 *
+	 * @throws \ConfigException
+	 * @throws \CoreException
+	 */
+	private function ApplySensitiveStore(array $aFileSettings, array $aFileModuleSettings): void
+	{
+		$aShadowed = [];
+		foreach ($this->oSensitiveParameters->GetEffective() as $sId) {
+			$aKind = $this->GetSensitiveIdKind($sId);
+			switch ($aKind[0]) {
+				case 'core':
+					if (array_key_exists($sId, $aFileSettings)) {
+						$aShadowed[] = $sId;
+					}
+					$this->m_aSettings[$sId]['value'] = static::CastSettingValue($sId, $this->m_aSettings[$sId]['type'], $this->GetSensitiveEffectiveValue($sId));
+					$this->m_aSettings[$sId]['source_of_value'] = $this->oSensitiveStore->Has($sId) ? $this->oSensitiveStore->GetPath() : '';
+					$this->m_aCanOverrideSettings[$sId] = false;
+					break;
+
+				case 'legacy':
+					if (array_key_exists($sId, $aFileSettings)) {
+						$aShadowed[] = $sId;
+					}
+					$this->m_sEncryptionKey = $this->GetSensitiveEffectiveValue($sId);
+					break;
+
+				case 'module':
+					[, $sModule, $sProperty] = $aKind;
+					if (isset($aFileModuleSettings[$sModule]) && is_array($aFileModuleSettings[$sModule]) && array_key_exists($sProperty, $aFileModuleSettings[$sModule])) {
+						$aShadowed[] = $sId;
+					}
+					if ($this->oSensitiveStore->Has($sId)) {
+						$this->m_aModuleSettings[$sModule][$sProperty] = $this->oSensitiveStore->Get($sId);
+					} else {
+						unset($this->m_aModuleSettings[$sModule][$sProperty]);
+						if (empty($this->m_aModuleSettings[$sModule])) {
+							unset($this->m_aModuleSettings[$sModule]);
+						}
+					}
+					break;
+			}
+		}
+		sort($aShadowed);
+		$this->aShadowedSensitiveKeys = $aShadowed;
+	}
+
+	/**
+	 * @return array{0: string, 1?: string, 2?: string} ['core'] | ['legacy'] | ['module', module, property] | ['unknown']
+	 */
+	private function GetSensitiveIdKind(string $sId): array
+	{
+		if ($this->IsProperty($sId)) {
+			return ['core'];
+		}
+		if (in_array($sId, SensitiveParameters::LEGACY_BASELINE, true)) {
+			return ['legacy'];
+		}
+		$iPos = strpos($sId, '.');
+		if ($iPos > 0 && $iPos < strlen($sId) - 1) {
+			return ['module', substr($sId, 0, $iPos), substr($sId, $iPos + 1)];
+		}
+
+		return ['unknown'];
+	}
+
+	/**
+	 * Value that a sensitive parameter must have: the store value, or the declared default when absent (D-014)
+	 *
+	 * @throws \ConfigException when encryption_key is absent from the store (a random default would corrupt encrypted data)
+	 */
+	private function GetSensitiveEffectiveValue(string $sId)
+	{
+		$aKind = $this->GetSensitiveIdKind($sId);
+		if ($this->oSensitiveStore->Has($sId)) {
+			$value = $this->oSensitiveStore->Get($sId);
+
+			return ($aKind[0] === 'legacy') ? (string)$value : $value;
+		}
+		switch ($aKind[0]) {
+			case 'core':
+				return $this->m_aSettings[$sId]['default'];
+			case 'legacy':
+				throw new ConfigException('Missing mandatory sensitive parameter in the sensitive configuration file', ['key' => $sId, 'file' => $this->oSensitiveStore->GetPath()]);
+			default:
+				return null;
+		}
+	}
+
+	/**
+	 * Hook allowing to resolve the sensitive store bound to a config file
+	 *
+	 * @throws \ConfigException
+	 */
+	protected function ResolveSensitiveStoreForFile(?string $sConfigFile): ?SensitiveConfigStore
+	{
+		$sEnv = SensitiveConfigStore::GetEnvironmentFromConfigFile($sConfigFile);
+
+		return ($sEnv === null) ? null : SensitiveConfigStore::ForEnvironment($sEnv);
+	}
+
+	private function DoBindSensitiveConfigStore(SensitiveConfigStore $oStore): void
+	{
+		$this->oSensitiveStore = $oStore;
+		$this->bSensitiveStoreActive = $oStore->IsActive();
+		if ($this->bSensitiveStoreActive) {
+			// Validate the store right away (fail closed) and read the local overrides
+			$oStore->GetValues();
+			$this->oSensitiveParameters = SensitiveParameters::FromLocalFile($this->GetCoreSensitiveKeys(), $oStore->GetLocalFilePath());
+		} else {
+			$this->oSensitiveParameters = null;
+		}
+	}
+
+	/**
+	 * Late binding (e.g. setup writing a config built from scratch): values are NOT applied,
+	 * but the write guard becomes active and {@see WriteToFile()} checks the values against the store.
+	 *
+	 * @throws \ConfigException
+	 * @since 3.3.0 N°10293
+	 */
+	public function BindSensitiveConfigStore(SensitiveConfigStore $oStore): void
+	{
+		$this->DoBindSensitiveConfigStore($oStore);
+		$this->bSensitiveGuardEnabled = true;
+	}
+
+	/** @since 3.3.0 N°10293 */
+	public function GetSensitiveConfigStore(): ?SensitiveConfigStore
+	{
+		return $this->oSensitiveStore;
+	}
+
+	/** @since 3.3.0 N°10293 */
+	public function IsSensitiveStoreActive(): bool
+	{
+		return $this->bSensitiveStoreActive;
+	}
+
+	/**
+	 * @return string[] keys of $m_aSettings flagged as sensitive in the code
+	 * @since 3.3.0 N°10293
+	 */
+	public function GetCoreSensitiveKeys(): array
+	{
+		return array_keys(array_filter($this->m_aSettings, fn ($aInfo) => !empty($aInfo['sensitive'])));
+	}
+
+	/**
+	 * @param string $sId core key, legacy key or "<module>.<property>"
+	 *
+	 * @return bool true if the store is active and the parameter belongs to the effective sensitive set
+	 * @since 3.3.0 N°10293
+	 */
+	public function IsSensitive(string $sId): bool
+	{
+		return $this->bSensitiveStoreActive && $this->oSensitiveParameters->IsSensitive($sId);
+	}
+
+	/**
+	 * @return string[] effective sensitive set (names only), empty when the store is inactive
+	 * @since 3.3.0 N°10293
+	 */
+	public function GetSensitiveKeys(): array
+	{
+		return $this->bSensitiveStoreActive ? $this->oSensitiveParameters->GetEffective() : [];
+	}
+
+	/** @since 3.3.0 N°10293 */
+	public function GetSensitiveParameters(): ?SensitiveParameters
+	{
+		return $this->oSensitiveParameters;
+	}
+
+	/**
+	 * @return string[] sensitive keys present in the loaded config file (their values were ignored)
+	 * @since 3.3.0 N°10293
+	 */
+	public function GetShadowedSensitiveKeys(): array
+	{
+		return $this->aShadowedSensitiveKeys;
+	}
+
+	private function IsSensitiveGuarded(string $sId): bool
+	{
+		return $this->bSensitiveGuardEnabled && $this->IsSensitive($sId);
 	}
 
 	protected function Verify()
@@ -2283,6 +2512,13 @@ class Config
 
 	public function SetModuleSetting($sModule, $sProperty, $value)
 	{
+		$sId = $sModule.'.'.$sProperty;
+		if ($this->IsSensitiveGuarded($sId)) {
+			if (!$this->oSensitiveStore->Has($sId) || $value !== $this->oSensitiveStore->Get($sId)) {
+				throw new ConfigException('This parameter is managed in the sensitive configuration file and cannot be modified here', ['key' => $sId]);
+			}
+			return;
+		}
 		$this->m_aModuleSettings[$sModule][$sProperty] = $value;
 	}
 
@@ -2543,6 +2779,12 @@ class Config
 
 	public function SetEncryptionKey($sKey)
 	{
+		if ($this->IsSensitiveGuarded('encryption_key')) {
+			if ((string)$sKey !== $this->GetSensitiveEffectiveValue('encryption_key')) {
+				throw new ConfigException('This parameter is managed in the sensitive configuration file and cannot be modified here', ['key' => 'encryption_key']);
+			}
+			return;
+		}
 		$this->m_sEncryptionKey = $sKey;
 	}
 
@@ -2608,6 +2850,16 @@ class Config
 			$aSettings['addon_list'][] = $sFile;
 		}
 
+		// N°10293: never export sensitive values
+		foreach ($this->GetSensitiveKeys() as $sId) {
+			$aKind = $this->GetSensitiveIdKind($sId);
+			if ($aKind[0] === 'module') {
+				unset($aSettings['module_settings'][$aKind[1]][$aKind[2]]);
+			} else {
+				unset($aSettings[$sId]);
+			}
+		}
+
 		return $aSettings;
 	}
 
@@ -2628,9 +2880,32 @@ class Config
 		if (empty($sFileName)) {
 			$sFileName = $this->m_sFile;
 		}
+		$sContent = $this->RenderFileContent();
+
+		$hFile = @fopen($sFileName, 'w');
+		if ($hFile !== false) {
+			fwrite($hFile, $sContent);
+			$bReturn = fclose($hFile);
+
+			utils::SetConfig($this);
+
+			return $bReturn;
+		} else {
+			throw new ConfigException("Could not write to configuration file", ['file' => $sFileName]);
+		}
+	}
+
+	/**
+	 * Render the content of the configuration file (php format), without any side effect.
+	 * Sensitive parameters (N°10293) are never part of the output.
+	 *
+	 * @throws \ConfigException
+	 * @since 3.3.0 N°10293
+	 */
+	public function RenderFileContent(): string
+	{
 		$oHandle = null;
 		$sConfig = null;
-
 		if ($this->m_sFile !== null && is_file($this->m_sFile)) {
 			$oHandle = fopen($this->m_sFile, 'r');
 			$index = 0;
@@ -2648,138 +2923,154 @@ class Config
 			flock($oHandle, LOCK_UN);
 		}
 
-		$hFile = @fopen($sFileName, 'w');
-		if ($hFile !== false) {
-			fwrite($hFile, "<?php\n");
-			fwrite($hFile, "\n/**\n");
-			fwrite($hFile, " *\n");
-			fwrite($hFile, " * Configuration file, generated by the ".ITOP_APPLICATION." configuration wizard\n");
-			fwrite($hFile, " *\n");
-			fwrite(
-				$hFile,
-				" * The file is used in MetaModel::LoadConfig() which does all the necessary initialization job\n"
-			);
-			fwrite($hFile, " *\n");
-			fwrite($hFile, " */\n");
+		$sOut = '';
+		$sOut .= "<?php\n";
+		$sOut .= "\n/**\n";
+		$sOut .= " *\n";
+		$sOut .= " * Configuration file, generated by the ".ITOP_APPLICATION." configuration wizard\n";
+		$sOut .= " *\n";
+		$sOut .= " * The file is used in MetaModel::LoadConfig() which does all the necessary initialization job\n";
+		$sOut .= " *\n";
+		$sOut .= " */\n";
 
-			$aConfigSettings = $this->m_aSettings;
+		$aConfigSettings = $this->m_aSettings;
 
-			// Old fashioned boolean settings
-			$aBoolValues = [
-				'log_global' => $this->m_bLogGlobal,
-				'log_notification' => $this->m_bLogNotification,
-				'log_issue' => $this->m_bLogIssue,
-				'log_web_service' => $this->m_bLogWebService,
-				'secure_connection_required' => $this->m_bSecureConnectionRequired,
+		// Old fashioned boolean settings
+		$aBoolValues = [
+			'log_global' => $this->m_bLogGlobal,
+			'log_notification' => $this->m_bLogNotification,
+			'log_issue' => $this->m_bLogIssue,
+			'log_web_service' => $this->m_bLogWebService,
+			'secure_connection_required' => $this->m_bSecureConnectionRequired,
+		];
+		foreach ($aBoolValues as $sKey => $bValue) {
+			$aConfigSettings[$sKey] = [
+				'show_in_conf_sample' => true,
+				'type' => 'bool',
+				'value' => $bValue,
 			];
-			foreach ($aBoolValues as $sKey => $bValue) {
-				$aConfigSettings[$sKey] = [
-					'show_in_conf_sample' => true,
-					'type' => 'bool',
-					'value' => $bValue,
-				];
-			}
-
-			// Old fashioned integer settings
-			$aIntValues = [
-				'fast_reload_interval'     => $this->m_iFastReloadInterval,
-				'max_display_limit'        => $this->m_iMaxDisplayLimit,
-				'min_display_limit'        => $this->m_iMinDisplayLimit,
-				'standard_reload_interval' => $this->m_iStandardReloadInterval,
-			];
-			foreach ($aIntValues as $sKey => $iValue) {
-				$aConfigSettings[$sKey] = [
-					'show_in_conf_sample' => true,
-					'type' => 'integer',
-					'value' => $iValue,
-				];
-			}
-
-			// Old fashioned remaining values
-			$aOtherValues = [
-				'default_language' => $this->m_sDefaultLanguage,
-				'allowed_login_types' => $this->m_sAllowedLoginTypes,
-				'encryption_key' => $this->m_sEncryptionKey,
-				'encryption_library' => $this->m_sEncryptionLibrary,
-				'csv_import_charsets' => $this->m_aCharsets,
-				'password_hash_algo' => $this->m_iPasswordHashAlgo,
-				'application.secret' => $this->m_sAppSecret,
-			];
-			foreach ($aOtherValues as $sKey => $value) {
-				$aConfigSettings[$sKey] = [
-					'show_in_conf_sample' => true,
-					'type' => is_string($value) ? 'string' : 'mixed',
-					'value' => $value,
-				];
-			}
-
-			ksort($aConfigSettings);
-			fwrite($hFile, "\$MySettings = array(\n");
-			foreach ($aConfigSettings as $sPropCode => $aSettingInfo) {
-				// Write all values that are either always visible or present in the cloned config file
-				if ($aSettingInfo['show_in_conf_sample'] || (!empty($aSettingInfo['source_of_value']) && ($aSettingInfo['source_of_value'] != 'unknown'))) {
-					fwrite($hFile, "\n");
-
-					if (isset($aSettingInfo['description'])) {
-						fwrite($hFile, "\t// $sPropCode: {$aSettingInfo['description']}\n");
-					}
-
-					if (isset($aSettingInfo['default'])) {
-						$sComment = self::PrettyVarExport(null, $aSettingInfo['default'], "\t//\t\t", true);
-						fwrite($hFile, "\t//\tdefault: {$sComment}\n");
-					}
-
-					if (isset($this->m_aCanOverrideSettings[$sPropCode]) && $this->m_aCanOverrideSettings[$sPropCode]) {
-						$aParserValue = $this->oItopConfigParser->GetVarValue('MySettings', $sPropCode);
-					} else {
-						$aParserValue = null;
-					}
-					$sSeenAs = self::PrettyVarExport($aParserValue, $aSettingInfo['value'], "\t");
-					fwrite($hFile, "\t".var_export((string) $sPropCode, true)." => $sSeenAs,\n");
-				}
-			}
-			fwrite($hFile, ");\n");
-
-			fwrite($hFile, "\n");
-			fwrite($hFile, "/**\n *\n * Modules specific settings\n *\n */\n");
-			fwrite($hFile, "\$MyModuleSettings = array(\n");
-			foreach ($this->m_aModuleSettings as $sModule => $aProperties) {
-				fwrite($hFile, "\t".var_export((string) $sModule, true)." => array (\n");
-				foreach ($aProperties as $sProperty => $value) {
-					$sNiceExport = self::PrettyVarExport($this->oItopConfigParser->GetVarValue('MyModuleSettings', $sProperty), $value, "\t\t");
-					fwrite($hFile, "\t\t".var_export((string) $sProperty, true)." => $sNiceExport,\n");
-				}
-				fwrite($hFile, "\t),\n");
-			}
-			fwrite($hFile, ");\n");
-
-			fwrite($hFile, "\n/**\n");
-			fwrite($hFile, " *\n");
-			fwrite($hFile, " * Data model modules to be loaded. Names are specified as relative paths\n");
-			fwrite($hFile, " *\n");
-			fwrite($hFile, " */\n");
-			fwrite($hFile, "\$MyModules = array(\n");
-			$aParserValue = $this->oItopConfigParser->GetVarValue('MyModules', 'addons');
-			if ($aParserValue['found']) {
-				fwrite($hFile, "\t'addons' => {$aParserValue['value']},\n");
-			} else {
-				fwrite($hFile, "\t'addons' => array (\n");
-				foreach ($this->m_aAddons as $sKey => $sFile) {
-					fwrite($hFile, "\t\t".var_export((string) $sKey, true).' => '.var_export($sFile, true).",\n");
-				}
-				fwrite($hFile, "\t),\n");
-			}
-			fwrite($hFile, ");\n");
-			fwrite($hFile, '?'.'>'); // Avoid perturbing the syntax highlighting !
-
-			$bReturn = fclose($hFile);
-
-			utils::SetConfig($this);
-
-			return $bReturn;
-		} else {
-			throw new ConfigException("Could not write to configuration file", ['file' => $sFileName]);
 		}
+
+		// Old fashioned integer settings
+		$aIntValues = [
+			'fast_reload_interval'     => $this->m_iFastReloadInterval,
+			'max_display_limit'        => $this->m_iMaxDisplayLimit,
+			'min_display_limit'        => $this->m_iMinDisplayLimit,
+			'standard_reload_interval' => $this->m_iStandardReloadInterval,
+		];
+		foreach ($aIntValues as $sKey => $iValue) {
+			$aConfigSettings[$sKey] = [
+				'show_in_conf_sample' => true,
+				'type' => 'integer',
+				'value' => $iValue,
+			];
+		}
+
+		// Old fashioned remaining values
+		$aOtherValues = [
+			'default_language' => $this->m_sDefaultLanguage,
+			'allowed_login_types' => $this->m_sAllowedLoginTypes,
+			'encryption_key' => $this->m_sEncryptionKey,
+			'encryption_library' => $this->m_sEncryptionLibrary,
+			'csv_import_charsets' => $this->m_aCharsets,
+			'password_hash_algo' => $this->m_iPasswordHashAlgo,
+			'application.secret' => $this->m_sAppSecret,
+		];
+		foreach ($aOtherValues as $sKey => $value) {
+			$aConfigSettings[$sKey] = [
+				'show_in_conf_sample' => true,
+				'type' => is_string($value) ? 'string' : 'mixed',
+				'value' => $value,
+			];
+		}
+
+		// N°10293: sensitive values are never written to the config file
+		$aSensitiveModuleSettings = [];
+		foreach ($this->GetSensitiveKeys() as $sId) {
+			$aKind = $this->GetSensitiveIdKind($sId);
+			if ($aKind[0] === 'module') {
+				$aSensitiveModuleSettings[$aKind[1]][$aKind[2]] = true;
+				continue;
+			}
+			if ($aKind[0] === 'core') {
+				$value = $this->m_aSettings[$sId]['value'];
+				$expected = static::CastSettingValue($sId, $this->m_aSettings[$sId]['type'], $this->GetSensitiveEffectiveValue($sId));
+				$bDiverges = static::CastSettingValue($sId, $this->m_aSettings[$sId]['type'], $value) !== $expected;
+			} elseif ($aKind[0] === 'legacy') {
+				$bDiverges = (string)$this->m_sEncryptionKey !== $this->GetSensitiveEffectiveValue($sId);
+			} else {
+				continue;
+			}
+			if ($bDiverges) {
+				throw new ConfigException('This parameter is managed in the sensitive configuration file and cannot be modified here', ['key' => $sId]);
+			}
+			unset($aConfigSettings[$sId]);
+		}
+
+		ksort($aConfigSettings);
+		$sOut .= "\$MySettings = array(\n";
+		foreach ($aConfigSettings as $sPropCode => $aSettingInfo) {
+			// Write all values that are either always visible or present in the cloned config file
+			if ($aSettingInfo['show_in_conf_sample'] || (!empty($aSettingInfo['source_of_value']) && ($aSettingInfo['source_of_value'] != 'unknown'))) {
+				$sOut .= "\n";
+
+				if (isset($aSettingInfo['description'])) {
+					$sOut .= "\t// $sPropCode: {$aSettingInfo['description']}\n";
+				}
+
+				if (isset($aSettingInfo['default'])) {
+					$sComment = self::PrettyVarExport(null, $aSettingInfo['default'], "\t//\t\t", true);
+					$sOut .= "\t//\tdefault: {$sComment}\n";
+				}
+
+				if (isset($this->m_aCanOverrideSettings[$sPropCode]) && $this->m_aCanOverrideSettings[$sPropCode]) {
+					$aParserValue = $this->oItopConfigParser->GetVarValue('MySettings', $sPropCode);
+				} else {
+					$aParserValue = null;
+				}
+				$sSeenAs = self::PrettyVarExport($aParserValue, $aSettingInfo['value'], "\t");
+				$sOut .= "\t".var_export((string) $sPropCode, true)." => $sSeenAs,\n";
+			}
+		}
+		$sOut .= ");\n";
+
+		$sOut .= "\n";
+		$sOut .= "/**\n *\n * Modules specific settings\n *\n */\n";
+		$sOut .= "\$MyModuleSettings = array(\n";
+		foreach ($this->m_aModuleSettings as $sModule => $aProperties) {
+			$aProperties = array_diff_key($aProperties, $aSensitiveModuleSettings[$sModule] ?? []);
+			if (count($aProperties) === 0 && isset($aSensitiveModuleSettings[$sModule])) {
+				continue;
+			}
+			$sOut .= "\t".var_export((string) $sModule, true)." => array (\n";
+			foreach ($aProperties as $sProperty => $value) {
+				$sNiceExport = self::PrettyVarExport($this->oItopConfigParser->GetVarValue('MyModuleSettings', $sProperty), $value, "\t\t");
+				$sOut .= "\t\t".var_export((string) $sProperty, true)." => $sNiceExport,\n";
+			}
+			$sOut .= "\t),\n";
+		}
+		$sOut .= ");\n";
+
+		$sOut .= "\n/**\n";
+		$sOut .= " *\n";
+		$sOut .= " * Data model modules to be loaded. Names are specified as relative paths\n";
+		$sOut .= " *\n";
+		$sOut .= " */\n";
+		$sOut .= "\$MyModules = array(\n";
+		$aParserValue = $this->oItopConfigParser->GetVarValue('MyModules', 'addons');
+		if ($aParserValue['found']) {
+			$sOut .= "\t'addons' => {$aParserValue['value']},\n";
+		} else {
+			$sOut .= "\t'addons' => array (\n";
+			foreach ($this->m_aAddons as $sKey => $sFile) {
+				$sOut .= "\t\t".var_export((string) $sKey, true).' => '.var_export($sFile, true).",\n";
+			}
+			$sOut .= "\t),\n";
+		}
+		$sOut .= ");\n";
+		$sOut .= '?'.'>'; // Avoid perturbing the syntax highlighting !
+
+		return $sOut;
 	}
 
 	/**
@@ -2880,8 +3171,8 @@ class Config
 				if (isset($aModuleInfo['settings'])) {
 					list($sName, $sVersion) = ModuleDiscovery::GetModuleName($sModuleId);
 					foreach ($aModuleInfo['settings'] as $sProperty => $value) {
-						if (isset($this->m_aModuleSettings[$sName][$sProperty])) {
-							// Do nothing keep the original value
+						if (isset($this->m_aModuleSettings[$sName][$sProperty]) || $this->IsSensitive($sName.'.'.$sProperty)) {
+							// Do nothing keep the original value (N°10293: sensitive values live in the sensitive store)
 						} else {
 							$this->SetModuleSetting($sName, $sProperty, $value);
 						}

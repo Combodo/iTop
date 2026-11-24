@@ -1,0 +1,271 @@
+<?php
+
+/*
+ * @copyright   Copyright (C) 2010-2026 Combodo SAS
+ * @license     http://opensource.org/licenses/AGPL-3.0
+ */
+
+namespace Combodo\iTop\Test\UnitTest\Core\SensitiveConfig;
+
+use Combodo\iTop\Test\UnitTest\ItopTestCase;
+use Config;
+use ConfigException;
+
+require_once __DIR__.'/SensitiveConfigTestTrait.php';
+
+class ConfigSensitiveTest extends ItopTestCase
+{
+	use SensitiveConfigTestTrait;
+
+	private const FILE_SETTINGS = [
+		'db_host' => 'localhost',
+		'db_user' => 'itop',
+		'db_pwd' => 'file_pwd',
+		'encryption_key' => 'file_key',
+		'email_transport_smtp.password' => 'file_smtp',
+		'max_display_limit' => 20,
+		'app_root_url' => 'http://%server(SERVER_NAME)?:localhost%/itop/',
+	];
+	private const FILE_MODULE_SETTINGS = [
+		'authent-ldap' => ['default_pwd' => 'file_ldap', 'host' => 'ldap.example.com'],
+	];
+	private const STORE_YAML = "db_pwd: yaml_pwd\nencryption_key: yaml_key\nauthent-ldap.default_pwd: yaml_ldap\n";
+
+	protected function setUp(): void
+	{
+		parent::setUp();
+		$this->RequireOnceItopFile('core/config.class.inc.php');
+		$this->CreateFixtureDir();
+	}
+
+	protected function tearDown(): void
+	{
+		$this->RemoveFixtureDir();
+		parent::tearDown();
+	}
+
+	private function LoadConfig(?string $sYaml = self::STORE_YAML, ?string $sLocal = null, array $aSettings = self::FILE_SETTINGS, array $aModuleSettings = self::FILE_MODULE_SETTINGS): Config
+	{
+		$sConfigFile = $this->WriteConfigFile($aSettings, $aModuleSettings);
+
+		return new Config($sConfigFile, true, $this->CreateStore($sYaml, $sLocal));
+	}
+
+	private function RenderWithoutStore(): string
+	{
+		return (new Config($this->WriteConfigFile(self::FILE_SETTINGS, self::FILE_MODULE_SETTINGS, 'reference.php')))->RenderFileContent();
+	}
+
+	// F-1: opt-in, non-regression
+
+	public function testNoStoreKeepsCurrentBehavior(): void
+	{
+		$oConfig = $this->LoadConfig(null);
+		$this->assertFalse($oConfig->IsSensitiveStoreActive());
+		$this->assertSame('file_pwd', $oConfig->Get('db_pwd'));
+		$this->assertSame('file_key', $oConfig->GetEncryptionKey());
+		$this->assertSame('file_ldap', $oConfig->GetModuleSetting('authent-ldap', 'default_pwd'));
+		$this->assertSame([], $oConfig->GetSensitiveKeys());
+		$this->assertSame([], $oConfig->GetShadowedSensitiveKeys());
+
+		$oConfig->Set('db_pwd', 'x');
+		$this->assertSame('x', $oConfig->Get('db_pwd'));
+		$this->assertArrayHasKey('db_pwd', $oConfig->ToArray());
+	}
+
+	public function testNoStoreRenderIsUnchanged(): void
+	{
+		$oConfig = $this->LoadConfig(null);
+		$sContent = $oConfig->RenderFileContent();
+		$this->assertSame($this->RenderWithoutStore(), $sContent);
+		$this->assertStringContainsString("'db_pwd' => 'file_pwd'", $sContent);
+		$this->assertStringContainsString("'encryption_key' => 'file_key'", $sContent);
+		$this->assertStringContainsString("'default_pwd' => 'file_ldap'", $sContent);
+	}
+
+	public function testUnboundConfigIgnoresTheStore(): void
+	{
+		$this->CreateStore(self::STORE_YAML);
+		// Loaded outside of APPCONF/<env>/ and without injection
+		$oConfig = new Config($this->WriteConfigFile(self::FILE_SETTINGS, self::FILE_MODULE_SETTINGS));
+		$this->assertNull($oConfig->GetSensitiveConfigStore());
+		$this->assertSame('file_pwd', $oConfig->Get('db_pwd'));
+	}
+
+	// F-4: strict resolution
+
+	public function testStrictResolution(): void
+	{
+		$oConfig = $this->LoadConfig();
+		$this->assertTrue($oConfig->IsSensitiveStoreActive());
+		$this->assertSame('yaml_pwd', $oConfig->Get('db_pwd'));
+		$this->assertSame('yaml_key', $oConfig->GetEncryptionKey());
+		$this->assertSame('yaml_ldap', $oConfig->GetModuleSetting('authent-ldap', 'default_pwd'));
+		$this->assertSame('ldap.example.com', $oConfig->GetModuleSetting('authent-ldap', 'host'));
+		// Absent from YAML: declared default, never the config file
+		$this->assertSame('', $oConfig->Get('email_transport_smtp.password'));
+		$this->assertSame(
+			['authent-ldap.default_pwd', 'db_pwd', 'email_transport_smtp.password', 'encryption_key'],
+			$oConfig->GetShadowedSensitiveKeys()
+		);
+		// Non sensitive values are untouched
+		$this->assertSame('itop', $oConfig->Get('db_user'));
+	}
+
+	public function testModuleKeyAbsentFromYamlIgnoresConfigFile(): void
+	{
+		$oConfig = $this->LoadConfig("encryption_key: k\n");
+		$this->assertSame('caller_default', $oConfig->GetModuleSetting('authent-ldap', 'default_pwd', 'caller_default'));
+	}
+
+	public function testEncryptionKeyIsMandatory(): void
+	{
+		try {
+			$this->LoadConfig("db_pwd: yaml_pwd\n");
+			$this->fail('ConfigException expected');
+		} catch (ConfigException $e) {
+			$this->assertStringContainsString('encryption_key', $e->getMessage());
+			$this->assertStringNotContainsString('file_key', (string)$e);
+		}
+	}
+
+	public function testEmptyStoreUsesDefaults(): void
+	{
+		$oConfig = $this->LoadConfig('', "-encryption_key\n");
+		$this->assertSame('', $oConfig->Get('db_pwd')); // declared default (null), typed as string
+		$this->assertSame('file_key', $oConfig->GetEncryptionKey());
+	}
+
+	public function testValuesAreTyped(): void
+	{
+		$oConfig = $this->LoadConfig(self::STORE_YAML."email_transport_smtp.port: '25'\nauthent-ldap.servers: {a: {host: h}}\n", "+email_transport_smtp.port\n+authent-ldap.servers\n");
+		$this->assertSame(25, $oConfig->Get('email_transport_smtp.port'));
+		$this->assertSame(['a' => ['host' => 'h']], $oConfig->GetModuleSetting('authent-ldap', 'servers'));
+	}
+
+	public function testDeclassifiedKeyIsReadFromConfigFile(): void
+	{
+		$oConfig = $this->LoadConfig(self::STORE_YAML."email_transport_smtp.password: yaml_smtp\n", "-email_transport_smtp.password\n");
+		$this->assertSame('file_smtp', $oConfig->Get('email_transport_smtp.password'));
+		$this->assertFalse($oConfig->IsSensitive('email_transport_smtp.password'));
+		$oConfig->Set('email_transport_smtp.password', 'new', 'test');
+		$this->assertStringContainsString("'email_transport_smtp.password' => 'new'", $oConfig->RenderFileContent());
+	}
+
+	public function testOrphanYamlKeyHasNoEffect(): void
+	{
+		$oConfig = $this->LoadConfig(self::STORE_YAML."db_user: yaml_user\n");
+		$this->assertSame('itop', $oConfig->Get('db_user'));
+	}
+
+	// F-7: write guard
+
+	public function testSetIsGuarded(): void
+	{
+		$oConfig = $this->LoadConfig();
+		$oConfig->Set('db_pwd', 'yaml_pwd'); // same value: no-op
+		$this->assertSame('yaml_pwd', $oConfig->Get('db_pwd'));
+		try {
+			$oConfig->Set('db_pwd', 'other');
+			$this->fail('ConfigException expected');
+		} catch (ConfigException $e) {
+			$this->assertStringContainsString('db_pwd', $e->getMessage());
+			$this->assertStringNotContainsString('other', $e->getMessage());
+		}
+		$this->assertSame('yaml_pwd', $oConfig->Get('db_pwd'));
+	}
+
+	public function testSetModuleSettingIsGuarded(): void
+	{
+		$oConfig = $this->LoadConfig();
+		$oConfig->SetModuleSetting('authent-ldap', 'default_pwd', 'yaml_ldap');
+		$this->expectException(ConfigException::class);
+		$oConfig->SetModuleSetting('authent-ldap', 'default_pwd', 'x');
+	}
+
+	public function testSetEncryptionKeyIsGuarded(): void
+	{
+		$oConfig = $this->LoadConfig();
+		$oConfig->SetEncryptionKey('yaml_key');
+		$this->expectException(ConfigException::class);
+		$oConfig->SetEncryptionKey('x');
+	}
+
+	public function testWriteNeverContainsSensitiveKeys(): void
+	{
+		$oConfig = $this->LoadConfig();
+		$sTarget = $this->sFixtureDir.'/written.php';
+		$oConfig->WriteToFile($sTarget);
+		$sContent = file_get_contents($sTarget);
+		$this->assertStringNotContainsString("'db_pwd'", $sContent);
+		$this->assertStringNotContainsString("'encryption_key'", $sContent);
+		$this->assertStringNotContainsString('default_pwd', $sContent);
+		$this->assertStringNotContainsString('yaml_', $sContent);
+		$this->assertStringNotContainsString('file_pwd', $sContent);
+		$this->assertStringContainsString("'host' => 'ldap.example.com'", $sContent);
+		$this->assertStringContainsString("'db_user' => 'itop'", $sContent);
+		// Non evaluated placeholders are preserved
+		$this->assertStringContainsString("'app_root_url' => 'http://%server(SERVER_NAME)?:localhost%/itop/'", $sContent);
+		// The written file can be reloaded with the store
+		$oReloaded = new Config($sTarget, true, $this->CreateStore(self::STORE_YAML));
+		$this->assertSame([], $oReloaded->GetShadowedSensitiveKeys());
+		$this->assertSame('yaml_pwd', $oReloaded->Get('db_pwd'));
+	}
+
+	public function testModuleSectionWithOnlySensitiveKeysIsOmitted(): void
+	{
+		$oConfig = $this->LoadConfig(self::STORE_YAML, null, self::FILE_SETTINGS, ['authent-ldap' => ['default_pwd' => 'file_ldap']]);
+		$this->assertStringNotContainsString("'authent-ldap'", $oConfig->RenderFileContent());
+	}
+
+	public function testToArrayHasNoSensitiveKey(): void
+	{
+		$aArray = $this->LoadConfig(self::STORE_YAML."my_custom_module.api_key: k\n", "+my_custom_module.api_key\n")->ToArray();
+		$this->assertArrayNotHasKey('db_pwd', $aArray);
+		$this->assertArrayNotHasKey('encryption_key', $aArray);
+		$this->assertArrayNotHasKey('email_transport_smtp.password', $aArray);
+		$this->assertArrayNotHasKey('default_pwd', $aArray['module_settings']['authent-ldap']);
+		$this->assertArrayNotHasKey('api_key', $aArray['module_settings']['my_custom_module'] ?? []);
+		$this->assertArrayHasKey('db_user', $aArray);
+	}
+
+	// F-8 support: shadowed keys of an editor submission
+
+	public function testShadowedKeysOfASubmission(): void
+	{
+		$oStore = $this->CreateStore(self::STORE_YAML, "+my_custom_module.api_key\n");
+		$sSubmitted = $this->WriteConfigFile(['db_user' => 'itop'], ['my_custom_module' => ['api_key' => 'x']], 'submitted.php');
+		$this->assertSame(['my_custom_module.api_key'], (new Config($sSubmitted, true, $oStore))->GetShadowedSensitiveKeys());
+	}
+
+	// F-11: late binding (setup)
+
+	public function testLateBindingWithSameValue(): void
+	{
+		$oConfig = new Config();
+		$oConfig->Set('db_pwd', 'yaml_pwd');
+		$oConfig->SetEncryptionKey('yaml_key');
+		$oConfig->BindSensitiveConfigStore($this->CreateStore(self::STORE_YAML));
+		$this->assertStringNotContainsString("'db_pwd'", $oConfig->RenderFileContent());
+	}
+
+	public function testLateBindingWithDivergentValue(): void
+	{
+		$oConfig = new Config();
+		$oConfig->Set('db_pwd', 'wizard_pwd');
+		$oConfig->SetEncryptionKey('yaml_key');
+		$oConfig->BindSensitiveConfigStore($this->CreateStore(self::STORE_YAML));
+		$this->expectException(ConfigException::class);
+		$oConfig->RenderFileContent();
+	}
+
+	public function testUpdateIncludesSkipsSensitiveModuleDefaults(): void
+	{
+		$this->RequireOnceItopFile('setup/runtimeenv.class.inc.php');
+		$oConfig = $this->LoadConfig("db_pwd: yaml_pwd\nencryption_key: yaml_key\n", null, self::FILE_SETTINGS, ['authent-ldap' => ['host' => 'ldap.example.com']]);
+		$oConfig->UpdateIncludes('datamodels/2.x/authent-ldap', ['authent-ldap']);
+		$this->assertArrayNotHasKey('default_pwd', $oConfig->ToArray()['module_settings']['authent-ldap']);
+		$this->assertStringNotContainsString('default_pwd', $oConfig->RenderFileContent());
+		$this->assertSame('ldap.example.com', $oConfig->GetModuleSetting('authent-ldap', 'host'));
+	}
+}

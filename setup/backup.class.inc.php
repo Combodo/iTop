@@ -17,6 +17,7 @@
 //   You should have received a copy of the GNU Affero General Public License
 //   along with iTop. If not, see <http://www.gnu.org/licenses/>
 
+use Combodo\iTop\Core\Config\Sensitive\SensitiveConfigStore;
 use Combodo\iTop\Service\InterfaceDiscovery\InterfaceDiscovery;
 
 require_once(APPROOT.'core/tar-itop.class.inc.php');
@@ -285,7 +286,11 @@ class DBBackup
 				$sFile = $sTmpFolder.'/'.$sExtraFileOrDir;
 				$this->LogInfo("backup: adding directory '$sExtraFileOrDir'");
 				SetupUtils::copydir($sExtraFullPath, $sFile);
+				$this->PurgeSensitiveConfigFiles($sExtraFullPath, $sFile);
 				$aRet[] = $sFile;
+			} elseif ($this->IsSensitiveConfigFile($sExtraFullPath)) {
+				// N°10293: the sensitive store is never part of an iTop backup
+				$this->LogInfo("backup: ignoring sensitive resource '$sExtraFileOrDir'");
 			} elseif (file_exists($sExtraFullPath)) {
 				$sFile = $sTmpFolder.'/'.$sExtraFileOrDir;
 				$this->LogInfo("backup: adding file '$sExtraFileOrDir'");
@@ -301,6 +306,50 @@ class DBBackup
 		}
 
 		return $aRet;
+	}
+
+	/**
+	 * N°10293: the sensitive store (by name, or by real path) must never be backed up
+	 */
+	protected function IsSensitiveConfigFile(string $sPath): bool
+	{
+		if (basename($sPath) === SensitiveConfigStore::FILE_NAME) {
+			return true;
+		}
+		$sRealPath = realpath($sPath);
+		if ($sRealPath === false) {
+			return false;
+		}
+		if (basename($sRealPath) === SensitiveConfigStore::FILE_NAME) {
+			return true;
+		}
+		try {
+			$sStoreRealPath = realpath(SensitiveConfigStore::ForEnvironment(utils::GetCurrentEnvironment())->GetPath());
+		} catch (Exception $e) {
+			$sStoreRealPath = false;
+		}
+
+		return ($sStoreRealPath !== false) && ($sRealPath === $sStoreRealPath);
+	}
+
+	/**
+	 * Remove from a copied directory every copy of a sensitive store found in the source directory
+	 */
+	protected function PurgeSensitiveConfigFiles(string $sSourceDir, string $sCopiedDir): void
+	{
+		foreach (scandir($sSourceDir) ?: [] as $sEntry) {
+			if ($sEntry === '.' || $sEntry === '..') {
+				continue;
+			}
+			$sSource = $sSourceDir.'/'.$sEntry;
+			$sCopy = $sCopiedDir.'/'.$sEntry;
+			if (is_dir($sSource)) {
+				$this->PurgeSensitiveConfigFiles($sSource, $sCopy);
+			} elseif ($this->IsSensitiveConfigFile($sSource) && (is_file($sCopy) || is_link($sCopy))) {
+				$this->LogInfo("backup: excluding sensitive resource '$sCopy' from the backup");
+				@unlink($sCopy);
+			}
+		}
 	}
 
 	public static function EscapeShellArg($sValue)

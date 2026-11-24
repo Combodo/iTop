@@ -1,0 +1,152 @@
+<?php
+
+/*
+ * @copyright   Copyright (C) 2010-2026 Combodo SAS
+ * @license     http://opensource.org/licenses/AGPL-3.0
+ */
+
+namespace Combodo\iTop\Test\UnitTest\Core\SensitiveConfig;
+
+use Combodo\iTop\Core\Config\Sensitive\SensitiveConfigStore;
+use Combodo\iTop\Test\UnitTest\ItopTestCase;
+use ConfigException;
+
+require_once __DIR__.'/SensitiveConfigTestTrait.php';
+
+class SensitiveConfigStoreTest extends ItopTestCase
+{
+	use SensitiveConfigTestTrait;
+
+	protected function setUp(): void
+	{
+		parent::setUp();
+		$this->RequireOnceItopFile('core/config.class.inc.php');
+		$this->CreateFixtureDir();
+	}
+
+	protected function tearDown(): void
+	{
+		$this->RemoveFixtureDir();
+		parent::tearDown();
+	}
+
+	public function testDefaultPath(): void
+	{
+		$this->assertSame(APPCONF.'production/'.SensitiveConfigStore::FILE_NAME, SensitiveConfigStore::ForEnvironment('production')->GetPath());
+	}
+
+	public function testEnvVarPath(): void
+	{
+		putenv(SensitiveConfigStore::ENV_VAR.'=/tmp/x/');
+		$this->assertSame('/tmp/x/production/'.SensitiveConfigStore::FILE_NAME, SensitiveConfigStore::ForEnvironment('production')->GetPath());
+	}
+
+	public function testEnvVarFromServer(): void
+	{
+		$_SERVER[SensitiveConfigStore::ENV_VAR] = '/etc/itop';
+		$this->assertSame('/etc/itop/test/'.SensitiveConfigStore::FILE_NAME, SensitiveConfigStore::ForEnvironment('test')->GetPath());
+	}
+
+	public function testRelativeEnvVarIsRefused(): void
+	{
+		putenv(SensitiveConfigStore::ENV_VAR.'=etc/itop');
+		$this->expectException(ConfigException::class);
+		SensitiveConfigStore::ForEnvironment('production');
+	}
+
+	public function testInvalidEnvironmentNameIsRefused(): void
+	{
+		$this->expectException(ConfigException::class);
+		SensitiveConfigStore::ForEnvironment('../production');
+	}
+
+	public function testEnvironmentFromConfigFile(): void
+	{
+		$this->assertSame('production', SensitiveConfigStore::GetEnvironmentFromConfigFile(APPCONF.'production/config-itop.php'));
+		$sBuildDir = APPCONF.'sensitivetest-build';
+		$bCreated = !is_dir($sBuildDir) && mkdir($sBuildDir);
+		try {
+			$this->assertSame('sensitivetest', SensitiveConfigStore::GetEnvironmentFromConfigFile($sBuildDir.'/config-itop.php'));
+		} finally {
+			if ($bCreated) {
+				rmdir($sBuildDir);
+			}
+		}
+		$this->assertNull(SensitiveConfigStore::GetEnvironmentFromConfigFile($this->sFixtureDir.'/config-itop.php'));
+		$this->assertNull(SensitiveConfigStore::GetEnvironmentFromConfigFile(null));
+	}
+
+	public function testInactiveWhenAbsent(): void
+	{
+		$oStore = $this->CreateStore(null);
+		$this->assertFalse($oStore->IsActive());
+		$this->assertSame([], $oStore->GetValues());
+	}
+
+	public function testValuesAreRead(): void
+	{
+		$oStore = $this->CreateStore("db_pwd: 'S3cr3t!'\nauthent-ldap.default_pwd: ldap\nlist_key: [a, b]\n");
+		$this->assertTrue($oStore->IsActive());
+		$this->assertSame('S3cr3t!', $oStore->Get('db_pwd'));
+		$this->assertSame(['a', 'b'], $oStore->Get('list_key'));
+		$this->assertTrue($oStore->Has('authent-ldap.default_pwd'));
+		$this->assertFalse($oStore->Has('encryption_key'));
+	}
+
+	public function testEmptyFileIsAnEmptyMapping(): void
+	{
+		$oStore = $this->CreateStore('');
+		$this->assertTrue($oStore->IsActive());
+		$this->assertSame([], $oStore->GetValues());
+	}
+
+	public function testInvalidYamlNeverLeaksContent(): void
+	{
+		$oStore = $this->CreateStore("db_user: admin\ndb_pwd: 'WITNESS_SECRET_42\n  : : [\n");
+		try {
+			$oStore->GetValues();
+			$this->fail('ConfigException expected');
+		} catch (ConfigException $e) {
+			$this->assertStringNotContainsString('WITNESS_SECRET_42', $e->getMessage());
+			$this->assertStringNotContainsString('WITNESS_SECRET_42', (string)$e);
+			$this->assertStringContainsString(SensitiveConfigStore::FILE_NAME, $e->getMessage());
+			$this->assertStringContainsString('line', $e->getMessage());
+		}
+	}
+
+	public function testListRootIsRefused(): void
+	{
+		$this->expectException(ConfigException::class);
+		$this->CreateStore("- a\n- b\n")->GetValues();
+	}
+
+	public function testPhpObjectsAreNotInstantiated(): void
+	{
+		$this->expectException(\Throwable::class);
+		$this->CreateStore("db_pwd: !php/object 'O:8:\"stdClass\":0:{}'\n")->GetValues();
+	}
+
+	public function testPlaceholderResolvedWhenFlagSet(): void
+	{
+		$oStore = $this->CreateStore("db_pwd: '%env(ITOP_DB_PASSWORD)%'\n", null, ['ITOP_CONFIG_PLACEHOLDERS' => 1, 'ITOP_DB_PASSWORD' => 'abc']);
+		$this->assertSame('abc', $oStore->Get('db_pwd'));
+	}
+
+	public function testPlaceholderKeptWhenFlagAbsent(): void
+	{
+		$oStore = $this->CreateStore("db_pwd: '%env(ITOP_DB_PASSWORD)%'\n", null, ['ITOP_DB_PASSWORD' => 'abc']);
+		$this->assertSame('%env(ITOP_DB_PASSWORD)%', $oStore->Get('db_pwd'));
+	}
+
+	public function testUnresolvedPlaceholderThrowsWithoutValue(): void
+	{
+		$oStore = $this->CreateStore("db_pwd: '%env(ITOP_MISSING_VAR)%'\nother: 'WITNESS_SECRET_42'\n", null, ['ITOP_CONFIG_PLACEHOLDERS' => 1]);
+		try {
+			$oStore->GetValues();
+			$this->fail('ConfigException expected');
+		} catch (ConfigException $e) {
+			$this->assertStringNotContainsString('WITNESS_SECRET_42', (string)$e);
+			$this->assertStringContainsString('db_pwd', $e->getMessage());
+		}
+	}
+}
