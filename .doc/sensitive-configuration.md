@@ -1,5 +1,12 @@
 # Sensitive configuration reconciliation
 
+Setup displays an information notice before execution and on the completion
+screen for every installation or upgrade. It lists the effective sensitive
+classification (names only), the environment-specific YAML path and the system
+administrator's responsibility once the mode is enabled. Existing installations
+without YAML are encouraged to switch explicitly with `--fix`; displaying the
+notice never activates the mode or changes configuration files.
+
 The system administrator can check an environment without changing any files:
 
 ```sh

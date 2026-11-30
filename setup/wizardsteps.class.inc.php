@@ -2084,12 +2084,14 @@ class WizStepSummary extends WizardStep
 		return ['class' => 'WizStepDone', 'state' => ''];
 	}
 
+	/** @since 3.2.4 N°10293 Inform about sensitive configuration before installation */
 	public function Display(WebPage $oPage)
 	{
 
 		$aInstallParams = $this->BuildConfig();
 
 		$sMode = $aInstallParams['mode'];
+		$oPage->AddSensitiveConfigInformation($sMode, $aInstallParams['target_env']);
 
 		$sDestination = ITOP_APPLICATION.(($sMode == 'install') ? ' version '.ITOP_VERSION.' is about to be installed ' : ' is about to be upgraded ');
 		$sDBDescription = ' <b>existing</b> database <b>'.$aInstallParams['database']['name'].'</b>';
@@ -2377,8 +2379,10 @@ class WizStepDone extends WizardStep
 		return ['class' => '', 'state' => ''];
 	}
 
+	/** @since 3.2.4 N°10293 Remind about sensitive configuration after installation */
 	public function Display(WebPage $oPage)
 	{
+		$oPage->AddSensitiveConfigInformation($this->oWizard->GetParameter('install_mode', 'install'));
 		// Check if there are some manual steps required:
 		$aManualSteps = [];
 		$aAvailableModules = SetupUtils::AnalyzeInstallation($this->oWizard);
