@@ -129,10 +129,6 @@ $oP->LinkScriptFromAppRoot($sAceDir.'ext-searchbox.js');
 
 try {
 	$sOperation = utils::ReadParam('operation', '');
-	$iEditorTopMargin = 2;
-	if (UserRights::IsAdministrator() && ExecutionKPI::IsEnabled()) {
-		$iEditorTopMargin += 6;
-	}
 	$oP->AddUiBlock(TitleUIBlockFactory::MakeForPage(Dict::S('config-edit-title')));
 
 	if (MetaModel::GetConfig()->Get('demo_mode')) {
@@ -145,7 +141,6 @@ try {
 
 	$sConfigFile = APPROOT.'conf/'.utils::GetCurrentEnvironment().'/config-itop.php';
 
-	$iEditorTopMargin += 9;
 	$sConfigContent = file_get_contents($sConfigFile);
 	$sConfigChecksum = md5($sConfigContent);
 	$sConfig = str_replace("\r\n", "\n", $sConfigContent);
@@ -166,7 +161,6 @@ try {
 	$sOriginalConfig = $sConfig;
 
 	if (!empty($sOperation)) {
-		$iEditorTopMargin += 5;
 		$sConfig = utils::ReadParam('new_config', '', false, 'raw_data');
 	}
 
@@ -282,7 +276,7 @@ try {
 	//--- Config editor
 	$oForm->AddSubBlock(InputUIBlockFactory::MakeForHidden('prev_config', $sOriginalConfig, 'prev_config'));
 	$oForm->AddSubBlock(InputUIBlockFactory::MakeForHidden('new_config', $sOriginalConfig));
-	$oForm->AddHtml("<div id =\"new_config\" style=\"position: absolute; top: ".$iEditorTopMargin."em; bottom: 0; left: 5px; right: 5px;\"></div>");
+	$oForm->AddHtml('<div id="new_config" style="position: relative; min-height: 200px; margin-top: 1em;"></div>');
 	$oP->AddUiBlock($oForm);
 
 	$oP->add_script(
@@ -360,6 +354,14 @@ JS
 	$oP->add_ready_script(
 		<<<'JS'
 var editor = ace.edit("new_config");
+
+var ResizeConfigEditor = function() {
+	var iAvailableHeight = window.innerHeight - editor.container.getBoundingClientRect().top;
+	$(editor.container).height(Math.max(200, iAvailableHeight));
+	editor.resize();
+};
+ResizeConfigEditor();
+$(window).on('resize', ResizeConfigEditor);
 
 var configurationSource = $('input[name="new_config"]');
 editor.getSession().setValue(configurationSource.val());
