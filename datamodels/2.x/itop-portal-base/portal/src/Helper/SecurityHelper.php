@@ -30,6 +30,7 @@ use DBObjectSet;
 use FieldExpression;
 use VariableExpression;
 use BinaryExpression;
+use ReflectionMethod;
 
 /**
  * SecurityHelper class
@@ -67,6 +68,45 @@ class SecurityHelper
 		$this->oScopeValidator = $oScopeValidator;
 		$this->oLifecycleValidator = $oLifecycleValidator;
 		$this->bDebug = $bDebug;
+	}
+
+	/**
+	 * Only public static methods defined in iTop application or module code can be used as factories.
+	 * Methods inherited from libraries and dynamically handled methods are not factory methods.
+	 *
+	 * @since 3.2.4 3.3.1 N°9505
+	 */
+	public function IsFactoryMethodAllowed(string $sMethodName): bool
+	{
+		$aMethodNameParts = explode('::', $sMethodName);
+		if (count($aMethodNameParts) !== 2 || !is_callable($sMethodName) || !method_exists($aMethodNameParts[0], $aMethodNameParts[1])) {
+			return false;
+		}
+
+		$oMethod = new ReflectionMethod($aMethodNameParts[0], $aMethodNameParts[1]);
+		if (!$oMethod->isPublic() || !$oMethod->isStatic() || $oMethod->isAbstract() || !$oMethod->isUserDefined() || str_starts_with($oMethod->getName(), '__')) {
+			return false;
+		}
+
+		$sFilePath = realpath($oMethod->getFileName());
+		$sRootPath = realpath(APPROOT).DIRECTORY_SEPARATOR;
+		if ($sFilePath === false || !str_starts_with($sFilePath, $sRootPath)) {
+			return false;
+		}
+
+		$sLocalPath = str_replace(DIRECTORY_SEPARATOR, '/', substr($sFilePath, strlen($sRootPath)));
+		if (preg_match('#(^|/)(lib|vendor|node_modules|test|tests)/#', $sLocalPath) === 1) {
+			return false;
+		}
+
+		$aAllowedDirectories = ['application/', 'core/', 'sources/', 'datamodels/', 'extensions/', 'env-'.MetaModel::GetEnvironment().'/'];
+		foreach ($aAllowedDirectories as $sDirectory) {
+			if (str_starts_with($sLocalPath, $sDirectory)) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	/**
