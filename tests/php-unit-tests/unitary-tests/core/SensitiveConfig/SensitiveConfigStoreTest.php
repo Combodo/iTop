@@ -149,4 +149,51 @@ class SensitiveConfigStoreTest extends ItopTestCase
 			$this->assertStringContainsString('db_pwd', $e->getMessage());
 		}
 	}
+
+	// Setup: creation of the store (N°10293)
+
+	public function testInitializeCreatesReadOnlyStore(): void
+	{
+		$oStore = $this->CreateStore(null);
+		$this->assertFalse($oStore->IsActive());
+
+		$oStore->Initialize(['encryption_key' => 'k3y', 'db_pwd' => '%env(ITOP_DB_PWD)%', 'authent-ldap.default_pwd' => "multi\nline"]);
+
+		$this->assertTrue($oStore->IsActive());
+		$this->assertSame(['authent-ldap.default_pwd', 'db_pwd', 'encryption_key'], $oStore->GetKeys());
+		$this->assertSame('%env(ITOP_DB_PWD)%', $oStore->Get('db_pwd'));
+		$this->assertSame("multi\nline", $oStore->Get('authent-ldap.default_pwd'));
+		$this->assertSame('k3y', $oStore->Get('encryption_key'));
+		if (DIRECTORY_SEPARATOR === '/') {
+			$this->assertSame(0440, fileperms($oStore->GetPath()) & 0777);
+		}
+		$this->assertSame(['.', '..', SensitiveConfigStore::FILE_NAME], scandir($this->sFixtureDir), 'No temporary file left behind');
+	}
+
+	public function testInitializeWithoutValuesCreatesEmptyStore(): void
+	{
+		$oStore = $this->CreateStore(null);
+		$oStore->Initialize([]);
+		$this->assertTrue($oStore->IsActive());
+		$this->assertSame([], $oStore->GetKeys());
+	}
+
+	public function testInitializeNeverOverwrites(): void
+	{
+		$oStore = $this->CreateStore("db_pwd: original\n");
+		try {
+			$oStore->Initialize(['db_pwd' => 'other']);
+			$this->fail('ConfigException expected');
+		} catch (ConfigException $e) {
+			$this->assertStringNotContainsString('other', $e->getMessage());
+		}
+		$this->assertSame("db_pwd: original\n", file_get_contents($oStore->GetPath()));
+	}
+
+	public function testInitializeCreatesMissingDirectory(): void
+	{
+		$oStore = new SensitiveConfigStore($this->sFixtureDir.'/root/production/'.SensitiveConfigStore::FILE_NAME);
+		$oStore->Initialize(['db_pwd' => 'pwd']);
+		$this->assertTrue($oStore->IsActive());
+	}
 }

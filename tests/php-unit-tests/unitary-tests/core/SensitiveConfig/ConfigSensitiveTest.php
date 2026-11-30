@@ -268,4 +268,79 @@ class ConfigSensitiveTest extends ItopTestCase
 		$this->assertStringNotContainsString('default_pwd', $oConfig->RenderFileContent());
 		$this->assertSame('ldap.example.com', $oConfig->GetModuleSetting('authent-ldap', 'host'));
 	}
+
+	// Setup: values moved to a new store (N°10293)
+
+	private const BASELINE_IDS = ['authent-ldap.default_pwd', 'combodo-saml.privatekey', 'combodo-saml.x509cert', 'db_pwd', 'email_transport_smtp.password', 'encryption_key'];
+
+	public function testGetSensitiveValuesForStoreFromConfigFile(): void
+	{
+		$aSettings = self::FILE_SETTINGS;
+		$aSettings['db_pwd'] = '%env(ITOP_DB_PWD)?:fallback%';
+		$oConfig = $this->LoadConfig(null, null, $aSettings);
+
+		$aValues = $oConfig->GetSensitiveValuesForStore(self::BASELINE_IDS);
+
+		$this->assertSame([
+			'authent-ldap.default_pwd' => 'file_ldap',
+			'db_pwd' => '%env(ITOP_DB_PWD)?:fallback%',
+			'email_transport_smtp.password' => 'file_smtp',
+			'encryption_key' => 'file_key',
+		], $aValues, 'Placeholders kept, absent module settings skipped');
+	}
+
+	public function testGetSensitiveValuesForStoreFromSetupValues(): void
+	{
+		$oConfig = new Config();
+		$oConfig->Set('db_pwd', 'wizard_pwd');
+		$oConfig->SetEncryptionKey('wizard_key');
+
+		$aValues = $oConfig->GetSensitiveValuesForStore(self::BASELINE_IDS);
+
+		$this->assertSame('wizard_pwd', $aValues['db_pwd']);
+		$this->assertSame('wizard_key', $aValues['encryption_key']);
+		$this->assertArrayNotHasKey('authent-ldap.default_pwd', $aValues);
+	}
+
+	public function testGetSensitiveValuesForStoreRefusesComputedValue(): void
+	{
+		$sConfigFile = $this->WriteFile('config-itop.php', "<?php\n\$MySettings = array('db_pwd' => \$_SERVER['ITOP_WITNESS'], 'encryption_key' => 'k');\n\$MyModuleSettings = array();\n\$MyModules = array();\n");
+		$_SERVER['ITOP_WITNESS'] = 'WITNESS_SECRET_42';
+		try {
+			$oConfig = new Config($sConfigFile, true, $this->CreateStore(null));
+			$oConfig->GetSensitiveValuesForStore(self::BASELINE_IDS);
+			$this->fail('ConfigException expected');
+		} catch (ConfigException $e) {
+			$this->assertStringContainsString('db_pwd', $e->getMessage());
+			$this->assertStringNotContainsString('WITNESS_SECRET_42', (string)$e);
+		} finally {
+			unset($_SERVER['ITOP_WITNESS']);
+		}
+	}
+
+	/**
+	 * Same sequence as RunTimeEnvironment::WriteConfigFileSafe() on an instance without store
+	 */
+	public function testMoveToNewStoreRemovesSecretsFromConfigFile(): void
+	{
+		$oConfig = $this->LoadConfig(null);
+		$oStore = $this->CreateStore(null);
+
+		$oStore->Initialize($oConfig->GetSensitiveValuesForStore(self::BASELINE_IDS));
+		$oConfig->BindSensitiveConfigStore($oStore);
+		$sContent = $oConfig->RenderFileContent();
+
+		foreach (['file_pwd', 'file_key', 'file_smtp', 'file_ldap'] as $sSecret) {
+			$this->assertStringNotContainsString($sSecret, $sContent);
+		}
+		$this->assertStringContainsString('ldap.example.com', $sContent);
+
+		$sConfigFile = $this->WriteFile('rewritten.php', $sContent);
+		$oReloaded = new Config($sConfigFile, true, $oStore);
+		$this->assertSame('file_pwd', $oReloaded->Get('db_pwd'));
+		$this->assertSame('file_key', $oReloaded->GetEncryptionKey());
+		$this->assertSame('file_smtp', $oReloaded->Get('email_transport_smtp.password'));
+		$this->assertSame('file_ldap', $oReloaded->GetModuleSetting('authent-ldap', 'default_pwd'));
+		$this->assertSame([], $oReloaded->GetShadowedSensitiveKeys());
+	}
 }

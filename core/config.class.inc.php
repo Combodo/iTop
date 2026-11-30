@@ -2455,6 +2455,101 @@ class Config
 		return $this->aShadowedSensitiveKeys;
 	}
 
+	/**
+	 * Values to write to a new sensitive store, so that the sensitive parameters leave the config file (N°10293).
+	 *
+	 * Placeholders written in the config file (%env()%, %server()%) are kept unevaluated, so that no secret held by the
+	 * environment ends up in the store. Parameters without any value are skipped (they keep their default).
+	 *
+	 * @param string[] $aIds sensitive identifiers (core, legacy or "<module>.<property>")
+	 *
+	 * @return array<string, mixed> identifier => value
+	 * @throws \ConfigException if a value is computed by a PHP expression in the config file: it cannot be moved without evaluating it
+	 * @since 3.3.0 N°10293
+	 */
+	public function GetSensitiveValuesForStore(array $aIds): array
+	{
+		$sConfig = ($this->m_sFile !== null && is_file($this->m_sFile)) ? file_get_contents($this->m_sFile) : null;
+		$oParser = new iTopConfigParser($sConfig === false ? null : $sConfig);
+
+		$aValues = [];
+		foreach ($aIds as $sId) {
+			$aKind = $this->GetSensitiveIdKind($sId);
+			switch ($aKind[0]) {
+				case 'core':
+					$value = $this->m_aSettings[$sId]['value'];
+					$aParserValue = $oParser->GetVarValue('MySettings', $sId);
+					if ($aParserValue['found']) {
+						$rawValue = static::ParseLiteralExpression($sId, $aParserValue['value']);
+						if (!empty($this->m_aCanOverrideSettings[$sId])) {
+							// Value of the config file: keep its placeholders (trimmed, as in Load())
+							$value = is_string($rawValue) ? trim($rawValue) : $rawValue;
+						}
+					}
+					break;
+
+				case 'legacy':
+					$aParserValue = $oParser->GetVarValue('MySettings', $sId);
+					if ($aParserValue['found']) {
+						static::ParseLiteralExpression($sId, $aParserValue['value']);
+					}
+					$value = $this->m_sEncryptionKey;
+					break;
+
+				case 'module':
+					[, $sModule, $sProperty] = $aKind;
+					if (!isset($this->m_aModuleSettings[$sModule]) || !array_key_exists($sProperty, $this->m_aModuleSettings[$sModule])) {
+						continue 2;
+					}
+					// The parser indexes module settings by property name only: checking that the expression is a literal is enough
+					$aParserValue = $oParser->GetVarValue('MyModuleSettings', $sProperty);
+					if ($aParserValue['found']) {
+						static::ParseLiteralExpression($sId, $aParserValue['value']);
+					}
+					$value = $this->m_aModuleSettings[$sModule][$sProperty];
+					break;
+
+				default:
+					continue 2;
+			}
+			if ($value !== null) {
+				$aValues[$sId] = $value;
+			}
+		}
+
+		return $aValues;
+	}
+
+	/**
+	 * @param string $sId parameter, for the error message
+	 * @param string $sExpression PHP expression read from the config file
+	 *
+	 * @return mixed value of the expression
+	 * @throws \ConfigException if the expression is not made of literals only
+	 */
+	private static function ParseLiteralExpression(string $sId, string $sExpression)
+	{
+		$aAllowedTokens = [T_WHITESPACE, T_CONSTANT_ENCAPSED_STRING, T_LNUMBER, T_DNUMBER, T_ARRAY, T_DOUBLE_ARROW, T_COMMENT];
+		$aAllowedChars = ['[', ']', '(', ')', ',', '-', '+', '.'];
+		$aTokens = token_get_all('<?php '.$sExpression.';');
+		array_shift($aTokens); // open tag
+		array_pop($aTokens); // trailing ;
+		foreach ($aTokens as $token) {
+			if (is_array($token)) {
+				$bAllowed = in_array($token[0], $aAllowedTokens, true)
+					|| ($token[0] === T_STRING && in_array(strtolower($token[1]), ['true', 'false', 'null'], true));
+			} else {
+				$bAllowed = in_array($token, $aAllowedChars, true);
+			}
+			if (!$bAllowed) {
+				throw new ConfigException('This parameter is computed in the configuration file and cannot be moved to the sensitive configuration file', ['key' => $sId]);
+			}
+		}
+
+		// Safe: literals only (checked above)
+		return eval('return '.$sExpression.';');
+	}
+
 	private function IsSensitiveGuarded(string $sId): bool
 	{
 		return $this->bSensitiveGuardEnabled && $this->IsSensitive($sId);

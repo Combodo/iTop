@@ -13,7 +13,8 @@ use Symfony\Component\Yaml\Exception\ParseException;
 use Symfony\Component\Yaml\Yaml;
 
 /**
- * Read-only access to the sensitive settings file of an environment (N°10293).
+ * Access to the sensitive settings file of an environment (N°10293).
+ * At runtime the file is only read; the setup creates it with {@see Initialize()}.
  *
  * The file is YAML (no code execution), a flat mapping "identifier => value".
  * Error messages NEVER contain any excerpt of the file content.
@@ -182,6 +183,51 @@ final class SensitiveConfigStore
 	public function Get(string $sId): mixed
 	{
 		return $this->GetValues()[$sId] ?? null;
+	}
+
+	/**
+	 * Create the file with its initial values (setup). An existing file is never overwritten.
+	 * The file is made read-only (0440), as the config file written by the setup.
+	 *
+	 * @param array<string, mixed> $aValues identifier => value
+	 *
+	 * @throws \ConfigException if the file already exists or cannot be written
+	 * @since 3.3.0 N°10293
+	 */
+	public function Initialize(array $aValues): void
+	{
+		if (file_exists($this->sPath)) {
+			throw new ConfigException('The sensitive configuration file already exists', ['file' => $this->sPath]);
+		}
+		$sDir = dirname($this->sPath);
+		if (!is_dir($sDir) && !@mkdir($sDir, 0770, true) && !is_dir($sDir)) {
+			throw new ConfigException('Could not create the directory of the sensitive configuration file', ['file' => $this->sPath]);
+		}
+		if (!is_writable($sDir)) {
+			// Checked first: tempnam() would silently fall back to the system temporary directory
+			throw new ConfigException('Could not write the sensitive configuration file', ['file' => $this->sPath]);
+		}
+
+		ksort($aValues);
+		$sContent = "# Sensitive configuration of iTop, managed by the system administrator.\n"
+			."# Parameters listed here are ignored in config-itop.php and cannot be modified from the iTop console.\n"
+			."# Values support the %env(VAR)% and %server(VAR)% placeholders.\n"
+			.(($aValues === []) ? '' : Yaml::dump($aValues, 4, 2, Yaml::DUMP_EXCEPTION_ON_INVALID_TYPE | Yaml::DUMP_MULTI_LINE_LITERAL_BLOCK));
+
+		// Written aside then renamed: the file is never visible partially written nor with loose permissions
+		$sTmpFile = @tempnam($sDir, '.'.self::FILE_NAME.'.');
+		if ($sTmpFile === false || @file_put_contents($sTmpFile, $sContent, LOCK_EX) === false || !@chmod($sTmpFile, 0440)) {
+			if (is_string($sTmpFile) && is_file($sTmpFile)) {
+				@unlink($sTmpFile);
+			}
+			throw new ConfigException('Could not write the sensitive configuration file', ['file' => $this->sPath]);
+		}
+		if (file_exists($this->sPath) || !@rename($sTmpFile, $this->sPath)) {
+			@unlink($sTmpFile);
+			throw new ConfigException('Could not write the sensitive configuration file', ['file' => $this->sPath]);
+		}
+		$this->aRawValues = null;
+		$this->aResolvedValues = null;
 	}
 
 	/**

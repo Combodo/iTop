@@ -344,10 +344,14 @@ class RunTimeEnvironment
 
 		$sTargetConfigFile = APPCONF.$this->sTargetEnv.'/'.ITOP_CONFIG_FILE;
 
-		// N°10293: on an instance where the sensitive store is active, never write secrets back to config-itop.php
+		// N°10293: sensitive parameters go to the sensitive store (created on the first setup, install or upgrade),
+		// and are never written back to config-itop.php
 		$oSensitiveStore = SensitiveConfigStore::ForEnvironment($this->sFinalEnv);
+		if (!$oSensitiveStore->IsActive()) {
+			$this->InitializeSensitiveConfigStore($oConfig, $oSensitiveStore);
+		}
 		if ($oSensitiveStore->IsActive()) {
-			if ($oConfig->GetSensitiveConfigStore() === null) {
+			if (!$oConfig->IsSensitiveStoreActive()) {
 				$oConfig->BindSensitiveConfigStore($oSensitiveStore);
 			}
 			$oParameters = $oConfig->GetSensitiveParameters();
@@ -373,6 +377,26 @@ class RunTimeEnvironment
 	{
 		// Do nothing, overload this method if needed
 		return array();
+	}
+
+	/**
+	 * Create the sensitive store with the current values of the sensitive parameters, so that they leave config-itop.php.
+	 * Never blocking: on failure, the sensitive parameters stay in config-itop.php (store inactive) and a warning is logged.
+	 *
+	 * @since 3.3.0 N°10293
+	 */
+	protected function InitializeSensitiveConfigStore(Config $oConfig, SensitiveConfigStore $oSensitiveStore): void
+	{
+		try {
+			$oParameters = SensitiveParameters::FromLocalFile($oConfig->GetCoreSensitiveKeys(), $oSensitiveStore->GetLocalFilePath());
+			$aValues = $oConfig->GetSensitiveValuesForStore($oParameters->GetEffective());
+			$oSensitiveStore->Initialize($aValues);
+			// Names only, never values
+			SetupLog::Info('Sensitive configuration file created: '.$oSensitiveStore->GetPath(), null, ['keys' => array_keys($aValues)]);
+		} catch (ConfigException $e) {
+			// Not blocking: the instance keeps working with the sensitive parameters in config-itop.php
+			SetupLog::Warning('Sensitive configuration file not created, sensitive parameters stay in '.ITOP_CONFIG_FILE.': '.$e->getMessage());
+		}
 	}
 
 	/**
