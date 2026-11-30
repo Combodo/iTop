@@ -25,6 +25,7 @@ class ConfigSensitiveTest extends ItopTestCase
 		'email_transport_smtp.password' => 'file_smtp',
 		'max_display_limit' => 20,
 		'app_root_url' => 'http://%server(SERVER_NAME)?:localhost%/itop/',
+		'application.secret' => 'fixed_application_secret',
 	];
 	private const FILE_MODULE_SETTINGS = [
 		'authent-ldap' => ['default_pwd' => 'file_ldap', 'host' => 'ldap.example.com'],
@@ -304,7 +305,7 @@ class ConfigSensitiveTest extends ItopTestCase
 
 	public function testGetSensitiveValuesForStoreRefusesComputedValue(): void
 	{
-		$sConfigFile = $this->WriteFile('config-itop.php', "<?php\n\$MySettings = array('db_pwd' => \$_SERVER['ITOP_WITNESS'], 'encryption_key' => 'k');\n\$MyModuleSettings = array();\n\$MyModules = array();\n");
+		$sConfigFile = $this->WriteFile('config-itop.php', "<?php\n\$MySettings = array('db_pwd' => \$_SERVER['ITOP_WITNESS'], 'encryption_key' => 'k');\n\$MyModuleSettings = array();\n\$MyModules = array('addons' => array('user rights' => 'addons/userrights/userrightsprofile.class.inc.php'));\n");
 		$_SERVER['ITOP_WITNESS'] = 'WITNESS_SECRET_42';
 		try {
 			$oConfig = new Config($sConfigFile, true, $this->CreateStore(null));

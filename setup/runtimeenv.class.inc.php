@@ -344,24 +344,7 @@ class RunTimeEnvironment
 
 		$sTargetConfigFile = APPCONF.$this->sTargetEnv.'/'.ITOP_CONFIG_FILE;
 
-		// N°10293: sensitive parameters go to the sensitive store (created on the first setup, install or upgrade),
-		// and are never written back to config-itop.php
-		$oSensitiveStore = SensitiveConfigStore::ForEnvironment($this->sFinalEnv);
-		if (!$oSensitiveStore->IsActive()) {
-			$this->InitializeSensitiveConfigStore($oConfig, $oSensitiveStore);
-		}
-		if ($oSensitiveStore->IsActive()) {
-			if (!$oConfig->IsSensitiveStoreActive()) {
-				$oConfig->BindSensitiveConfigStore($oSensitiveStore);
-			}
-			$oParameters = $oConfig->GetSensitiveParameters();
-			foreach ($oParameters->GetRemoved() as $sId) {
-				SetupLog::Warning("Sensitive parameter declassified through ".SensitiveParameters::LOCAL_FILE_NAME.": $sId");
-			}
-			if (!$oParameters->WriteMaterializedFile(SensitiveParameters::GetDefaultMaterializedFilePath())) {
-				SetupLog::Warning('Could not write '.SensitiveParameters::GetDefaultMaterializedFilePath());
-			}
-		}
+		$this->PrepareSensitiveConfigStore($oConfig);
 
 		// Write the config file
 		@chmod($sTargetConfigFile, 0770); // In case it exists: RWX for owner and group, nothing for others
@@ -380,10 +363,38 @@ class RunTimeEnvironment
 	}
 
 	/**
+	 * N°10293: sensitive parameters go to the sensitive store (created on the first setup, install or upgrade),
+	 * and are never written back to config-itop.php. To be called before writing the config file.
+	 *
+	 * @throws \ConfigException
+	 * @since 3.2.4 N°10293
+	 */
+	public function PrepareSensitiveConfigStore(Config $oConfig): void
+	{
+		$sEnv = preg_replace('/-build$/', '', $this->sFinalEnv);
+		$oSensitiveStore = SensitiveConfigStore::ForEnvironment($sEnv);
+		if (!$oSensitiveStore->IsActive()) {
+			$this->InitializeSensitiveConfigStore($oConfig, $oSensitiveStore);
+		}
+		if ($oSensitiveStore->IsActive()) {
+			if (!$oConfig->IsSensitiveStoreActive()) {
+				$oConfig->BindSensitiveConfigStore($oSensitiveStore);
+			}
+			$oParameters = $oConfig->GetSensitiveParameters();
+			foreach ($oParameters->GetRemoved() as $sId) {
+				SetupLog::Warning("Sensitive parameter declassified through ".SensitiveParameters::LOCAL_FILE_NAME.": $sId");
+			}
+			if (!$oParameters->WriteMaterializedFile(SensitiveParameters::GetDefaultMaterializedFilePath())) {
+				SetupLog::Warning('Could not write '.SensitiveParameters::GetDefaultMaterializedFilePath());
+			}
+		}
+	}
+
+	/**
 	 * Create the sensitive store with the current values of the sensitive parameters, so that they leave config-itop.php.
 	 * Never blocking: on failure, the sensitive parameters stay in config-itop.php (store inactive) and a warning is logged.
 	 *
-	 * @since 3.3.0 N°10293
+	 * @since 3.2.4 N°10293
 	 */
 	protected function InitializeSensitiveConfigStore(Config $oConfig, SensitiveConfigStore $oSensitiveStore): void
 	{

@@ -13,7 +13,7 @@ namespace Combodo\iTop\Core\Config\Sensitive;
  * Effective set = baseline (coded, never editable from the UI) ∪ additions (.local) − removals (.local).
  * A removal always wins over an addition.
  *
- * @since 3.3.0 N°10293
+ * @since 3.2.4 N°10293
  */
 final class SensitiveParameters
 {

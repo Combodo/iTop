@@ -19,7 +19,7 @@ use Symfony\Component\Yaml\Yaml;
  * The file is YAML (no code execution), a flat mapping "identifier => value".
  * Error messages NEVER contain any excerpt of the file content.
  *
- * @since 3.3.0 N°10293
+ * @since 3.2.4 N°10293
  */
 final class SensitiveConfigStore
 {
@@ -192,7 +192,7 @@ final class SensitiveConfigStore
 	 * @param array<string, mixed> $aValues identifier => value
 	 *
 	 * @throws \ConfigException if the file already exists or cannot be written
-	 * @since 3.3.0 N°10293
+	 * @since 3.2.4 N°10293
 	 */
 	public function Initialize(array $aValues): void
 	{

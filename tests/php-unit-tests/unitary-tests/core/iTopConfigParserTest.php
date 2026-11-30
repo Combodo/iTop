@@ -8,6 +8,7 @@
 
 namespace Combodo\iTop\Test\UnitTest\Core;
 
+use Combodo\iTop\Core\Config\Sensitive\SensitiveConfigStore;
 use Combodo\iTop\Test\UnitTest\ItopTestCase;
 use Config;
 use iTopConfigParser;
@@ -213,10 +214,25 @@ CONF;
 	 */
 	public function testConfigWriteToFile_FromScratchInstallation()
 	{
-		$oConfig = new Config();
-		clearstatcache();
-		$oTestEnv = new RunTimeEnvironment('test-phpunit');
-		$oTestEnv->WriteConfigFileSafe($oConfig);
-		$this->assertTrue(true, "Config file was written");
+		// N°10293: the setup creates the sensitive store, keep it out of the iTop conf directory
+		$sSensitiveRoot = sys_get_temp_dir().'/itop-sensitive-'.bin2hex(random_bytes(6));
+		putenv(SensitiveConfigStore::ENV_VAR.'='.$sSensitiveRoot);
+		try {
+			$oConfig = new Config();
+			clearstatcache();
+			$oTestEnv = new RunTimeEnvironment('test-phpunit');
+			$oTestEnv->WriteConfigFileSafe($oConfig);
+			$this->assertFileExists(SensitiveConfigStore::ForEnvironment('test-phpunit')->GetPath());
+			$this->assertStringNotContainsString("'encryption_key'", file_get_contents(APPCONF.'test-phpunit/'.ITOP_CONFIG_FILE));
+		} finally {
+			putenv(SensitiveConfigStore::ENV_VAR);
+			$sStore = $sSensitiveRoot.'/test-phpunit/'.SensitiveConfigStore::FILE_NAME;
+			if (is_file($sStore)) {
+				@chmod($sStore, 0600);
+				unlink($sStore);
+				rmdir(dirname($sStore));
+				rmdir($sSensitiveRoot);
+			}
+		}
 	}
 }

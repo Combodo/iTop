@@ -15,7 +15,7 @@ use Throwable;
  * Consistency check between config-itop.php and the sensitive store (N°10293).
  * Read only. Findings and plan contain parameter NAMES only, never values.
  *
- * @since 3.3.0 N°10293
+ * @since 3.2.4 N°10293
  */
 final class SensitiveConfigDiagnostic
 {

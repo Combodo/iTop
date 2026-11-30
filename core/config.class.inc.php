@@ -2391,7 +2391,7 @@ class Config
 	 * but the write guard becomes active and {@see WriteToFile()} checks the values against the store.
 	 *
 	 * @throws \ConfigException
-	 * @since 3.3.0 N°10293
+	 * @since 3.2.4 N°10293
 	 */
 	public function BindSensitiveConfigStore(SensitiveConfigStore $oStore): void
 	{
@@ -2399,13 +2399,13 @@ class Config
 		$this->bSensitiveGuardEnabled = true;
 	}
 
-	/** @since 3.3.0 N°10293 */
+	/** @since 3.2.4 N°10293 */
 	public function GetSensitiveConfigStore(): ?SensitiveConfigStore
 	{
 		return $this->oSensitiveStore;
 	}
 
-	/** @since 3.3.0 N°10293 */
+	/** @since 3.2.4 N°10293 */
 	public function IsSensitiveStoreActive(): bool
 	{
 		return $this->bSensitiveStoreActive;
@@ -2413,7 +2413,7 @@ class Config
 
 	/**
 	 * @return string[] keys of $m_aSettings flagged as sensitive in the code
-	 * @since 3.3.0 N°10293
+	 * @since 3.2.4 N°10293
 	 */
 	public function GetCoreSensitiveKeys(): array
 	{
@@ -2424,7 +2424,7 @@ class Config
 	 * @param string $sId core key, legacy key or "<module>.<property>"
 	 *
 	 * @return bool true if the store is active and the parameter belongs to the effective sensitive set
-	 * @since 3.3.0 N°10293
+	 * @since 3.2.4 N°10293
 	 */
 	public function IsSensitive(string $sId): bool
 	{
@@ -2433,14 +2433,14 @@ class Config
 
 	/**
 	 * @return string[] effective sensitive set (names only), empty when the store is inactive
-	 * @since 3.3.0 N°10293
+	 * @since 3.2.4 N°10293
 	 */
 	public function GetSensitiveKeys(): array
 	{
 		return $this->bSensitiveStoreActive ? $this->oSensitiveParameters->GetEffective() : [];
 	}
 
-	/** @since 3.3.0 N°10293 */
+	/** @since 3.2.4 N°10293 */
 	public function GetSensitiveParameters(): ?SensitiveParameters
 	{
 		return $this->oSensitiveParameters;
@@ -2448,7 +2448,7 @@ class Config
 
 	/**
 	 * @return string[] sensitive keys present in the loaded config file (their values were ignored)
-	 * @since 3.3.0 N°10293
+	 * @since 3.2.4 N°10293
 	 */
 	public function GetShadowedSensitiveKeys(): array
 	{
@@ -2465,7 +2465,7 @@ class Config
 	 *
 	 * @return array<string, mixed> identifier => value
 	 * @throws \ConfigException if a value is computed by a PHP expression in the config file: it cannot be moved without evaluating it
-	 * @since 3.3.0 N°10293
+	 * @since 3.2.4 N°10293
 	 */
 	public function GetSensitiveValuesForStore(array $aIds): array
 	{
@@ -2995,7 +2995,7 @@ class Config
 	 * Sensitive parameters (N°10293) are never part of the output.
 	 *
 	 * @throws \ConfigException
-	 * @since 3.3.0 N°10293
+	 * @since 3.2.4 N°10293
 	 */
 	public function RenderFileContent(): string
 	{
