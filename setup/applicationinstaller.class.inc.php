@@ -1034,7 +1034,10 @@ class ApplicationInstaller
 		@mkdir($sConfigDir);
 		@chmod($sConfigDir, 0770); // RWX for owner and group, nothing for others
 
-		// N°10293: sensitive parameters go to the sensitive store, never to config-itop.php
+		// New installations initialize the store; upgrades only use an existing one.
+		if ($sMode === 'install') {
+			$oProductionEnv->InitializeSensitiveConfigStoreForInstallation($oConfig);
+		}
 		$oProductionEnv->PrepareSensitiveConfigStore($oConfig);
 
 		$oConfig->WriteToFile($sConfigFile);

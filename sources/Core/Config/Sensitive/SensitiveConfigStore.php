@@ -14,7 +14,8 @@ use Symfony\Component\Yaml\Yaml;
 
 /**
  * Access to the sensitive settings file of an environment (N°10293).
- * At runtime the file is only read; the setup creates it with {@see Initialize()}.
+ * At runtime the file is only read. New installations create it with {@see Initialize()};
+ * existing installations require explicit activation and are never split automatically.
  *
  * The file is YAML (no code execution), a flat mapping "identifier => value".
  * Error messages NEVER contain any excerpt of the file content.

@@ -320,7 +320,7 @@ class ConfigSensitiveTest extends ItopTestCase
 	}
 
 	/**
-	 * Same sequence as RunTimeEnvironment::WriteConfigFileSafe() on an instance without store
+	 * Explicit initialization followed by configuration rendering
 	 */
 	public function testMoveToNewStoreRemovesSecretsFromConfigFile(): void
 	{

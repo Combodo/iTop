@@ -363,8 +363,8 @@ class RunTimeEnvironment
 	}
 
 	/**
-	 * N°10293: sensitive parameters go to the sensitive store (created on the first setup, install or upgrade),
-	 * and are never written back to config-itop.php. To be called before writing the config file.
+	 * Use an existing sensitive store without initializing a missing file.
+	 * To be called before writing the config file.
 	 *
 	 * @throws \ConfigException
 	 * @since 3.2.4 N°10293
@@ -373,9 +373,6 @@ class RunTimeEnvironment
 	{
 		$sEnv = preg_replace('/-build$/', '', $this->sFinalEnv);
 		$oSensitiveStore = SensitiveConfigStore::ForEnvironment($sEnv);
-		if (!$oSensitiveStore->IsActive()) {
-			$this->InitializeSensitiveConfigStore($oConfig, $oSensitiveStore);
-		}
 		if ($oSensitiveStore->IsActive()) {
 			if (!$oConfig->IsSensitiveStoreActive()) {
 				$oConfig->BindSensitiveConfigStore($oSensitiveStore);
@@ -391,8 +388,28 @@ class RunTimeEnvironment
 	}
 
 	/**
-	 * Create the sensitive store with the current values of the sensitive parameters, so that they leave config-itop.php.
-	 * Never blocking: on failure, the sensitive parameters stay in config-itop.php (store inactive) and a warning is logged.
+	 * Initialize a missing sensitive store before writing a new installation's configuration.
+	 * Existing installations and environment rebuilds must not call this method.
+	 *
+	 * @throws \ConfigException
+	 * @since 3.2.4 N°10293
+	 */
+	public function InitializeSensitiveConfigStoreForInstallation(Config $oConfig): void
+	{
+		$sEnv = preg_replace('/-build$/', '', $this->sFinalEnv);
+		$oSensitiveStore = SensitiveConfigStore::ForEnvironment($sEnv);
+		if (!$oSensitiveStore->IsActive()) {
+			$this->InitializeSensitiveConfigStore($oConfig, $oSensitiveStore);
+			if (!$oSensitiveStore->IsActive()) {
+				throw new ConfigException('Could not initialize the sensitive configuration file for the new installation');
+			}
+		}
+	}
+
+	/**
+	 * Explicitly create the sensitive store with the current values of the sensitive parameters.
+	 * Automatically called only for new installations, never for upgrades or environment rebuilds.
+	 * On failure, the store remains inactive and a warning is logged; the caller decides whether to abort.
 	 *
 	 * @since 3.2.4 N°10293
 	 */
@@ -405,8 +422,7 @@ class RunTimeEnvironment
 			// Names only, never values
 			SetupLog::Info('Sensitive configuration file created: '.$oSensitiveStore->GetPath(), null, ['keys' => array_keys($aValues)]);
 		} catch (ConfigException $e) {
-			// Not blocking: the instance keeps working with the sensitive parameters in config-itop.php
-			SetupLog::Warning('Sensitive configuration file not created, sensitive parameters stay in '.ITOP_CONFIG_FILE.': '.$e->getMessage());
+			SetupLog::Warning('Sensitive configuration file not created: '.$e->getMessage());
 		}
 	}
 
