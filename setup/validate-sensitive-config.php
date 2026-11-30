@@ -10,40 +10,53 @@ if (PHP_SAPI !== 'cli') {
  * @copyright   Copyright (C) 2010-2026 Combodo SAS
  * @license     http://opensource.org/licenses/AGPL-3.0
  *
- * N°10293 - Consistency check of the sensitive configuration (read only).
- * Usage: php setup/validate-sensitive-config.php [--check] [--env=<env>] [--help]
+ * N°10293 - Consistency check and explicit filesystem reconciliation.
+ * Usage: php setup/validate-sensitive-config.php [--check|--fix] [--env=<env>] [--help]
  * Exit codes: 0 = no error, 1 = at least one error, 2 = invalid usage
  */
 
 use Combodo\iTop\Core\Config\Sensitive\SensitiveConfigDiagnostic;
+use Combodo\iTop\Core\Config\Sensitive\SensitiveConfigReconciler;
 use Combodo\iTop\Core\Config\Sensitive\SensitiveConfigStore;
 
 require_once __DIR__.'/../approot.inc.php';
 require_once APPROOT.'core/config.class.inc.php';
 
-const USAGE = "Usage: php setup/validate-sensitive-config.php [--check] [--env=<env>] [--help]\n"
+const USAGE = "Usage: php setup/validate-sensitive-config.php [--check|--fix] [--env=<env>] [--web-user=<user>] [--help]\n"
 	."  --check      Read-only consistency check (default)\n"
+	."  --fix        Reconcile files after a plan, timestamped backups and explicit APPLY confirmation\n"
 	."  --env=<env>  iTop environment (default: production)\n"
+	."  --web-user=<user>  Web server identity for file permissions (default: www-data or IIS_IUSRS)\n"
 	."  --help       Display this help\n"
 	."Exit codes: 0 = no error, 1 = at least one error, 2 = invalid usage\n"
-	."Run it as the web server user to check the permissions as seen by iTop (e.g. sudo -u www-data php ...).\n";
+	."ITOP_SENSITIVE_CONFIG_PATH selects the root directory; the environment subdirectory is always appended.\n"
+	."Run --check as the web server user and --fix as the system administrator.\n"
+	."Conflicting values require manual arbitration; --fix never selects a value automatically.\n";
 
 $sEnv = 'production';
+$sMode = null;
+$sWebUser = PHP_OS_FAMILY === 'Windows' ? 'IIS_IUSRS' : 'www-data';
 foreach (array_slice($argv, 1) as $sArg) {
 	if ($sArg === '--help' || $sArg === '-h') {
 		echo USAGE;
 		exit(0);
-	} elseif ($sArg === '--check') {
-		continue;
+	} elseif ($sArg === '--check' || $sArg === '--fix') {
+		if ($sMode !== null && $sMode !== $sArg) {
+			fwrite(STDERR, "Choose either --check or --fix.\n");
+			exit(2);
+		}
+		$sMode = $sArg;
 	} elseif (str_starts_with($sArg, '--env=')) {
 		$sEnv = substr($sArg, strlen('--env='));
+	} elseif (str_starts_with($sArg, '--web-user=')) {
+		$sWebUser = substr($sArg, strlen('--web-user='));
 	} else {
 		fwrite(STDERR, "Unknown option: ".preg_replace('/[^\w=\-.\/]/', '?', $sArg)."\n".USAGE);
 		exit(2);
 	}
 }
-if (!preg_match('/^[A-Za-z0-9_\-]+$/', $sEnv)) {
-	fwrite(STDERR, "Invalid environment name\n");
+if (!preg_match('/^[A-Za-z0-9_\-]+$/D', $sEnv) || !preg_match('/^[A-Za-z0-9_.\\\\ -]+\$?$/D', $sWebUser)) {
+	fwrite(STDERR, "Invalid environment name or web server identity\n");
 	exit(2);
 }
 
@@ -51,6 +64,43 @@ try {
 	$sConfigFile = APPCONF.$sEnv.'/config-itop.php';
 	$oStore = SensitiveConfigStore::ForEnvironment($sEnv);
 	echo "[INFO] STATUS: environment=$sEnv, store=".$oStore->GetPath().', active='.($oStore->IsActive() ? 'yes' : 'no')."\n";
+
+	if ($sMode === '--fix') {
+		$oReconciler = new SensitiveConfigReconciler($sConfigFile, $oStore);
+		foreach ($oReconciler->GetPlan() as $aStep) {
+			echo "[PLAN] {$aStep['action']} {$aStep['key']} -> {$aStep['target']}\n";
+		}
+		foreach ($oReconciler->GetErrors() as $sError) {
+			echo '[ERROR] '.$sError."\n";
+		}
+		foreach ($oReconciler->GetConflicts() as $sKey => $aHashes) {
+			echo "[CONFLICT] $sKey SHA256 classic={$aHashes['classic']} YAML={$aHashes['yaml']}\n";
+		}
+		if ($oReconciler->GetErrors() !== [] || $oReconciler->GetConflicts() !== []) {
+			fwrite(STDERR, "No files changed. Resolve errors and conflicts manually, then run --fix again.\n");
+			exit(1);
+		}
+		echo "[PLAN] Normalize YAML and apply read-only file permissions.\n";
+		echo "[PLAN] Create private timestamped backups before replacing either file; classification files remain unchanged.\n";
+		if (!$oStore->IsActive()) {
+			echo "[PLAN] Create the sensitive store and explicitly activate separate configuration.\n";
+		}
+		echo "Type APPLY to confirm: ";
+		$sConfirmation = fgets(STDIN);
+		if ($sConfirmation === false || trim($sConfirmation) !== 'APPLY') {
+			fwrite(STDERR, "Cancelled; no files changed.\n");
+			exit(1);
+		}
+		foreach ($oReconciler->Apply('APPLY') as $sBackup) {
+			echo "[INFO] BACKUP $sBackup\n";
+		}
+		$aPermissionIssues = $oReconciler->FixPermissions($sWebUser);
+		foreach ($aPermissionIssues as $sIssue) {
+			echo '[ERROR] '.$sIssue."\n";
+		}
+		echo "[INFO] Files reconciled. Protect the backup files and run --check as the web server user.\n";
+		exit($aPermissionIssues === [] ? 0 : 1);
+	}
 
 	$oDiagnostic = new SensitiveConfigDiagnostic($sConfigFile, $oStore);
 	$aFindings = $oDiagnostic->Run();
@@ -64,7 +114,8 @@ try {
 	if (count($oDiagnostic->GetPlan()) > 0) {
 		echo "[INFO] PLAN_NOT_APPLIED: the reconciliation plan is informative only, CONFLICT entries require an explicit decision\n";
 	}
-	exit(SensitiveConfigDiagnostic::HasErrors($aFindings) ? 1 : 0);
+	$bHasConflicts = in_array(SensitiveConfigDiagnostic::PLAN_CONFLICT, array_column($oDiagnostic->GetPlan(), 'action'), true);
+	exit(SensitiveConfigDiagnostic::HasErrors($aFindings) || $bHasConflicts ? 1 : 0);
 } catch (Throwable $e) {
 	// ConfigException messages never contain values (names, paths and line numbers only)
 	if ($e instanceof ConfigException) {

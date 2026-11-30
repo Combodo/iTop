@@ -1,0 +1,391 @@
+<?php
+
+/*
+ * @copyright   Copyright (C) 2010-2026 Combodo SAS
+ * @license     http://opensource.org/licenses/AGPL-3.0
+ */
+
+namespace Combodo\iTop\Core\Config\Sensitive;
+
+use Config;
+use ConfigException;
+use Symfony\Component\Yaml\Yaml;
+
+/**
+ * Filesystem-only reconciliation. Plans expose names and fingerprints, never values.
+ *
+ * @since 3.2.4 N°10293
+ */
+final class SensitiveConfigReconciler
+{
+	/** @var array<int, array{action: string, key: string, target: string}> @since 3.2.4 N°10293 */
+	private array $aPlan = [];
+	/** @var array<string, array{classic: string, yaml: string}> @since 3.2.4 N°10293 */
+	private array $aConflicts = [];
+	/** @var string[] @since 3.2.4 N°10293 */
+	private array $aErrors = [];
+	/** @var array<string, mixed> @since 3.2.4 N°10293 */
+	private array $aYamlValues;
+	/** @var array<string, mixed> @since 3.2.4 N°10293 */
+	private array $aClassicValues = [];
+	/** @since 3.2.4 N°10293 */
+	private ClassicConfigFile $oClassic;
+	/** @since 3.2.4 N°10293 */
+	private string $sOriginalClassic;
+	/** @since 3.2.4 N°10293 */
+	private ?string $sOriginalYaml;
+	/** @since 3.2.4 N°10293 */
+	private ?string $sOriginalLocal;
+
+	/** @since 3.2.4 N°10293 */
+	public function __construct(
+		private readonly string $sConfigFile,
+		private readonly SensitiveConfigStore $oStore
+	) {
+		$this->sOriginalClassic = self::ReadFile($sConfigFile);
+		$this->sOriginalYaml = is_file($oStore->GetPath()) ? self::ReadFile($oStore->GetPath()) : null;
+		$this->sOriginalLocal = is_file($oStore->GetLocalFilePath()) ? self::ReadFile($oStore->GetLocalFilePath()) : null;
+		$this->oClassic = new ClassicConfigFile($this->sOriginalClassic);
+		$this->aYamlValues = $oStore->GetRawValues();
+		$oDefaults = new Config(null, false);
+		$oParameters = new SensitiveParameters($oDefaults->GetCoreSensitiveKeys(), $this->sOriginalLocal);
+		if ($oParameters->GetInvalidLines() !== []) {
+			$this->aErrors[] = 'Invalid classification override lines require manual correction';
+		}
+		$aClassicKeys = $this->oClassic->GetKeys();
+		$aDefaults = $oDefaults->ToArray();
+		$aKnown = array_unique(array_merge(array_keys($aDefaults), $aClassicKeys, $oParameters->GetBaseline(), $oParameters->GetAdded()));
+		foreach (array_unique(array_merge($oParameters->GetEffective(), array_keys($this->aYamlValues))) as $sId) {
+			$bSensitive = $oParameters->IsSensitive($sId);
+			$bClassic = in_array($sId, $aClassicKeys, true);
+			$bYaml = array_key_exists($sId, $this->aYamlValues);
+			if ($bSensitive && !$oDefaults->IsProperty($sId) && !in_array($sId, SensitiveParameters::LEGACY_BASELINE, true)
+				&& (!str_contains($sId, '.') || array_key_exists($sId, $aDefaults))) {
+				$this->aErrors[] = 'Parameter cannot be routed to the sensitive store: '.$sId;
+				continue;
+			}
+			if (!$oDefaults->IsProperty($sId) && !in_array($sId, $aKnown, true)) {
+				$this->aErrors[] = 'Unknown parameter requires manual correction: '.$sId;
+				continue;
+			}
+			if (!$bClassic && !$bYaml) {
+				if ($bSensitive && (in_array($sId, SensitiveParameters::LEGACY_BASELINE, true)
+					|| ($oDefaults->IsProperty($sId) && $oDefaults->GetDefault($sId) === null))) {
+					$this->aErrors[] = 'Missing parameter without usable default: '.$sId;
+				}
+				continue;
+			}
+			try {
+				if ($bClassic) {
+					$this->aClassicValues[$sId] = $this->oClassic->Get($sId);
+				}
+			} catch (ConfigException $e) {
+				$this->aErrors[] = $e->getMessage();
+				continue;
+			}
+			if ($bClassic && $bYaml && $this->aClassicValues[$sId] !== $this->aYamlValues[$sId]) {
+				$this->aConflicts[$sId] = [
+					'classic' => hash('sha256', serialize($this->aClassicValues[$sId])),
+					'yaml' => hash('sha256', serialize($this->aYamlValues[$sId])),
+				];
+				continue;
+			}
+			$value = $bYaml ? $this->aYamlValues[$sId] : $this->aClassicValues[$sId];
+			if ($bYaml && !$bSensitive && !$bClassic && is_string($value) && $value !== trim($value)
+				&& ($oDefaults->IsProperty($sId) || in_array($sId, SensitiveParameters::LEGACY_BASELINE, true))) {
+				$this->aErrors[] = 'Moving this parameter to PHP would trim its value; manual correction required: '.$sId;
+				continue;
+			}
+			if (!$bYaml && ($oDefaults->IsProperty($sId) || in_array($sId, SensitiveParameters::LEGACY_BASELINE, true))) {
+				// Match Config::Load()/Set() without resolving placeholders into stored values.
+				$value = is_string($value) ? trim($value) : $value;
+				if ($oDefaults->IsProperty($sId) && (!is_string($value) || !preg_match('/%(?:env|server)\(/', $value))) {
+					$value = match ($oDefaults->GetDescription($sId)['type']) {
+						'string' => is_scalar($value) ? (string)$value : $value,
+						'integer' => is_scalar($value) ? (int)$value : $value,
+						'float' => is_scalar($value) ? (float)$value : $value,
+						'bool' => is_scalar($value) ? (bool)$value : $value,
+						default => $value,
+					};
+				}
+				$this->aClassicValues[$sId] = $value;
+			}
+			if (!$this->IsTypeCompatible($oDefaults, $sId, $value)) {
+				$this->aErrors[] = 'Incorrect parameter type: '.$sId;
+				continue;
+			}
+			if (($bSensitive && $bClassic) || (!$bSensitive && $bYaml)) {
+				$this->aPlan[] = [
+					'action' => ($bClassic && $bYaml) ? SensitiveConfigDiagnostic::PLAN_DEDUPE : SensitiveConfigDiagnostic::PLAN_MOVE,
+					'key' => $sId,
+					'target' => $bSensitive ? 'yaml' : 'classic',
+				];
+			}
+		}
+	}
+
+	/** @return array<int, array{action: string, key: string, target: string}> @since 3.2.4 N°10293 */
+	public function GetPlan(): array
+	{
+		return $this->aPlan;
+	}
+
+	/** @return array<string, array{classic: string, yaml: string}> @since 3.2.4 N°10293 */
+	public function GetConflicts(): array
+	{
+		return $this->aConflicts;
+	}
+
+	/** @return string[] @since 3.2.4 N°10293 */
+	public function GetErrors(): array
+	{
+		return $this->aErrors;
+	}
+
+	/** @since 3.2.4 N°10293 */
+	private function IsTypeCompatible(Config $oDefaults, string $sId, mixed $value): bool
+	{
+		if (in_array($sId, SensitiveParameters::LEGACY_BASELINE, true)) {
+			return is_string($value) && $value !== '';
+		}
+		if (!$oDefaults->IsProperty($sId)) {
+			return true;
+		}
+		if (is_string($value) && preg_match('/%(?:env|server)\(/', $value)) {
+			return true; // Preserve placeholders without resolving or materializing their values.
+		}
+
+		return match ($oDefaults->GetDescription($sId)['type']) {
+			'array' => is_array($value),
+			'string' => is_scalar($value),
+			'integer' => is_int($value) || (is_string($value) && preg_match('/^[+-]?\d+$/D', $value)),
+			'float' => is_int($value) || is_float($value) || (is_string($value) && is_numeric($value)),
+			'bool' => is_bool($value) || in_array($value, [0, 1, '0', '1'], true),
+			default => false,
+		};
+	}
+
+	/**
+	 * Back up both files before replacing either. Refuse changed inputs and unresolved conflicts.
+	 *
+	 * @return string[] paths of timestamped backups
+	 * @since 3.2.4 N°10293
+	 */
+	public function Apply(string $sConfirmation): array
+	{
+		if (PHP_SAPI !== 'cli' || $sConfirmation !== 'APPLY') {
+			throw new ConfigException('Filesystem reconciliation requires explicit APPLY confirmation');
+		}
+		if ($this->aConflicts !== [] || $this->aErrors !== []) {
+			throw new ConfigException('Resolve conflicts and errors before applying the reconciliation plan');
+		}
+		$sYamlPath = $this->oStore->GetPath();
+		$this->AssertUnchanged();
+		if (!is_dir(dirname($sYamlPath)) || !is_writable(dirname($sYamlPath)) || !is_writable(dirname($this->sConfigFile))) {
+			throw new ConfigException('Configuration directories must exist and be writable by the system administrator');
+		}
+
+		// Prepare additions to PHP before removing their only copy from YAML.
+		$bClassicAdditions = false;
+		foreach ($this->aPlan as $aStep) {
+			if ($aStep['target'] === 'classic' && $aStep['action'] === SensitiveConfigDiagnostic::PLAN_MOVE) {
+				$this->oClassic->Set($aStep['key'], $this->aYamlValues[$aStep['key']]);
+				$bClassicAdditions = true;
+			}
+		}
+		$sIntermediateClassic = $bClassicAdditions ? $this->oClassic->Render() : null;
+		foreach ($this->aPlan as $aStep) {
+			$sId = $aStep['key'];
+			if ($aStep['target'] === 'yaml') {
+				if (!array_key_exists($sId, $this->aYamlValues)) {
+					$this->aYamlValues[$sId] = $this->aClassicValues[$sId];
+				}
+				$this->oClassic->Remove($sId);
+			} else {
+				unset($this->aYamlValues[$sId]);
+			}
+		}
+		ksort($this->aYamlValues);
+		$sYaml = "# Sensitive configuration of iTop, managed by the system administrator.\n"
+			."# Values support the %env(VAR)% and %server(VAR)% placeholders.\n"
+			.Yaml::dump($this->aYamlValues, 20, 2, Yaml::DUMP_EXCEPTION_ON_INVALID_TYPE | Yaml::DUMP_MULTI_LINE_LITERAL_BLOCK);
+		$sClassic = $this->oClassic->Render();
+		$this->AssertUnchanged();
+
+		$aBackups = [];
+		$sSuffix = '.backup-'.gmdate('Ymd-His').'-'.bin2hex(random_bytes(4));
+		foreach ([$this->sConfigFile => $this->sOriginalClassic, $sYamlPath => $this->sOriginalYaml] as $sPath => $sContent) {
+			if ($sContent !== null) {
+				$sBackup = $sPath.$sSuffix;
+				self::WritePrivateFile($sBackup, $sContent);
+				$aBackups[] = $sBackup;
+			}
+		}
+		if ($sIntermediateClassic !== null) {
+			self::ReplaceFile($this->sConfigFile, $sIntermediateClassic);
+		}
+		// YAML first for values moving out of PHP: interruptions leave duplicates, not missing values.
+		self::ReplaceFile($sYamlPath, $sYaml, false);
+		if ($sClassic !== ($sIntermediateClassic ?? $this->sOriginalClassic)) {
+			self::ReplaceFile($this->sConfigFile, $sClassic);
+		}
+
+		return $aBackups;
+	}
+
+	/** @since 3.2.4 N°10293 */
+	private function AssertUnchanged(): void
+	{
+		if (self::ReadFile($this->sConfigFile) !== $this->sOriginalClassic
+			|| (is_file($this->oStore->GetPath()) ? self::ReadFile($this->oStore->GetPath()) : null) !== $this->sOriginalYaml
+			|| (is_file($this->oStore->GetLocalFilePath()) ? self::ReadFile($this->oStore->GetLocalFilePath()) : null) !== $this->sOriginalLocal) {
+			throw new ConfigException('Configuration or classification changed since the plan was computed');
+		}
+	}
+
+	/** @since 3.2.4 N°10293 */
+	private static function ReadFile(string $sPath): string
+	{
+		$sContent = @file_get_contents($sPath);
+		if ($sContent === false) {
+			throw new ConfigException('Could not read configuration file', ['file' => $sPath]);
+		}
+
+		return $sContent;
+	}
+
+	/** @since 3.2.4 N°10293 */
+	private static function WritePrivateFile(string $sPath, string $sContent): void
+	{
+		$iUmask = umask(0077);
+		try {
+			$hFile = @fopen($sPath, 'x');
+		} finally {
+			umask($iUmask);
+		}
+		if ($hFile === false) {
+			throw new ConfigException('Could not create private configuration file', ['file' => $sPath]);
+		}
+		try {
+			if (PHP_OS_FAMILY === 'Windows') {
+				self::RunCommand(['icacls', $sPath, '/inheritance:r', '/grant:r', '*S-1-5-18:(F)', '*S-1-5-32-544:(F)']);
+			} elseif (!@chmod($sPath, 0600)) {
+				throw new ConfigException('Could not restrict configuration file permissions', ['file' => $sPath]);
+			}
+			if (fwrite($hFile, $sContent) !== strlen($sContent)) {
+				throw new ConfigException('Could not complete private configuration file', ['file' => $sPath]);
+			}
+		} finally {
+			if (!fclose($hFile)) {
+				throw new ConfigException('Could not close private configuration file', ['file' => $sPath]);
+			}
+		}
+	}
+
+	/** @since 3.2.4 N°10293 */
+	private static function ReplaceFile(string $sPath, string $sContent, bool $bPreserveAcl = true): void
+	{
+		if (is_link($sPath)) {
+			$sResolved = realpath($sPath);
+			if ($sResolved === false) {
+				throw new ConfigException('Could not resolve configuration file alias', ['file' => $sPath]);
+			}
+			$sPath = $sResolved;
+		}
+		$sTemporary = dirname($sPath).'/.itop-config-'.bin2hex(random_bytes(8));
+		try {
+			self::WritePrivateFile($sTemporary, $sContent);
+			if (is_file($sPath)) {
+				if (PHP_OS_FAMILY === 'Windows' && $bPreserveAcl) {
+					$sSource = "'".str_replace("'", "''", $sPath)."'";
+					$sTarget = "'".str_replace("'", "''", $sTemporary)."'";
+					self::RunCommand(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command',
+						'$ErrorActionPreference="Stop"; Set-Acl -LiteralPath '.$sTarget.' -AclObject (Get-Acl -LiteralPath '.$sSource.')']);
+				} elseif (PHP_OS_FAMILY !== 'Windows') {
+					$aStat = stat($sPath);
+					if ($aStat === false || !@chown($sTemporary, $aStat['uid']) || !@chgrp($sTemporary, $aStat['gid'])) {
+						throw new ConfigException('Could not preserve configuration ownership', ['file' => $sPath]);
+					}
+				}
+				if (PHP_OS_FAMILY === 'Windows' && !@chmod($sPath, 0660)) {
+					throw new ConfigException('Could not prepare configuration file replacement', ['file' => $sPath]);
+				}
+			}
+			if (!@chmod($sTemporary, 0440) || !@rename($sTemporary, $sPath)) {
+				if (PHP_OS_FAMILY === 'Windows' && is_file($sPath) && !@chmod($sPath, 0440)) {
+					throw new ConfigException('Could not restore configuration file attributes', ['file' => $sPath]);
+				}
+				throw new ConfigException('Could not replace configuration file; restore from timestamped backups if needed', ['file' => $sPath]);
+			}
+		} finally {
+			if (is_file($sTemporary) && !unlink($sTemporary)) {
+				throw new ConfigException('Could not remove configuration temporary file', ['file' => $sTemporary]);
+			}
+		}
+	}
+
+	/**
+	 * Apply file permissions when allowed, otherwise return exact remediation commands.
+	 *
+	 * @return string[] unresolved permission issues
+	 * @since 3.2.4 N°10293
+	 */
+	public function FixPermissions(string $sWebUser): array
+	{
+		$sPath = $this->oStore->GetPath();
+		if (PHP_SAPI !== 'cli') {
+			throw new ConfigException('Permission changes are available from the command line only');
+		}
+		if (PHP_OS_FAMILY === 'Windows') {
+			$sPathLiteral = "'".str_replace("'", "''", $sPath)."'";
+			$sUserLiteral = "'".str_replace("'", "''", $sWebUser)."'";
+			$sScript = '$ErrorActionPreference="Stop"; $acl=[System.Security.AccessControl.FileSecurity]::new();'
+				.' $acl.SetAccessRuleProtection($true,$false);'
+				.' $acl.SetOwner([System.Security.Principal.SecurityIdentifier]::new("S-1-5-32-544"));'
+				.' foreach($sid in @("S-1-5-18","S-1-5-32-544")) {'
+				.' $acl.AddAccessRule([System.Security.AccessControl.FileSystemAccessRule]::new([System.Security.Principal.SecurityIdentifier]::new($sid),"FullControl","Allow")); }'
+				.' $acl.AddAccessRule([System.Security.AccessControl.FileSystemAccessRule]::new('.$sUserLiteral.',"Read","Allow"));'
+				.' Set-Acl -LiteralPath '.$sPathLiteral.' -AclObject $acl;';
+			$aCommand = ['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', $sScript];
+			try {
+				self::RunCommand($aCommand);
+			} catch (ConfigException $e) {
+				return [$e->getMessage().'. Run as an OS administrator: '.implode(' ', array_map('escapeshellarg', $aCommand))];
+			}
+
+			return [];
+		}
+		$aUser = function_exists('posix_getpwnam') ? posix_getpwnam($sWebUser) : false;
+		if ($aUser === false) {
+			return ['Cannot determine the web server identity; specify --web-user'];
+		}
+		$sCommands = 'chown '.escapeshellarg('root:'.$aUser['gid']).' '.escapeshellarg($sPath).' && chmod 0440 '.escapeshellarg($sPath);
+		if (function_exists('posix_geteuid') && posix_geteuid() === 0
+			&& (!@chown($sPath, 0) || !@chgrp($sPath, $aUser['gid']) || !@chmod($sPath, 0440))) {
+			return ['Could not apply file ownership and permissions. Run: '.$sCommands];
+		}
+		clearstatcache(true, $sPath);
+		$aStat = stat($sPath);
+		if ($aStat === false || ($aStat['mode'] & 0777) !== 0440 || $aStat['uid'] === $aUser['uid'] || $aStat['gid'] !== $aUser['gid']) {
+			return ['File ownership and permissions require remediation. Run as root: '.$sCommands];
+		}
+
+		return [];
+	}
+
+	/** @param string[] $aCommand @since 3.2.4 N°10293 */
+	private static function RunCommand(array $aCommand): void
+	{
+		$oProcess = proc_open($aCommand, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $aPipes);
+		if (!is_resource($oProcess)) {
+			throw new ConfigException('Could not start filesystem permission command');
+		}
+		stream_get_contents($aPipes[1]);
+		stream_get_contents($aPipes[2]);
+		fclose($aPipes[1]);
+		fclose($aPipes[2]);
+		if (proc_close($oProcess) !== 0) {
+			throw new ConfigException('Filesystem permission command failed');
+		}
+	}
+}

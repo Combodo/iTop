@@ -309,18 +309,28 @@ class DBBackup
 	}
 
 	/**
-	 * N°10293: the sensitive store (by name, or by real path) must never be backed up
+	 * N°10293: the sensitive store and reconciliation backups must never be archived
+	 *
+	 * @since 3.2.4 N°10293
 	 */
 	protected function IsSensitiveConfigFile(string $sPath): bool
 	{
-		if (basename($sPath) === SensitiveConfigStore::FILE_NAME) {
+		$sName = basename($sPath);
+		if ($sName === SensitiveConfigStore::FILE_NAME
+			|| str_starts_with($sName, SensitiveConfigStore::FILE_NAME.'.backup-')
+			|| str_starts_with($sName, 'config-itop.php.backup-')
+			|| str_starts_with($sName, '.itop-config-')) {
 			return true;
 		}
 		$sRealPath = realpath($sPath);
 		if ($sRealPath === false) {
 			return false;
 		}
-		if (basename($sRealPath) === SensitiveConfigStore::FILE_NAME) {
+		$sRealName = basename($sRealPath);
+		if ($sRealName === SensitiveConfigStore::FILE_NAME
+			|| str_starts_with($sRealName, SensitiveConfigStore::FILE_NAME.'.backup-')
+			|| str_starts_with($sRealName, 'config-itop.php.backup-')
+			|| str_starts_with($sRealName, '.itop-config-')) {
 			return true;
 		}
 		try {
