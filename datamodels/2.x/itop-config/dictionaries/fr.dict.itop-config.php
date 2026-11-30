@@ -30,6 +30,7 @@ Dict::Add('FR FR', 'French', 'Français', [
 	'config-interactive-not-allowed' => 'La modification interactive de la configuration n\'est pas autorisée. Voir le paramètre <code>\'config_editor\' => \'disabled\'</code> dans le fichier de configuration.',
 	'config-sensitive-managed-by-sysadmin' => 'Les paramètres sensibles suivants sont gérés par l\'administrateur système dans un fichier dédié et ne peuvent être ni consultés ni modifiés ici : %1$s.',
 	'config-sensitive-shadowed' => 'Le fichier de configuration contient encore des paramètres sensibles, ignorés et masqués ici : %1$s. Ils seront supprimés du fichier au prochain enregistrement.',
+	'config-sensitive-declassified-in-store' => 'Les paramètres suivants ont été déclassés dans sensitive.parameters.env.local mais sont encore présents dans sensitive-config-itop.yml, où ils sont ignorés : %1$s. Demandez à l\'administrateur système de réconcilier les fichiers avec <code>php setup/validate-sensitive-config.php --fix --env=%2$s</code>. L\'enregistrement dans cet éditeur ne corrige pas le fichier YAML.',
 	'config-sensitive-write-refused' => 'Erreur : les paramètres sensibles ne peuvent pas être définis dans cet éditeur : %1$s. La configuration n\'a <b>PAS</b> été modifiée.',
 	'config-sensitive-env-refused' => 'Erreur : la configuration référence des variables d\'environnement ou serveur portant des paramètres sensibles (ou utilise $GLOBALS, des variables dynamiques, ou des index non littéraux de $_SERVER / $_ENV). La configuration n\'a <b>PAS</b> été modifiée.',
 ]);

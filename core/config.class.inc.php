@@ -2456,6 +2456,17 @@ class Config
 	}
 
 	/**
+	 * @return string[] names of declassified parameters still present in the sensitive store
+	 * @since 3.2.4 N°10293
+	 */
+	public function GetDeclassifiedKeysInSensitiveStore(): array
+	{
+		return $this->bSensitiveStoreActive
+			? array_values(array_intersect($this->oSensitiveParameters->GetRemoved(), $this->oSensitiveStore->GetKeys()))
+			: [];
+	}
+
+	/**
 	 * Values to write to a new sensitive store, so that the sensitive parameters leave the config file (N°10293).
 	 *
 	 * Placeholders written in the config file (%env()%, %server()%) are kept unevaluated, so that no secret held by the

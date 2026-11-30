@@ -152,6 +152,10 @@ try {
 	if ($bSensitiveStoreActive) {
 		$oCurrentConfig = new Config($sConfigFile, true, $oSensitiveStore);
 		$oP->AddUiBlock(AlertUIBlockFactory::MakeForInformation('', Dict::Format('config-sensitive-managed-by-sysadmin', FormatSensitiveKeys($oCurrentConfig->GetSensitiveKeys()))));
+		$aDeclassifiedKeys = $oCurrentConfig->GetDeclassifiedKeysInSensitiveStore();
+		if (count($aDeclassifiedKeys) > 0) {
+			$oP->AddUiBlock(AlertUIBlockFactory::MakeForWarning('', Dict::Format('config-sensitive-declassified-in-store', FormatSensitiveKeys($aDeclassifiedKeys), utils::EscapeHtml(utils::GetCurrentEnvironment()))));
+		}
 		$aShadowedKeys = $oCurrentConfig->GetShadowedSensitiveKeys();
 		if (count($aShadowedKeys) > 0) {
 			// Never display the values: show the file as it will be written

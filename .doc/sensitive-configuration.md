@@ -29,6 +29,11 @@ reconciliation; the fixer never executes configuration PHP.
 Unsupported sensitive routing and movements that would trim YAML values also
 require manual correction.
 
+Removing a parameter through `.local` changes its classification, not its storage.
+If it remains in YAML, the configuration editor warns that this value is ignored
+and asks the system administrator to run `--fix`. The warning disappears once
+the files have been reconciled; saving through the editor does not modify YAML.
+
 Before replacing either file, the tool creates timestamped `.backup-*` files next
 to the originals, with private permissions. Those files contain the original
 values and must be protected or moved to a system-controlled backup location.

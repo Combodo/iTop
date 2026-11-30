@@ -43,6 +43,7 @@ Dict::Add('EN US', 'English', 'English', [
 	'config-interactive-not-allowed' => ITOP_APPLICATION_SHORT." interactive edition of the configuration as been disabled. See <code>'config_editor' => 'disabled'</code> in the configuration file.",
 	'config-sensitive-managed-by-sysadmin' => 'The following sensitive parameters are managed by the system administrator in a dedicated file and cannot be viewed nor modified here: %1$s.',
 	'config-sensitive-shadowed' => 'The configuration file still contains sensitive parameters, which are ignored and hidden here: %1$s. They will be removed from the file at the next save.',
+	'config-sensitive-declassified-in-store' => 'The following parameters were declassified in sensitive.parameters.env.local but are still present in sensitive-config-itop.yml and ignored there: %1$s. Ask the system administrator to reconcile the configuration files with <code>php setup/validate-sensitive-config.php --fix --env=%2$s</code>. Saving this editor will not reconcile the YAML file.',
 	'config-sensitive-write-refused' => 'Error: sensitive parameters cannot be set in this editor: %1$s. The configuration was <b>NOT</b> modified.',
 	'config-sensitive-env-refused' => 'Error: the configuration references environment or server variables that carry sensitive parameters (or uses $GLOBALS, dynamic variables, or non-literal $_SERVER / $_ENV indexes). The configuration was <b>NOT</b> modified.',
 ]);

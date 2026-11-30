@@ -1,0 +1,102 @@
+<?php
+
+/*
+ * @copyright   Copyright (C) 2010-2026 Combodo SAS
+ * @license     http://opensource.org/licenses/AGPL-3.0
+ */
+
+namespace Combodo\iTop\Test\UnitTest\Core\SensitiveConfig;
+
+use Combodo\iTop\Core\Config\Sensitive\SensitiveConfigReconciler;
+use Config;
+use PhpParser\ConstExprEvaluator;
+use PhpParser\Node;
+use PhpParser\NodeFinder;
+use PhpParser\ParserFactory;
+use PHPUnit\Framework\TestCase;
+
+require_once __DIR__.'/SensitiveConfigTestTrait.php';
+
+/** @since 3.2.4 N°10293 */
+class ConfigSensitiveEditorTest extends TestCase
+{
+	use SensitiveConfigTestTrait;
+
+	/** @since 3.2.4 N°10293 */
+	protected function setUp(): void
+	{
+		parent::setUp();
+		require_once dirname(__DIR__, 5).'/approot.inc.php';
+		require_once APPROOT.'core/config.class.inc.php';
+		$this->CreateFixtureDir();
+	}
+
+	/** @since 3.2.4 N°10293 */
+	protected function tearDown(): void
+	{
+		$this->RemoveFixtureDir();
+		parent::tearDown();
+	}
+
+	/** @since 3.2.4 N°10293 */
+	public function testGetDeclassifiedKeysInSensitiveStoreIncludesCoreAndModuleNamesOnly(): void
+	{
+		$sConfig = $this->WriteConfigFile(['encryption_key' => 'key']);
+		$oStore = $this->CreateStore(
+			"db_pwd: WITNESS_DB\nencryption_key: key\nauthent-ldap.default_pwd: WITNESS_LDAP\nunknown.parameter: WITNESS_UNKNOWN\n",
+			"-authent-ldap.default_pwd\n-db_pwd\n-combodo-saml.privatekey\n"
+		);
+		$oConfig = new Config($sConfig, true, $oStore);
+		$this->assertSame(['authent-ldap.default_pwd', 'db_pwd'], $oConfig->GetDeclassifiedKeysInSensitiveStore());
+		$this->assertStringNotContainsString('WITNESS', implode(', ', $oConfig->GetDeclassifiedKeysInSensitiveStore()));
+	}
+
+	/** @since 3.2.4 N°10293 */
+	public function testGetDeclassifiedKeysInSensitiveStoreIsEmptyWithoutYaml(): void
+	{
+		$sConfig = $this->WriteConfigFile(['encryption_key' => 'key']);
+		$oStore = $this->CreateStore(null, "-authent-ldap.default_pwd\n");
+		$this->assertSame([], (new Config($sConfig, true, $oStore))->GetDeclassifiedKeysInSensitiveStore());
+	}
+
+	/** @since 3.2.4 N°10293 */
+	public function testGetDeclassifiedKeysInSensitiveStoreIsEmptyForClassifiedOrAbsentKeys(): void
+	{
+		$sConfig = $this->WriteConfigFile(['encryption_key' => 'key']);
+		$oStore = $this->CreateStore("encryption_key: key\nauthent-ldap.default_pwd: WITNESS_LDAP\n", "-db_pwd\n");
+		$this->assertSame([], (new Config($sConfig, true, $oStore))->GetDeclassifiedKeysInSensitiveStore());
+	}
+
+	/** @since 3.2.4 N°10293 */
+	public function testReconciliationClearsDeclassifiedNamesAndMakesModuleSettingVisible(): void
+	{
+		$sConfig = $this->WriteConfigFile(['encryption_key' => 'key', 'db_pwd' => 'pwd']);
+		$sYaml = "encryption_key: key\nauthent-ldap.default_pwd: WITNESS_LDAP\n";
+		$sLocal = "-authent-ldap.default_pwd\n";
+		$oStore = $this->CreateStore($sYaml, $sLocal);
+		$this->assertSame(['authent-ldap.default_pwd'], (new Config($sConfig, true, $oStore))->GetDeclassifiedKeysInSensitiveStore());
+		$oReconciler = new SensitiveConfigReconciler($sConfig, $oStore);
+		$this->assertSame([], $oReconciler->GetErrors());
+		$oReconciler->Apply('APPLY');
+		$oConfig = new Config($sConfig, true, $this->CreateStore(null));
+		$this->assertSame([], $oConfig->GetDeclassifiedKeysInSensitiveStore());
+		$this->assertSame('WITNESS_LDAP', $oConfig->GetModuleSetting('authent-ldap', 'default_pwd'));
+		$this->assertStringContainsString("'default_pwd' => 'WITNESS_LDAP'", $oConfig->RenderFileContent());
+	}
+
+	/** @since 3.2.4 N°10293 */
+	public function testWarningTranslationsContainNamesAndEnvironmentSpecificAction(): void
+	{
+		$oParser = (new ParserFactory())->create(ParserFactory::PREFER_PHP7);
+		foreach (glob(APPROOT.'datamodels/2.x/itop-config/dictionaries/*.php') as $sFile) {
+			$aNodes = $oParser->parse(file_get_contents($sFile));
+			$aEntries = (new NodeFinder())->find($aNodes, static fn (Node $oNode): bool =>
+				$oNode instanceof Node\Expr\ArrayItem && $oNode->key instanceof Node\Scalar\String_
+				&& $oNode->key->value === 'config-sensitive-declassified-in-store');
+			$this->assertCount(1, $aEntries, $sFile);
+			$sMessage = (new ConstExprEvaluator())->evaluateDirectly($aEntries[0]->value);
+			$this->assertStringContainsString('%1$s', $sMessage, $sFile);
+			$this->assertStringContainsString('--fix --env=%2$s', $sMessage, $sFile);
+		}
+	}
+}
