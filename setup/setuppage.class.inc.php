@@ -112,7 +112,10 @@ class SetupPage extends NiceWebPage
 		if (!$oStore->IsActive() && $sInstallMode !== 'install') {
 			$sContent .= '<p>'.Dict::Format('Setup:SensitiveConfig:Activation', utils::EscapeHtml($sEnvironment)).'</p>';
 		}
-		$this->AddUiBlock(AlertUIBlockFactory::MakeForInformation(Dict::S('Setup:SensitiveConfig:Title'), $sContent));
+		$oAlert = AlertUIBlockFactory::MakeForInformation(Dict::S('Setup:SensitiveConfig:Title'), $sContent)
+			->SetIsCollapsible(true)
+			->SetOpenedByDefault(false);
+		$this->AddUiBlock($oAlert);
 	}
 
 	public function ok($sText, $sTextForLog = null)
