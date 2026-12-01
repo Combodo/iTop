@@ -7,11 +7,14 @@
 
 namespace Combodo\iTop\Core\Config\Sensitive;
 
+use utils;
+
 /**
  * Classification of sensitive parameters (N°10293).
  *
  * Effective set = baseline (coded, never editable from the UI) ∪ additions (.local) − removals (.local).
  * A removal always wins over an addition.
+ * The .local file also holds the root directory of the sensitive store ({@see CONFIG_PATH_KEY}).
  *
  * @since 3.2.4 N°10293
  */
@@ -29,6 +32,8 @@ final class SensitiveParameters
 	public const MATERIALIZED_FILE_NAME = 'sensitive.parameters.env';
 	public const ID_PATTERN = '/^[A-Za-z0-9_][A-Za-z0-9_.\-]*$/';
 	public const MATERIALIZED_HEADER = '# GENERATED FILE - DO NOT EDIT - overrides go to '.self::LOCAL_FILE_NAME;
+	/** @since 3.2.4 N°10293 Root directory of the sensitive store, only read from the .local file, as "ITOP_SENSITIVE_CONFIG_PATH=/absolute/path" */
+	public const CONFIG_PATH_KEY = 'ITOP_SENSITIVE_CONFIG_PATH';
 
 	/** @var string[] */
 	private array $aBaseline;
@@ -38,6 +43,8 @@ final class SensitiveParameters
 	private array $aRemoved = [];
 	/** @var array<int, string> line number => raw line */
 	private array $aInvalidLines = [];
+	/** @since 3.2.4 N°10293 */
+	private ?string $sConfigPath = null;
 
 	/**
 	 * @param string[] $aCoreSensitiveKeys keys of Config::$m_aSettings flagged as sensitive
@@ -82,6 +89,10 @@ final class SensitiveParameters
 				continue;
 			}
 			$bRemove = false;
+			if (preg_match('/^'.self::CONFIG_PATH_KEY.'\s*=(.*)$/D', $sLine, $aMatches)) {
+				$this->sConfigPath = trim(trim($aMatches[1]), '"\'');
+				continue;
+			}
 			if ($sLine[0] === '+' || $sLine[0] === '-') {
 				$bRemove = ($sLine[0] === '-');
 				$sLine = substr($sLine, 1);
@@ -133,17 +144,38 @@ final class SensitiveParameters
 		return $aEffective;
 	}
 
+	/**
+	 * @return string|null root directory of the sensitive store as written in the .local file, null if not defined there
+	 * @since 3.2.4 N°10293
+	 */
+	public function GetConfigPath(): ?string
+	{
+		return utils::IsNullOrEmptyString($this->sConfigPath) ? null : $this->sConfigPath;
+	}
+
 	public function IsSensitive(string $sId): bool
 	{
 		return in_array($sId, $this->GetEffective(), true);
 	}
 
 	/**
-	 * Regenerate the (informative only) materialized list
+	 * Regenerate the (informative only) materialized file: the effective location of the sensitive store,
+	 * whether or not it is set in the .local file, then the baseline list of sensitive parameters.
+	 *
+	 * @param string|null $sStorePath sensitive store of the environment being set up (<root>/<environment>/<file>)
+	 *
+	 * @since 3.2.4 N°10293 $sStorePath
 	 */
-	public function WriteMaterializedFile(string $sPath): bool
+	public function WriteMaterializedFile(string $sPath, ?string $sStorePath = null): bool
 	{
-		$sContent = self::MATERIALIZED_HEADER."\n".implode("\n", $this->aBaseline)."\n";
+		$sContent = self::MATERIALIZED_HEADER."\n"
+			.'# Informative only: it lists the location of the sensitive configuration file ('.self::CONFIG_PATH_KEY.', default: conf/)'
+			." and the baseline sensitive parameters.\n";
+		if ($sStorePath !== null) {
+			$sContent .= self::CONFIG_PATH_KEY.'='.dirname($sStorePath, 2)."\n"
+				."# Sensitive configuration file: $sStorePath\n";
+		}
+		$sContent .= implode("\n", $this->aBaseline)."\n";
 
 		return file_put_contents($sPath, $sContent, LOCK_EX) !== false;
 	}

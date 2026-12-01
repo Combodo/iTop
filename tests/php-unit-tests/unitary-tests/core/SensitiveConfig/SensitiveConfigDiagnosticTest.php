@@ -11,10 +11,12 @@ use Combodo\iTop\Core\Config\Sensitive\SensitiveConfigDiagnostic;
 use Combodo\iTop\Test\UnitTest\ItopTestCase;
 
 require_once __DIR__.'/SensitiveConfigTestTrait.php';
+require_once __DIR__.'/SensitiveConfigLocalFileTrait.php';
 
 class SensitiveConfigDiagnosticTest extends ItopTestCase
 {
 	use SensitiveConfigTestTrait;
+	use SensitiveConfigLocalFileTrait;
 
 	protected function setUp(): void
 	{
@@ -25,6 +27,7 @@ class SensitiveConfigDiagnosticTest extends ItopTestCase
 
 	protected function tearDown(): void
 	{
+		$this->RestoreInstanceLocalFile();
 		$this->RemoveFixtureDir();
 		parent::tearDown();
 	}
@@ -183,7 +186,8 @@ class SensitiveConfigDiagnosticTest extends ItopTestCase
 		}
 		try {
 			file_put_contents($sConfDir.'/config-itop.php', "<?php\n\$MySettings = array('db_pwd' => 'WITNESS_FILE', 'encryption_key' => 'WITNESS_KEY');\n\$MyModuleSettings = array();\n\$MyModules = array();\n");
-			$sCmd = 'ITOP_SENSITIVE_CONFIG_PATH='.escapeshellarg($sRoot).' '.PHP_BINARY.' '.escapeshellarg(APPROOT.'setup/validate-sensitive-config.php').' --check --env=sensitivetest 2>&1';
+			$this->SetInstanceSensitiveConfigPath($sRoot);
+			$sCmd = PHP_BINARY.' '.escapeshellarg(APPROOT.'setup/validate-sensitive-config.php').' --check --env=sensitivetest 2>&1';
 			exec($sCmd, $aOutput, $iCode);
 		} finally {
 			@unlink($sConfDir.'/config-itop.php');

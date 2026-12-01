@@ -13,10 +13,15 @@ use DBBackup;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
 use ReflectionMethod;
+use Combodo\iTop\Test\UnitTest\Core\SensitiveConfig\SensitiveConfigLocalFileTrait;
+
+require_once dirname(__DIR__).'/core/SensitiveConfig/SensitiveConfigLocalFileTrait.php';
 
 /** @since 3.2.4 N°10293 */
 class SensitiveConfigCliTest extends TestCase
 {
+	use SensitiveConfigLocalFileTrait;
+
 	/** @since 3.2.4 N°10293 */
 	private string $sEnvironment;
 	/** @since 3.2.4 N°10293 */
@@ -40,11 +45,13 @@ class SensitiveConfigCliTest extends TestCase
 		mkdir(dirname($this->sYamlPath), 0700, true);
 		file_put_contents($this->sConfigFile, "<?php\n\$MySettings = ['db_pwd' => 'WITNESS_CLASSIC', 'encryption_key' => 'WITNESS_KEY'];\n\$MyModuleSettings = [];\n\$MyModules = [];\n");
 		file_put_contents($this->sYamlPath, '');
+		$this->SetInstanceSensitiveConfigPath($this->sRoot);
 	}
 
 	/** @since 3.2.4 N°10293 */
 	protected function tearDown(): void
 	{
+		$this->RestoreInstanceLocalFile();
 		foreach ([dirname($this->sConfigFile), dirname($this->sYamlPath)] as $sDirectory) {
 			foreach (scandir($sDirectory) as $sFile) {
 				if ($sFile !== '.' && $sFile !== '..') {
@@ -134,7 +141,6 @@ class SensitiveConfigCliTest extends TestCase
 	private function RunCli(array $aOptions, string $sInput = ''): array
 	{
 		$aEnvironment = getenv();
-		$aEnvironment[SensitiveConfigStore::ENV_VAR] = $this->sRoot;
 		$oProcess = proc_open(
 			[PHP_BINARY, APPROOT.'setup/validate-sensitive-config.php', '--env='.$this->sEnvironment, ...$aOptions],
 			[0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['redirect', 1]],

@@ -8,6 +8,7 @@
 namespace Combodo\iTop\Test\UnitTest\Setup;
 
 use Combodo\iTop\Core\Config\Sensitive\SensitiveConfigStore;
+use Combodo\iTop\Core\Config\Sensitive\SensitiveParameters;
 use Config;
 use ConfigException;
 use FileLog;
@@ -16,14 +17,17 @@ use PHPUnit\Framework\TestCase;
 use ReflectionProperty;
 use RunTimeEnvironment;
 use SetupLog;
+use Combodo\iTop\Test\UnitTest\Core\SensitiveConfig\SensitiveConfigLocalFileTrait;
+
+require_once dirname(__DIR__).'/core/SensitiveConfig/SensitiveConfigLocalFileTrait.php';
 
 /** @since 3.2.4 N°10293 */
 class RunTimeEnvironmentTest extends TestCase
 {
+	use SensitiveConfigLocalFileTrait;
+
 	/** @since 3.2.4 N°10293 */
 	private string $sRoot;
-	/** @since 3.2.4 N°10293 */
-	private $sPreviousEnv;
 	/**
 	 * @var array{0: ?FileLog, 1: ?Config}
 	 * @since 3.2.4 N°10293
@@ -41,8 +45,7 @@ class RunTimeEnvironmentTest extends TestCase
 
 		$this->sRoot = sys_get_temp_dir().'/itop-optional-config-'.bin2hex(random_bytes(6));
 		mkdir($this->sRoot, 0700);
-		$this->sPreviousEnv = getenv(SensitiveConfigStore::ENV_VAR);
-		putenv(SensitiveConfigStore::ENV_VAR.'='.$this->sRoot);
+		$this->SetInstanceSensitiveConfigPath($this->sRoot);
 
 		$oLogProperty = new ReflectionProperty(SetupLog::class, 'm_oFileLog');
 		$oLogProperty->setAccessible(true);
@@ -60,7 +63,7 @@ class RunTimeEnvironmentTest extends TestCase
 	protected function tearDown(): void
 	{
 		SetupLog::MockStaticObjects(...$this->aPreviousLogState);
-		putenv($this->sPreviousEnv === false ? SensitiveConfigStore::ENV_VAR : SensitiveConfigStore::ENV_VAR.'='.$this->sPreviousEnv);
+		$this->RestoreInstanceLocalFile();
 		$sDirectory = $this->sRoot.'/production';
 		if (is_dir($sDirectory)) {
 			foreach (scandir($sDirectory) as $sFile) {
@@ -95,6 +98,10 @@ class RunTimeEnvironmentTest extends TestCase
 		$this->assertSame('classic_pwd', $oConfig->Get('db_pwd'));
 		$this->assertSame('classic_key', $oConfig->GetEncryptionKey());
 		$this->assertSame(['.', '..'], scandir($this->sRoot));
+		// The generated file is written even when the store is inactive
+		$sGenerated = file_get_contents(SensitiveParameters::GetDefaultMaterializedFilePath());
+		$this->assertStringContainsString("\nITOP_SENSITIVE_CONFIG_PATH={$this->sRoot}\n# Sensitive configuration file: {$this->sRoot}/production/", $sGenerated);
+		$this->assertStringContainsString("\ndb_pwd\n", $sGenerated);
 	}
 
 	/** @since 3.2.4 N°10293 */

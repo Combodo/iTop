@@ -22,14 +22,10 @@ trait SensitiveConfigTestTrait
 	{
 		$this->sFixtureDir = sys_get_temp_dir().'/itop-sensitive-'.bin2hex(random_bytes(6));
 		mkdir($this->sFixtureDir, 0700, true);
-		putenv(SensitiveConfigStore::ENV_VAR);
-		unset($_SERVER[SensitiveConfigStore::ENV_VAR], $_ENV[SensitiveConfigStore::ENV_VAR]);
 	}
 
 	protected function RemoveFixtureDir(): void
 	{
-		putenv(SensitiveConfigStore::ENV_VAR);
-		unset($_SERVER[SensitiveConfigStore::ENV_VAR], $_ENV[SensitiveConfigStore::ENV_VAR]);
 		if (isset($this->sFixtureDir) && is_dir($this->sFixtureDir)) {
 			$this->RemoveDir($this->sFixtureDir);
 		}

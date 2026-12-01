@@ -93,7 +93,38 @@ class SensitiveParametersTest extends ItopTestCase
 	{
 		$sPath = $this->WriteFile('sensitive.parameters.env', "old content\n+hand.edit\n");
 		$oParameters = new SensitiveParameters($this->GetCoreKeys(), "+my.custom\n");
-		$this->assertTrue($oParameters->WriteMaterializedFile($sPath));
-		$this->assertSame(SensitiveParameters::MATERIALIZED_HEADER."\n".implode("\n", self::BASELINE)."\n", file_get_contents($sPath));
+		$this->assertTrue($oParameters->WriteMaterializedFile($sPath, '/etc/itop/production/sensitive-config-itop.yml'));
+		$sContent = file_get_contents($sPath);
+		$this->assertStringStartsWith(SensitiveParameters::MATERIALIZED_HEADER."\n#", $sContent);
+		$this->assertStringContainsString("\nITOP_SENSITIVE_CONFIG_PATH=/etc/itop\n# Sensitive configuration file: /etc/itop/production/sensitive-config-itop.yml\n", $sContent);
+		$this->assertStringEndsWith("\n".implode("\n", self::BASELINE)."\n", $sContent);
+		$this->assertStringNotContainsString('hand.edit', $sContent);
+	}
+
+	/** @since 3.2.4 N°10293 */
+	public function testWriteMaterializedFileWithDefaultLocation(): void
+	{
+		// No .local file: the default location is written as well
+		$sPath = $this->sFixtureDir.'/sensitive.parameters.env';
+		$sStorePath = APPCONF.'production/sensitive-config-itop.yml';
+		$this->assertTrue((new SensitiveParameters($this->GetCoreKeys()))->WriteMaterializedFile($sPath, $sStorePath));
+		$sContent = file_get_contents($sPath);
+		$this->assertStringContainsString("\nITOP_SENSITIVE_CONFIG_PATH=".rtrim(APPCONF, '/')."\n# Sensitive configuration file: $sStorePath\n", $sContent);
+	}
+
+	/** @since 3.2.4 N°10293 */
+	public function testConfigPathInLocalFile(): void
+	{
+		$this->assertNull((new SensitiveParameters($this->GetCoreKeys(), "+my.custom\n"))->GetConfigPath());
+		$this->assertNull((new SensitiveParameters($this->GetCoreKeys(), "ITOP_SENSITIVE_CONFIG_PATH=\n"))->GetConfigPath());
+		foreach (["ITOP_SENSITIVE_CONFIG_PATH=/etc/itop", " ITOP_SENSITIVE_CONFIG_PATH = '/etc/itop' ", 'ITOP_SENSITIVE_CONFIG_PATH="/etc/itop"'] as $sLine) {
+			$oParameters = new SensitiveParameters($this->GetCoreKeys(), "+my.custom\n$sLine\n-db_pwd\n");
+			$this->assertSame('/etc/itop', $oParameters->GetConfigPath(), $sLine);
+			$this->assertSame([], $oParameters->GetInvalidLines(), $sLine);
+			$this->assertSame(['my.custom'], $oParameters->GetAdded());
+			$this->assertSame(['db_pwd'], $oParameters->GetRemoved());
+		}
+		// Only this key is accepted as an assignment
+		$this->assertSame([1 => 'OTHER_VAR=/etc/itop'], (new SensitiveParameters($this->GetCoreKeys(), "OTHER_VAR=/etc/itop\n"))->GetInvalidLines());
 	}
 }

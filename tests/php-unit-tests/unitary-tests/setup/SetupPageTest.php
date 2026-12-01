@@ -20,14 +20,17 @@ use PHPUnit\Framework\TestCase;
 use ReflectionProperty;
 use SetupLog;
 use SetupPage;
+use Combodo\iTop\Test\UnitTest\Core\SensitiveConfig\SensitiveConfigLocalFileTrait;
+
+require_once dirname(__DIR__).'/core/SensitiveConfig/SensitiveConfigLocalFileTrait.php';
 
 /** @since 3.2.4 N°10293 */
 class SetupPageTest extends TestCase
 {
+	use SensitiveConfigLocalFileTrait;
+
 	/** @since 3.2.4 N°10293 */
 	private string $sRoot;
-	/** @since 3.2.4 N°10293 */
-	private string|false $sPreviousEnv;
 	/** @var array<string, mixed> @since 3.2.4 N°10293 */
 	private array $aDictionaryState;
 	/** @var mixed @since 3.2.4 N°10293 */
@@ -56,8 +59,7 @@ class SetupPageTest extends TestCase
 		Dict::SetUserLanguage(null);
 		$this->sRoot = sys_get_temp_dir().'/itop-setup-notice-'.bin2hex(random_bytes(6));
 		mkdir($this->sRoot.'/production', 0700, true);
-		$this->sPreviousEnv = getenv(SensitiveConfigStore::ENV_VAR);
-		putenv(SensitiveConfigStore::ENV_VAR.'='.$this->sRoot);
+		$this->SetInstanceSensitiveConfigPath($this->sRoot);
 	}
 
 	/** @since 3.2.4 N°10293 */
@@ -71,7 +73,7 @@ class SetupPageTest extends TestCase
 		$oLogProperty = new ReflectionProperty(SetupLog::class, 'm_oFileLog');
 		$oLogProperty->setAccessible(true);
 		$oLogProperty->setValue(null, $this->oPreviousSetupLog);
-		putenv($this->sPreviousEnv === false ? SensitiveConfigStore::ENV_VAR : SensitiveConfigStore::ENV_VAR.'='.$this->sPreviousEnv);
+		$this->RestoreInstanceLocalFile();
 		$sStore = $this->sRoot.'/production/'.SensitiveConfigStore::FILE_NAME;
 		if (is_file($sStore)) {
 			unlink($sStore);
@@ -152,7 +154,7 @@ class SetupPageTest extends TestCase
 	/** @since 3.2.4 N°10293 */
 	public function testAddSensitiveConfigInformationEscapesThePathAndUsesTheRequestedEnvironment(): void
 	{
-		putenv(SensitiveConfigStore::ENV_VAR.'='.$this->sRoot.'/folder<&>');
+		$this->SetInstanceSensitiveConfigPath($this->sRoot.'/folder<&>');
 		$sContent = $this->GetNoticeContent('upgrade', 'test_env');
 		$this->assertStringContainsString('/folder&lt;&amp;&gt;/test_env/'.SensitiveConfigStore::FILE_NAME, $sContent);
 		$this->assertStringContainsString('--fix --env=test_env', $sContent);

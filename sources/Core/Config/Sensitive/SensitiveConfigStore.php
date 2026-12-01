@@ -25,7 +25,6 @@ use Symfony\Component\Yaml\Yaml;
 final class SensitiveConfigStore
 {
 	public const FILE_NAME = 'sensitive-config-itop.yml';
-	public const ENV_VAR = 'ITOP_SENSITIVE_CONFIG_PATH';
 	private const ENV_NAME_PATTERN = '/^[A-Za-z0-9_\-]+$/';
 
 	/** @var array<string, mixed>|null raw values, loaded lazily */
@@ -50,33 +49,35 @@ final class SensitiveConfigStore
 	}
 
 	/**
+	 * @param string|null $sLocalFile classification overrides file holding the root directory, null for {@see SensitiveParameters::GetDefaultLocalFilePath()}
+	 *
 	 * @throws \ConfigException if the environment name or the root directory is invalid
+	 * @since 3.2.4 N°10293 $sLocalFile
 	 */
-	public static function ForEnvironment(string $sEnv): self
+	public static function ForEnvironment(string $sEnv, ?string $sLocalFile = null): self
 	{
 		if (!preg_match(self::ENV_NAME_PATTERN, $sEnv)) {
 			throw new ConfigException('Invalid environment name for the sensitive configuration');
 		}
 
-		return new self(self::GetRootDir().$sEnv.'/'.self::FILE_NAME);
+		return new self(self::GetRootDir($sLocalFile).$sEnv.'/'.self::FILE_NAME, null, $sLocalFile);
 	}
 
 	/**
-	 * @return string root directory, with a trailing slash
-	 * @throws \ConfigException if the env var is a relative path
+	 * @param string|null $sLocalFile classification overrides file holding the root directory, null for {@see SensitiveParameters::GetDefaultLocalFilePath()}
+	 *
+	 * @return string root directory, with a trailing slash: {@see SensitiveParameters::CONFIG_PATH_KEY} of the .local file, APPCONF by default
+	 * @throws \ConfigException if the root directory is a relative path
+	 * @since 3.2.4 N°10293 $sLocalFile
 	 */
-	public static function GetRootDir(): string
+	public static function GetRootDir(?string $sLocalFile = null): string
 	{
-		$sRoot = getenv(self::ENV_VAR);
-		if ($sRoot === false || $sRoot === '') {
-			$sRoot = $_SERVER[self::ENV_VAR] ?? ($_ENV[self::ENV_VAR] ?? '');
-		}
-		$sRoot = is_string($sRoot) ? trim($sRoot) : '';
-		if ($sRoot === '') {
+		$sRoot = SensitiveParameters::FromLocalFile([], $sLocalFile)->GetConfigPath();
+		if ($sRoot === null) {
 			return APPCONF;
 		}
 		if (!preg_match('#^(/|[A-Za-z]:[\\\\/]|\\\\\\\\)#', $sRoot)) {
-			throw new ConfigException(self::ENV_VAR.' must be an absolute path');
+			throw new ConfigException(SensitiveParameters::CONFIG_PATH_KEY.' must be an absolute path in '.SensitiveParameters::LOCAL_FILE_NAME);
 		}
 
 		return rtrim($sRoot, '/\\').'/';

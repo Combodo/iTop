@@ -35,23 +35,44 @@ class SensitiveConfigStoreTest extends ItopTestCase
 		$this->assertSame(APPCONF.'production/'.SensitiveConfigStore::FILE_NAME, SensitiveConfigStore::ForEnvironment('production')->GetPath());
 	}
 
-	public function testEnvVarPath(): void
+	/** @since 3.2.4 N°10293 */
+	public function testPathFromLocalFile(): void
 	{
-		putenv(SensitiveConfigStore::ENV_VAR.'=/tmp/x/');
-		$this->assertSame('/tmp/x/production/'.SensitiveConfigStore::FILE_NAME, SensitiveConfigStore::ForEnvironment('production')->GetPath());
+		$sLocalFile = $this->WriteFile('paths.local', "+my.custom\nITOP_SENSITIVE_CONFIG_PATH=/tmp/x/\n");
+		$oStore = SensitiveConfigStore::ForEnvironment('production', $sLocalFile);
+		$this->assertSame('/tmp/x/production/'.SensitiveConfigStore::FILE_NAME, $oStore->GetPath());
+		$this->assertSame($sLocalFile, $oStore->GetLocalFilePath());
 	}
 
-	public function testEnvVarFromServer(): void
+	/** @since 3.2.4 N°10293 */
+	public function testDefaultPathWhenNotSetInLocalFile(): void
 	{
-		$_SERVER[SensitiveConfigStore::ENV_VAR] = '/etc/itop';
-		$this->assertSame('/etc/itop/test/'.SensitiveConfigStore::FILE_NAME, SensitiveConfigStore::ForEnvironment('test')->GetPath());
+		$sLocalFile = $this->WriteFile('paths.local', "+my.custom\n");
+		$this->assertSame(APPCONF.'test/'.SensitiveConfigStore::FILE_NAME, SensitiveConfigStore::ForEnvironment('test', $sLocalFile)->GetPath());
+		$this->assertSame(APPCONF.'test/'.SensitiveConfigStore::FILE_NAME, SensitiveConfigStore::ForEnvironment('test', $this->sFixtureDir.'/missing.local')->GetPath());
 	}
 
-	public function testRelativeEnvVarIsRefused(): void
+	/** @since 3.2.4 N°10293 */
+	public function testEnvironmentVariablesAreIgnored(): void
 	{
-		putenv(SensitiveConfigStore::ENV_VAR.'=etc/itop');
+		$sLocalFile = $this->WriteFile('paths.local', '');
+		putenv('ITOP_SENSITIVE_CONFIG_PATH=/tmp/x/');
+		$_SERVER['ITOP_SENSITIVE_CONFIG_PATH'] = '/etc/itop';
+		try {
+			$this->assertSame(APPCONF.'test/'.SensitiveConfigStore::FILE_NAME, SensitiveConfigStore::ForEnvironment('test', $sLocalFile)->GetPath());
+		} finally {
+			putenv('ITOP_SENSITIVE_CONFIG_PATH');
+			unset($_SERVER['ITOP_SENSITIVE_CONFIG_PATH']);
+		}
+	}
+
+	/** @since 3.2.4 N°10293 */
+	public function testRelativePathIsRefused(): void
+	{
+		$sLocalFile = $this->WriteFile('paths.local', "ITOP_SENSITIVE_CONFIG_PATH=etc/itop\n");
 		$this->expectException(ConfigException::class);
-		SensitiveConfigStore::ForEnvironment('production');
+		$this->expectExceptionMessage('sensitive.parameters.env.local');
+		SensitiveConfigStore::ForEnvironment('production', $sLocalFile);
 	}
 
 	public function testInvalidEnvironmentNameIsRefused(): void

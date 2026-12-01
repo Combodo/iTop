@@ -12,7 +12,7 @@ Dict::Add('SK SK', 'Slovak', 'Slovenčina', $aEntries = [
 	'Setup:SensitiveConfig:OptIn' => 'Separate sensitive configuration is now available and recommended for existing installations. This upgrade does not enable it automatically: without the YAML file, the current configuration behavior remains unchanged.~~',
 	'Setup:SensitiveConfig:Responsibility' => 'Contact your system administrator to organize the switch or confirm the handover. Once enabled, managing these parameters is the responsibility of the system administrator with filesystem access, not the functional iTop administrator.~~',
 	'Setup:SensitiveConfig:Parameters' => 'Parameters classified as sensitive, including local overrides (module parameters apply only when the module is installed): <code>%1$s</code>.~~',
-	'Setup:SensitiveConfig:Path' => 'Dedicated YAML file for this environment: <code>%1$s</code>. Its root directory can be changed with <code>ITOP_SENSITIVE_CONFIG_PATH</code>; the environment subdirectory is always retained.~~',
+	'Setup:SensitiveConfig:Path' => 'Dedicated YAML file for this environment: <code>%1$s</code>. Its root directory can be changed with <code>ITOP_SENSITIVE_CONFIG_PATH=&lt;absolute path&gt;</code> in <code>data/sensitive.parameters.env.local</code>; the environment subdirectory is always retained.~~',
 	'Setup:SensitiveConfig:Activation' => 'To switch, ask the system administrator to prepare the destination directory and run <code>php setup/validate-sensitive-config.php --fix --env=%1$s</code> with the same path setting as the application. The command displays a plan, creates backups and requires explicit <code>APPLY</code> confirmation before activating the mode.~~',
 ]);
 

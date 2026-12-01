@@ -14,9 +14,14 @@ use Config;
 use iTopConfigParser;
 use RunTimeEnvironment;
 use utils;
+use Combodo\iTop\Test\UnitTest\Core\SensitiveConfig\SensitiveConfigLocalFileTrait;
+
+require_once dirname(__DIR__).'/core/SensitiveConfig/SensitiveConfigLocalFileTrait.php';
 
 class iTopConfigParserTest extends ItopTestCase
 {
+	use SensitiveConfigLocalFileTrait;
+
 	private $conf_exists;
 	/** @var false|string backup of the original config file */
 	private $tmpSavePath;
@@ -216,7 +221,7 @@ CONF;
 	{
 		// N°10293: the setup creates the sensitive store, keep it out of the iTop conf directory
 		$sSensitiveRoot = sys_get_temp_dir().'/itop-sensitive-'.bin2hex(random_bytes(6));
-		putenv(SensitiveConfigStore::ENV_VAR.'='.$sSensitiveRoot);
+		$this->SetInstanceSensitiveConfigPath($sSensitiveRoot);
 		try {
 			$oConfig = new Config();
 			clearstatcache();
@@ -225,7 +230,7 @@ CONF;
 			$this->assertFileExists(SensitiveConfigStore::ForEnvironment('test-phpunit')->GetPath());
 			$this->assertStringNotContainsString("'encryption_key'", file_get_contents(APPCONF.'test-phpunit/'.ITOP_CONFIG_FILE));
 		} finally {
-			putenv(SensitiveConfigStore::ENV_VAR);
+			$this->RestoreInstanceLocalFile();
 			$sStore = $sSensitiveRoot.'/test-phpunit/'.SensitiveConfigStore::FILE_NAME;
 			if (is_file($sStore)) {
 				@chmod($sStore, 0600);

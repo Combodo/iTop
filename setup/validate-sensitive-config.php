@@ -29,7 +29,8 @@ const USAGE = "Usage: php setup/validate-sensitive-config.php [--check|--fix] [-
 	."  --web-user=<user>  Web server identity for file permissions (default: www-data or IIS_IUSRS)\n"
 	."  --help       Display this help\n"
 	."Exit codes: 0 = no error, 1 = at least one error, 2 = invalid usage\n"
-	."ITOP_SENSITIVE_CONFIG_PATH selects the root directory; the environment subdirectory is always appended.\n"
+	."ITOP_SENSITIVE_CONFIG_PATH=<absolute path> in data/sensitive.parameters.env.local selects the root directory (default: conf/);\n"
+	."the environment subdirectory is always appended.\n"
 	."Run --check as the web server user and --fix as the system administrator.\n"
 	."Conflicting values require manual arbitration; --fix never selects a value automatically.\n";
 
