@@ -30,7 +30,7 @@ DeprecatedCallsLog::Error(
 	'The webservices/soapserver.php endpoint is deprecated. Use webservices/rest.php instead.',
 	DeprecatedCallsLog::ENUM_CHANNEL_PHP_ENDPOINT
 );
-if (utils::GetConfig()->Get('security.soap.enabled') !== true) {
+if (utils::GetConfig()->Get('security.disable_soap_endpoint_blocking') !== true) {
 	http_response_code(403);
 	exit;
 }
