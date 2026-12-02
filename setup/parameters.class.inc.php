@@ -6,6 +6,9 @@ class InvalidParameterException extends Exception
 
 abstract class Parameters
 {
+	/** @since 3.2.4 N°10293 Marker of the database parameters managed by the system administrator, read on the server side */
+	public const DB_FROM_SENSITIVE_CONFIG = 'db_from_sensitive_config';
+
 	public $aData = null;
 
 	public function __construct()
@@ -23,10 +26,25 @@ abstract class Parameters
 
 	/**
 	 * @return array Allow to update config using {@see Config::UpdateFromParams()}
+	 * @since 3.2.4 N°10293 Database parameters managed by the system administrator are read on the server side
 	 */
 	public function GetParamForConfigArray()
 	{
 		$aDBParams = $this->Get('database');
+		if (!empty($aDBParams[self::DB_FROM_SENSITIVE_CONFIG])) {
+			// N°10293: never sent by the browser, see SetupUtils::IsDBManagedBySensitiveConfig()
+			require_once APPROOT.'setup/setuputils.class.inc.php';
+			$aSensitiveDBParams = SetupUtils::GetDBParametersFromSensitiveConfig();
+			$aDBParams = [
+				'server' => $aSensitiveDBParams['db_server'],
+				'user' => $aSensitiveDBParams['db_user'],
+				'pwd' => $aSensitiveDBParams['db_pwd'],
+				'name' => $aSensitiveDBParams['db_name'],
+				'prefix' => $aSensitiveDBParams['db_prefix'],
+				'db_tls_enabled' => $aSensitiveDBParams['db_tls_enabled'],
+				'db_tls_ca' => $aSensitiveDBParams['db_tls_ca'],
+			];
+		}
 		$aParamValues = [
 			'mode' => $this->Get('mode'),
 			'db_server' => $aDBParams['server'],

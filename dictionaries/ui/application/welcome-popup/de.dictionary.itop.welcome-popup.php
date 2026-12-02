@@ -53,4 +53,13 @@ Dict::Add('DE DE', 'German', 'Deutsch', [
 <div>Mit Unterstützung für <b>mehrere Sprachen</b> haben Sie jetzt die vollständige Kontrolle über die Anzeige Ihrer Benachrichtigungen.</div>
 <br>
 <div>Konfigurieren Sie es noch heute und sehen Sie, wie viel effizienter Ihr Benachrichtigungsprozess sein kann!</div>',
+	'UI:WelcomePopup:Message:324_01_SensitiveConfig_AdminOnly:Title' => 'Sensitive configuration managed by the system administrator~~',
+	'UI:WelcomePopup:Message:324_01_SensitiveConfig_AdminOnly:Description' => '<div>The sensitive parameters of the configuration (passwords, keys, certificates...) are now stored in a dedicated file managed by the system administrator.</div>
+<br>
+<div>They can no longer be viewed nor modified in the <a href="%1$s">configuration editor</a>:</div>
+<div>%2$s</div>~~',
+	'UI:WelcomePopup:Message:324_02_SensitiveConfigAvailable_AdminOnly:Title' => 'Separate administration of sensitive configuration~~',
+	'UI:WelcomePopup:Message:324_02_SensitiveConfigAvailable_AdminOnly:Description' => '<div>The sensitive parameters of the configuration (passwords, keys, certificates...) can now be stored in a dedicated file managed by the system administrator, outside of the <a href="%1$s">configuration editor</a>.</div>
+<br>
+<div>This mode is not enabled on this instance: the configuration behaves as before. Contact your system administrator to organize the switch.</div>~~',
 ]);

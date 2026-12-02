@@ -1,0 +1,112 @@
+<?php
+
+/*
+ * @copyright   Copyright (C) 2010-2026 Combodo SAS
+ * @license     http://opensource.org/licenses/AGPL-3.0
+ */
+
+namespace Combodo\iTop\Test\UnitTest\Sources\Application\WelcomePopup\Provider;
+
+use Combodo\iTop\Application\WelcomePopup\Provider\SensitiveConfigProvider;
+use Combodo\iTop\Core\Config\Sensitive\SensitiveConfigStore;
+use Combodo\iTop\Test\UnitTest\Core\SensitiveConfig\SensitiveConfigLocalFileTrait;
+use Combodo\iTop\Test\UnitTest\ItopDataTestCase;
+use UserRights;
+use utils;
+
+require_once dirname(__DIR__, 4).'/core/SensitiveConfig/SensitiveConfigLocalFileTrait.php';
+
+/** @since 3.2.4 N°10293 */
+class SensitiveConfigProviderTest extends ItopDataTestCase
+{
+	use SensitiveConfigLocalFileTrait;
+
+	/** @since 3.2.4 N°10293 */
+	private string $sRoot;
+
+	/** @since 3.2.4 N°10293 */
+	protected function setUp(): void
+	{
+		parent::setUp();
+		$this->sRoot = sys_get_temp_dir().'/itop-welcome-popup-'.bin2hex(random_bytes(6));
+		mkdir($this->sRoot.'/'.utils::GetCurrentEnvironment(), 0700, true);
+		$this->SetInstanceSensitiveConfigPath($this->sRoot);
+	}
+
+	/** @since 3.2.4 N°10293 */
+	protected function tearDown(): void
+	{
+		$this->RestoreInstanceLocalFile();
+		@unlink($this->GetStorePath());
+		rmdir($this->sRoot.'/'.utils::GetCurrentEnvironment());
+		rmdir($this->sRoot);
+		parent::tearDown();
+	}
+
+	/** @since 3.2.4 N°10293 */
+	private function GetStorePath(): string
+	{
+		return $this->sRoot.'/'.utils::GetCurrentEnvironment().'/'.SensitiveConfigStore::FILE_NAME;
+	}
+
+	/** @since 3.2.4 N°10293 */
+	private function MakeProvider(bool $bIsConfigEditorAllowed): SensitiveConfigProvider
+	{
+		return new class ($bIsConfigEditorAllowed) extends SensitiveConfigProvider {
+			public function __construct(private readonly bool $bAllowed)
+			{
+			}
+
+			protected function IsConfigEditorAllowed(): bool
+			{
+				return $this->bAllowed;
+			}
+		};
+	}
+
+	/** @since 3.2.4 N°10293 */
+	public function testNoMessageWhenTheConfigEditorIsNotAllowed(): void
+	{
+		file_put_contents($this->GetStorePath(), "db_pwd: WITNESS_SECRET\n");
+		$this->assertSame([], $this->MakeProvider(false)->GetMessages());
+	}
+
+	/** @since 3.2.4 N°10293 */
+	public function testAvailabilityMessageWhenTheStoreIsNotActive(): void
+	{
+		$aMessages = $this->MakeProvider(true)->GetMessages();
+		$this->assertCount(1, $aMessages);
+		$this->assertSame(SensitiveConfigProvider::MESSAGE_ID_AVAILABLE, $aMessages[0]->GetID());
+		$this->assertStringContainsString('itop-config/config.php', $aMessages[0]->GetDescription());
+	}
+
+	/** @since 3.2.4 N°10293 */
+	public function testActiveMessageNeverDisplaysValues(): void
+	{
+		file_put_contents($this->GetStorePath(), "db_pwd: WITNESS_SECRET\n");
+		$aMessages = $this->MakeProvider(true)->GetMessages();
+		$this->assertCount(1, $aMessages);
+		$this->assertSame(SensitiveConfigProvider::MESSAGE_ID_ACTIVE, $aMessages[0]->GetID());
+		$this->assertStringNotContainsString('WITNESS', $aMessages[0]->GetDescription());
+	}
+
+	/** @since 3.2.4 N°10293 */
+	public function testNoMessageWhenTheLocationIsInvalid(): void
+	{
+		$this->SetInstanceSensitiveConfigPath('relative/path');
+		$this->assertSame([], $this->MakeProvider(true)->GetMessages());
+	}
+
+	/** @since 3.2.4 N°10293 */
+	public function testConfigEditorAccessFollowsTheMenuRights(): void
+	{
+		$oProvider = new SensitiveConfigProvider();
+		$oUser = $this->CreateContactlessUser('admin-'.uniqid(), self::$aURP_Profiles['Administrator'], 'Abcd1234@xyz!');
+		UserRights::Login($oUser->Get('login'));
+		$this->assertTrue($this->InvokeNonPublicMethod(SensitiveConfigProvider::class, 'IsConfigEditorAllowed', $oProvider, []));
+
+		$oUser = $this->CreateContactlessUser('agent-'.uniqid(), self::$aURP_Profiles['Service Desk Agent'], 'Abcd1234@xyz!');
+		UserRights::Login($oUser->Get('login'));
+		$this->assertFalse($this->InvokeNonPublicMethod(SensitiveConfigProvider::class, 'IsConfigEditorAllowed', $oProvider, []));
+	}
+}

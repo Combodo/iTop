@@ -217,4 +217,40 @@ class SensitiveConfigStoreTest extends ItopTestCase
 		$oStore->Initialize(['db_pwd' => 'pwd']);
 		$this->assertTrue($oStore->IsActive());
 	}
+
+	/** @since 3.2.4 N°10293 */
+	public function testCanBeInitializedInWritableDirectory(): void
+	{
+		$this->assertTrue($this->CreateStore(null)->CanBeInitialized());
+	}
+
+	/** @since 3.2.4 N°10293 */
+	public function testCanBeInitializedWhenParentDirectoriesMustBeCreated(): void
+	{
+		$oStore = new SensitiveConfigStore($this->sFixtureDir.'/root/production/'.SensitiveConfigStore::FILE_NAME);
+		$this->assertTrue($oStore->CanBeInitialized());
+		$this->assertSame(['.', '..'], scandir($this->sFixtureDir), 'The check never creates directories');
+	}
+
+	/** @since 3.2.4 N°10293 */
+	public function testCannotBeInitializedWhenTheFileExists(): void
+	{
+		$this->assertFalse($this->CreateStore("db_pwd: pwd\n")->CanBeInitialized());
+	}
+
+	/** @since 3.2.4 N°10293 */
+	public function testCannotBeInitializedInReadOnlyDirectory(): void
+	{
+		$sDir = $this->sFixtureDir.'/readonly';
+		mkdir($sDir, 0500);
+		try {
+			// Permissions are not enforced for root nor on Windows: the result follows the actual writability
+			$bExpected = is_writable($sDir);
+			$this->assertSame($bExpected, (new SensitiveConfigStore($sDir.'/production/'.SensitiveConfigStore::FILE_NAME))->CanBeInitialized());
+			$this->assertSame($bExpected, (new SensitiveConfigStore($sDir.'/'.SensitiveConfigStore::FILE_NAME))->CanBeInitialized());
+		} finally {
+			chmod($sDir, 0700);
+			rmdir($sDir);
+		}
+	}
 }

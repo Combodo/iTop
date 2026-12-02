@@ -80,10 +80,12 @@ function CheckAsyncTasksRetryConfig(Config $oTempConfig, iTopWebPage $oP)
 
 /**
  * @param \Exception $e
+ * @param string $sErrorComplement HTML appended to error messages
  *
  * @return \Combodo\iTop\Application\UI\Base\Component\Alert\Alert
+ * @since 3.2.4 N°10293 $sErrorComplement
  */
-function GetAlertFromException(Exception $e): Alert
+function GetAlertFromException(Exception $e, string $sErrorComplement = ''): Alert
 {
 	switch ($e->getCode()) {
 		case CONFIG_WARNING:
@@ -94,7 +96,7 @@ function GetAlertFromException(Exception $e): Alert
 			break;
 		case CONFIG_ERROR:
 		default:
-			$oAlert = AlertUIBlockFactory::MakeForDanger('', $e->getMessage());
+			$oAlert = AlertUIBlockFactory::MakeForDanger('', $e->getMessage().$sErrorComplement);
 	}
 
 	return $oAlert;
@@ -108,6 +110,17 @@ function GetAlertFromException(Exception $e): Alert
 function FormatSensitiveKeys(array $aKeys): string
 {
 	return utils::EscapeHtml(implode(', ', $aKeys));
+}
+
+/**
+ * @param string[] $aKeys parameter names (never values)
+ *
+ * @return string one parameter per line
+ * @since 3.2.4 N°10293
+ */
+function FormatSensitiveKeysAsLines(array $aKeys): string
+{
+	return implode('', array_map(static fn (string $sKey): string => '<br>'.utils::EscapeHtml($sKey), $aKeys));
 }
 
 /////////////////////////////////////////////////////////////////////
@@ -151,7 +164,15 @@ try {
 	$aShadowedKeys = [];
 	if ($bSensitiveStoreActive) {
 		$oCurrentConfig = new Config($sConfigFile, true, $oSensitiveStore);
-		$oP->AddUiBlock(AlertUIBlockFactory::MakeForInformation('', Dict::Format('config-sensitive-managed-by-sysadmin', FormatSensitiveKeys($oCurrentConfig->GetSensitiveKeys()))));
+		$oP->AddUiBlock(
+			AlertUIBlockFactory::MakeForInformation(
+				Dict::S('config-sensitive-managed-by-sysadmin-title'),
+				Dict::Format('config-sensitive-managed-by-sysadmin', FormatSensitiveKeysAsLines($oCurrentConfig->GetSensitiveKeys()))
+			)
+				->SetIsCollapsible(true)
+				->SetOpenedByDefault(false)
+				->SetIsClosable(false)
+		);
 		$aDeclassifiedKeys = $oCurrentConfig->GetDeclassifiedKeysInSensitiveStore();
 		if (count($aDeclassifiedKeys) > 0) {
 			$oP->AddUiBlock(AlertUIBlockFactory::MakeForWarning('', Dict::Format('config-sensitive-declassified-in-store', FormatSensitiveKeys($aDeclassifiedKeys), utils::EscapeHtml(utils::GetCurrentEnvironment()))));
@@ -252,7 +273,8 @@ try {
 			$aShadowedKeys = [];
 		}
 	} catch (Exception $e) {
-		$oAlert = GetAlertFromException($e);
+		// N°10293: remind that sensitive parameters are set elsewhere, without disclosing the location
+		$oAlert = GetAlertFromException($e, $bSensitiveStoreActive ? '<br>'.Dict::S('config-sensitive-separate-file') : '');
 		$oP->AddUiBlock($oAlert);
 	}
 

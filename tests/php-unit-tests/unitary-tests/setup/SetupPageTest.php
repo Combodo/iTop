@@ -95,7 +95,8 @@ class SetupPageTest extends TestCase
 		$oPage->AddSensitiveConfigInformation($sMode, $sEnvironment);
 		$this->assertInstanceOf(Alert::class, $oNotice);
 		$this->assertSame(Alert::ENUM_COLOR_SCHEME_INFORMATION, $oNotice->GetColor());
-		$this->assertTrue($oNotice->IsOpenedByDefault());
+		$this->assertTrue($oNotice->IsCollapsible());
+		$this->assertFalse($oNotice->IsOpenedByDefault());
 		$aSubBlocks = array_values($oNotice->GetSubBlocks());
 		$this->assertCount(1, $aSubBlocks);
 		$this->assertInstanceOf(Html::class, $aSubBlocks[0]);
@@ -173,21 +174,59 @@ class SetupPageTest extends TestCase
 			$this->assertStringContainsString('%1$s', $aEntries['Setup:SensitiveConfig:Parameters'], $sFile);
 			$this->assertStringContainsString('%1$s', $aEntries['Setup:SensitiveConfig:Path'], $sFile);
 			$this->assertStringContainsString('--fix --env=%1$s', $aEntries['Setup:SensitiveConfig:Activation'], $sFile);
+			$this->assertStringContainsString('%1$s', $aEntries['Setup:SensitiveConfig:Check:NotWritable'], $sFile);
+			$this->assertStringContainsString('--fix --env=%2$s', $aEntries['Setup:SensitiveConfig:Check:NotWritable'], $sFile);
 		}
 	}
 
 	/** @since 3.2.4 N°10293 */
-	public function testSummaryAndCompletionBothDisplayTheNotice(): void
+	public function testAddSensitiveConfigInformationWithInvalidLocationDisplaysAWarning(): void
+	{
+		$this->SetInstanceSensitiveConfigPath('relative/path');
+		$oNotice = null;
+		$oPage = $this->getMockBuilder(SetupPage::class)->disableOriginalConstructor()->onlyMethods(['AddUiBlock'])->getMock();
+		$oPage->expects($this->once())->method('AddUiBlock')->willReturnCallback(static function (Alert $oAlert) use (&$oNotice): Alert {
+			$oNotice = $oAlert;
+			return $oAlert;
+		});
+		$oPage->AddSensitiveConfigInformation('upgrade');
+		$this->assertSame(Alert::ENUM_COLOR_SCHEME_WARNING, $oNotice->GetColor());
+		$this->assertStringContainsString('absolute path', array_values($oNotice->GetSubBlocks())[0]->GetHtml());
+	}
+
+	/**
+	 * @return array<string, string[]> step class => first argument of each AddSensitiveConfigInformation() call in Display()
+	 * @since 3.2.4 N°10293
+	 */
+	private function GetNoticeCallsByStep(): array
 	{
 		$aNodes = (new ParserFactory())->create(ParserFactory::PREFER_PHP7)->parse(file_get_contents(APPROOT.'setup/wizardsteps.class.inc.php'));
 		$oFinder = new NodeFinder();
-		foreach (['WizStepSummary', 'WizStepDone'] as $sClass) {
-			$oClass = $oFinder->findFirst($aNodes, static fn (Node $oNode): bool =>
-				$oNode instanceof Node\Stmt\Class_ && $oNode->name->toString() === $sClass);
-			$aCalls = $oFinder->find($oClass->getMethod('Display'), static fn (Node $oNode): bool =>
+		$aCallsByStep = [];
+		foreach ($oFinder->findInstanceOf($aNodes, Node\Stmt\Class_::class) as $oClass) {
+			$oDisplay = $oClass->getMethod('Display');
+			if ($oDisplay === null) {
+				continue;
+			}
+			$aCalls = $oFinder->find($oDisplay, static fn (Node $oNode): bool =>
 				$oNode instanceof Node\Expr\MethodCall && $oNode->name instanceof Node\Identifier
 				&& $oNode->name->toString() === 'AddSensitiveConfigInformation');
-			$this->assertCount(1, $aCalls, $sClass);
+			foreach ($aCalls as $oCall) {
+				$oArg = $oCall->getArgs()[0]->value;
+				$aCallsByStep[$oClass->name->toString()][] = ($oArg instanceof Node\Scalar\String_) ? $oArg->value : 'dynamic';
+			}
 		}
+
+		return $aCallsByStep;
+	}
+
+	/** @since 3.2.4 N°10293 */
+	public function testUpgradeIsInformedOnTheUpgradeInformationAndInstallationOnTheLastScreen(): void
+	{
+		$this->assertSame([
+			'WizStepDetectedInfo' => ['upgrade'],
+			'WizStepSummary' => ['dynamic'],
+			'WizStepDone' => ['install'],
+		], $this->GetNoticeCallsByStep());
 	}
 }

@@ -40,6 +40,7 @@
  * WizStepDone
  */
 
+use Combodo\iTop\Application\UI\Base\Component\Alert\AlertUIBlockFactory;
 use Combodo\iTop\Application\WebPage\WebPage;
 
 require_once(APPROOT.'setup/setuputils.class.inc.php');
@@ -99,7 +100,8 @@ class WizStepWelcome extends WizardStep
 EOF
 		);
 		$oPage->add('<h1>'.ITOP_APPLICATION.' Installation Wizard</h1>');
-		$aResults = SetupUtils::CheckPhpAndExtensions();
+		// N°10293: warn when the sensitive configuration file cannot be created
+		$aResults = array_merge(SetupUtils::CheckPhpAndExtensions(), SetupUtils::CheckSensitiveConfigStore());
 		$this->bCanMoveForward = true;
 		$aInfo = [];
 		$aWarnings = [];
@@ -196,6 +198,7 @@ class WizStepInstallOrUpgrade extends WizardStep
 		$this->oWizard->SaveParameter('db_backup_path', '');
 		$this->oWizard->SaveParameter('db_tls_enabled', false);
 		$this->oWizard->SaveParameter('db_tls_ca', '');
+		$this->oWizard->SetParameter(Parameters::DB_FROM_SENSITIVE_CONFIG, '');
 
 		if ($sInstallMode == 'install') {
 			$this->oWizard->SetParameter('install_mode', 'install');
@@ -206,11 +209,20 @@ class WizStepInstallOrUpgrade extends WizardStep
 		} else {
 			$this->oWizard->SetParameter('install_mode', 'upgrade');
 			$sNextStep = 'WizStepDetectedInfo';
+			if (SetupUtils::IsDBManagedBySensitiveConfig($this->oWizard->GetParameter('previous_version_dir', ''))) {
+				// N°10293: managed by the system administrator, read on the server side and never kept in the wizard's context
+				$this->oWizard->SetParameter(Parameters::DB_FROM_SENSITIVE_CONFIG, '1');
+				foreach (['db_server', 'db_user', 'db_pwd', 'db_name', 'db_prefix', 'db_tls_ca'] as $sParamCode) {
+					$this->oWizard->SetParameter($sParamCode, '');
+				}
+				$this->oWizard->SetParameter('db_tls_enabled', false);
+			}
 
 		}
 		return ['class' => $sNextStep, 'state' => ''];
 	}
 
+	/** @since 3.2.4 N°10293 Database parameters managed by the system administrator are not displayed */
 	public function Display(WebPage $oPage)
 	{
 		$sInstallMode = $this->oWizard->GetParameter('install_mode', '');
@@ -247,6 +259,7 @@ class WizStepInstallOrUpgrade extends WizardStep
 			}
 		}
 		$sPreviousVersionDir = $this->oWizard->GetParameter('previous_version_dir', $sPreviousVersionDir);
+		$bDBFromSensitiveConfig = SetupUtils::IsDBManagedBySensitiveConfig($sPreviousVersionDir);
 
 		$sUpgradeInfoStyle = '';
 		if ($sInstallMode == 'install') {
@@ -268,18 +281,25 @@ class WizStepInstallOrUpgrade extends WizardStep
 HTML
 		);
 
-		SetupUtils::DisplayDBParameters(
-			$oPage,
-			false,
-			$sDBServer,
-			$sDBUser,
-			$sDBPwd,
-			$sDBName,
-			$sDBPrefix,
-			$sTlsEnabled,
-			$sTlsCA,
-			null
-		);
+		if ($bDBFromSensitiveConfig) {
+			// N°10293: never send the database parameters to the browser, they are read on the server side
+			SetupUtils::LoadSetupDictionaryEntries();
+			$oPage->add('<input type="hidden" id="'.Parameters::DB_FROM_SENSITIVE_CONFIG.'" value="1"/>');
+			$oPage->AddUiBlock(AlertUIBlockFactory::MakeForInformation('', Dict::S('Setup:SensitiveConfig:DBParameters')));
+		} else {
+			SetupUtils::DisplayDBParameters(
+				$oPage,
+				false,
+				$sDBServer,
+				$sDBUser,
+				$sDBPwd,
+				$sDBName,
+				$sDBPrefix,
+				$sTlsEnabled,
+				$sTlsCA,
+				null
+			);
+		}
 
 		$aBackupChecks = SetupUtils::CheckBackupPrerequisites($sDBBackupPath, $sMySQLBinDir);
 		$bCanBackup = true;
@@ -326,6 +346,10 @@ JS
 		switch ($sCode) {
 			case 'check_path':
 				$sPreviousVersionDir = $aParameters['previous_version_dir'];
+				if (SetupUtils::IsDBManagedBySensitiveConfig($sPreviousVersionDir)) {
+					// N°10293: never send the database parameters to the browser
+					break;
+				}
 				$aPreviousInstance = SetupUtils::GetPreviousInstance($sPreviousVersionDir);
 				if ($aPreviousInstance['found']) {
 					$sDBServer = utils::EscapeHtml($aPreviousInstance['db_server']);
@@ -379,6 +403,11 @@ EOF
 	{
 		return
 <<<EOF
+		if ($("#db_from_sensitive_config").length > 0)
+		{
+			// N°10293: the database parameters of the upgrade are read on the server side, there is no field to check
+			return true;
+		}
 		if ($("#radio_install").prop("checked"))
 		{
 			ValidateField("db_name", false);
@@ -454,9 +483,11 @@ class WizStepDetectedInfo extends WizardStep
 	 * @param WebPage $oPage
 	 *
 	 * @throws Exception
+	 * @since 3.2.4 N°10293 Inform about sensitive configuration before an upgrade (a new installation is informed on the last screen)
 	 */
 	public function Display(WebPage $oPage)
 	{
+		$oPage->AddSensitiveConfigInformation('upgrade');
 		$oPage->add_style(
 			<<<EOF
 #changes_summary {
@@ -603,13 +634,15 @@ HTML
 EOF
 			);
 
+			// N°10293: read on the server side when managed by the system administrator
+			$aDBParams = $this->oWizard->GetParamForConfigArray();
 			$oMutex = new iTopMutex(
-				'cron'.$this->oWizard->GetParameter('db_name', '').$this->oWizard->GetParameter('db_prefix', ''),
-				$this->oWizard->GetParameter('db_server', ''),
-				$this->oWizard->GetParameter('db_user', ''),
-				$this->oWizard->GetParameter('db_pwd', ''),
-				$this->oWizard->GetParameter('db_tls_enabled', ''),
-				$this->oWizard->GetParameter('db_tls_ca', '')
+				'cron'.$aDBParams['db_name'].$aDBParams['db_prefix'],
+				$aDBParams['db_server'],
+				$aDBParams['db_user'],
+				$aDBParams['db_pwd'],
+				$aDBParams['db_tls_enabled'],
+				$aDBParams['db_tls_ca']
 			);
 			if ($oMutex->IsLocked()) {
 				$oPage->add('<div class="message">'.ITOP_APPLICATION.' cron process is being executed on the target database. '.ITOP_APPLICATION.' cron process will be stopped during the setup execution.</div>');
@@ -2093,29 +2126,40 @@ class WizStepSummary extends WizardStep
 		$sMode = $aInstallParams['mode'];
 		$oPage->AddSensitiveConfigInformation($sMode, $aInstallParams['target_env']);
 
+		$bDBFromSensitiveConfig = !empty($aInstallParams['database'][Parameters::DB_FROM_SENSITIVE_CONFIG]);
 		$sDestination = ITOP_APPLICATION.(($sMode == 'install') ? ' version '.ITOP_VERSION.' is about to be installed ' : ' is about to be upgraded ');
 		$sDBDescription = ' <b>existing</b> database <b>'.$aInstallParams['database']['name'].'</b>';
 		if (($sMode == 'install') && ($this->oWizard->GetParameter('create_db') == 'yes')) {
 			$sDBDescription = ' <b>new</b> database <b>'.$aInstallParams['database']['name'].'</b>';
 		}
-		$sDestination .= 'into the '.$sDBDescription.' on the server <b>'.$aInstallParams['database']['server'].'</b>.';
+		if ($bDBFromSensitiveConfig) {
+			// N°10293: the database parameters are not displayed
+			$sDestination .= 'into the existing database.';
+		} else {
+			$sDestination .= 'into the '.$sDBDescription.' on the server <b>'.$aInstallParams['database']['server'].'</b>.';
+		}
 		$oPage->add('<h2>'.$sDestination.'</h2>');
 
 		$oPage->add('<fieldset id="summary"><legend>Installation Parameters</legend>');
 		$oPage->add('<div id="params_summary">');
 		$oPage->add('<div class="closed"><span class="title ibo-setup-summary-title">Database Parameters</span><ul>');
-		$oPage->add('<li>Server Name: '.$aInstallParams['database']['server'].'</li>');
-		$oPage->add('<li>DB User Name: '.$aInstallParams['database']['user'].'</li>');
-		$oPage->add('<li>DB user password: ***</li>');
-		if (($sMode == 'install') && ($this->oWizard->GetParameter('create_db') == 'yes')) {
-			$oPage->add('<li>Database Name: '.$aInstallParams['database']['name'].' (will be created)</li>');
+		if ($bDBFromSensitiveConfig) {
+			SetupUtils::LoadSetupDictionaryEntries();
+			$oPage->add('<li>'.Dict::S('Setup:SensitiveConfig:DBParameters').'</li>');
 		} else {
-			$oPage->add('<li>Database Name: '.$aInstallParams['database']['name'].'</li>');
-		}
-		if ($aInstallParams['database']['prefix'] != '') {
-			$oPage->add('<li>Prefix for the '.ITOP_APPLICATION.' tables: '.$aInstallParams['database']['prefix'].'</li>');
-		} else {
-			$oPage->add('<li>Prefix for the '.ITOP_APPLICATION.' tables: none</li>');
+			$oPage->add('<li>Server Name: '.$aInstallParams['database']['server'].'</li>');
+			$oPage->add('<li>DB User Name: '.$aInstallParams['database']['user'].'</li>');
+			$oPage->add('<li>DB user password: ***</li>');
+			if (($sMode == 'install') && ($this->oWizard->GetParameter('create_db') == 'yes')) {
+				$oPage->add('<li>Database Name: '.$aInstallParams['database']['name'].' (will be created)</li>');
+			} else {
+				$oPage->add('<li>Database Name: '.$aInstallParams['database']['name'].'</li>');
+			}
+			if ($aInstallParams['database']['prefix'] != '') {
+				$oPage->add('<li>Prefix for the '.ITOP_APPLICATION.' tables: '.$aInstallParams['database']['prefix'].'</li>');
+			} else {
+				$oPage->add('<li>Prefix for the '.ITOP_APPLICATION.' tables: none</li>');
+			}
 		}
 		$oPage->add('</ul></div>');
 
@@ -2258,15 +2302,18 @@ JS
 			'extensions_dir' => 'extensions',
 			'target_env' => 'production',
 			'workspace_dir' => '',
-			'database' =>  [
-				'server' => $this->oWizard->GetParameter('db_server'),
-				'user' => $this->oWizard->GetParameter('db_user'),
-				'pwd' => $this->oWizard->GetParameter('db_pwd'),
-				'name' => $sDBName,
-				'db_tls_enabled' => $this->oWizard->GetParameter('db_tls_enabled'),
-				'db_tls_ca' => $this->oWizard->GetParameter('db_tls_ca'),
-				'prefix' => $this->oWizard->GetParameter('db_prefix'),
-			],
+			'database' => $this->oWizard->IsDBManagedBySensitiveConfig()
+				// N°10293: these parameters are sent to the browser, the installer reads the actual ones on the server side
+				? ['server' => '', 'user' => '', 'pwd' => '', 'name' => '', 'db_tls_enabled' => false, 'db_tls_ca' => '', 'prefix' => '', Parameters::DB_FROM_SENSITIVE_CONFIG => true]
+				: [
+					'server' => $this->oWizard->GetParameter('db_server'),
+					'user' => $this->oWizard->GetParameter('db_user'),
+					'pwd' => $this->oWizard->GetParameter('db_pwd'),
+					'name' => $sDBName,
+					'db_tls_enabled' => $this->oWizard->GetParameter('db_tls_enabled'),
+					'db_tls_ca' => $this->oWizard->GetParameter('db_tls_ca'),
+					'prefix' => $this->oWizard->GetParameter('db_prefix'),
+				],
 			'url' => $this->oWizard->GetParameter('application_url'),
 			'graphviz_path' => $this->oWizard->GetParameter('graphviz_path'),
 			'admin_account' =>  [
@@ -2379,10 +2426,13 @@ class WizStepDone extends WizardStep
 		return ['class' => '', 'state' => ''];
 	}
 
-	/** @since 3.2.4 N°10293 Remind about sensitive configuration after installation */
+	/** @since 3.2.4 N°10293 Remind about sensitive configuration after a new installation (upgrades are informed on the upgrade information screen) */
 	public function Display(WebPage $oPage)
 	{
-		$oPage->AddSensitiveConfigInformation($this->oWizard->GetParameter('install_mode', 'install'));
+		// Only for a new installation: an explicit install mode, without going through the upgrade information screen
+		if (($this->oWizard->GetParameter('install_mode', '') === 'install') && ($this->oWizard->GetParameter('mode', '') !== 'upgrade')) {
+			$oPage->AddSensitiveConfigInformation('install');
+		}
 		// Check if there are some manual steps required:
 		$aManualSteps = [];
 		$aAvailableModules = SetupUtils::AnalyzeInstallation($this->oWizard);

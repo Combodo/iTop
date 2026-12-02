@@ -2,8 +2,15 @@
 
 namespace Combodo\iTop\Test\UnitTest\Setup;
 
+use CheckResult;
+use Combodo\iTop\Core\Config\Sensitive\SensitiveConfigStore;
+use Combodo\iTop\Test\UnitTest\Core\SensitiveConfig\SensitiveConfigLocalFileTrait;
 use Combodo\iTop\Test\UnitTest\ItopTestCase;
+use Dict;
+use ReflectionProperty;
 use SetupUtils;
+
+require_once dirname(__DIR__).'/core/SensitiveConfig/SensitiveConfigLocalFileTrait.php';
 
 /**
  * Class SetupUtilsTest
@@ -15,6 +22,8 @@ use SetupUtils;
  */
 class SetupUtilsTest extends ItopTestCase
 {
+	use SensitiveConfigLocalFileTrait;
+
 	public const ERROR = 0;
 	public const WARNING = 1;
 	public const INFO = 2;
@@ -145,5 +154,95 @@ class SetupUtilsTest extends ItopTestCase
 				"SetupUtils::PHP_MIN_VERSION ($sPHPMinVersion) and SetupUtils::PHP_NOT_VALIDATED_VERSION ($sPHPNotValidatedVersion) is not equals composer.json > require > php ($sComposerRequirePhp)"
 			);
 		}
+	}
+
+	/**
+	 * @param callable(string $sRoot): void $fnTest
+	 *
+	 * @since 3.2.4 N°10293
+	 */
+	private function RunWithSensitiveConfigRoot(callable $fnTest): void
+	{
+		$aDictState = [];
+		foreach (['m_aData', 'm_aLanguages', 'm_sDefaultLanguage', 'm_sCurrentLanguage'] as $sProperty) {
+			$oProperty = new ReflectionProperty(Dict::class, $sProperty);
+			$oProperty->setAccessible(true);
+			$aDictState[$sProperty] = $oProperty->getValue();
+		}
+		$sRoot = sys_get_temp_dir().'/itop-setup-check-'.bin2hex(random_bytes(6));
+		mkdir($sRoot, 0700);
+		try {
+			$fnTest($sRoot);
+		} finally {
+			$this->RestoreInstanceLocalFile();
+			foreach ($aDictState as $sProperty => $value) {
+				$oProperty = new ReflectionProperty(Dict::class, $sProperty);
+				$oProperty->setAccessible(true);
+				$oProperty->setValue(null, $value);
+			}
+			@unlink($sRoot.'/production/'.SensitiveConfigStore::FILE_NAME);
+			@chmod($sRoot, 0700);
+			@rmdir($sRoot.'/production');
+			rmdir($sRoot);
+		}
+	}
+
+	/** @since 3.2.4 N°10293 */
+	public function testCheckSensitiveConfigStoreIsInfoWhenTheFileCanBeCreated(): void
+	{
+		$this->RunWithSensitiveConfigRoot(function (string $sRoot): void {
+			$this->SetInstanceSensitiveConfigPath($sRoot);
+			$aResults = SetupUtils::CheckSensitiveConfigStore();
+			$this->assertCount(1, $aResults);
+			$this->assertSame(CheckResult::INFO, $aResults[0]->iSeverity);
+			$this->assertStringContainsString($sRoot.'/production/'.SensitiveConfigStore::FILE_NAME, $aResults[0]->sLabel);
+			$this->assertStringContainsString('can be created', $aResults[0]->sLabel);
+			$this->assertSame(['.', '..'], scandir($sRoot), 'The check never creates anything');
+		});
+	}
+
+	/** @since 3.2.4 N°10293 */
+	public function testCheckSensitiveConfigStoreIsInfoWhenTheFileExists(): void
+	{
+		$this->RunWithSensitiveConfigRoot(function (string $sRoot): void {
+			$this->SetInstanceSensitiveConfigPath($sRoot);
+			mkdir($sRoot.'/production', 0700);
+			file_put_contents($sRoot.'/production/'.SensitiveConfigStore::FILE_NAME, "db_pwd: WITNESS_SECRET\n");
+			$aResults = SetupUtils::CheckSensitiveConfigStore();
+			$this->assertSame(CheckResult::INFO, $aResults[0]->iSeverity);
+			$this->assertStringContainsString('exists', $aResults[0]->sLabel);
+			$this->assertStringNotContainsString('WITNESS', $aResults[0]->sLabel);
+		});
+	}
+
+	/** @since 3.2.4 N°10293 */
+	public function testCheckSensitiveConfigStoreIsWarningWhenTheFileCannotBeWritten(): void
+	{
+		$this->RunWithSensitiveConfigRoot(function (string $sRoot): void {
+			$this->SetInstanceSensitiveConfigPath($sRoot);
+			chmod($sRoot, 0500);
+			if (is_writable($sRoot)) {
+				// Permissions are not enforced (root, Windows): nothing to warn about
+				$this->assertSame(CheckResult::INFO, SetupUtils::CheckSensitiveConfigStore()[0]->iSeverity);
+				return;
+			}
+			$aResults = SetupUtils::CheckSensitiveConfigStore('test_env');
+			$this->assertCount(1, $aResults);
+			$this->assertSame(CheckResult::WARNING, $aResults[0]->iSeverity);
+			$this->assertStringContainsString($sRoot.'/test_env/'.SensitiveConfigStore::FILE_NAME, $aResults[0]->sLabel);
+			$this->assertStringContainsString('--fix --env=test_env', $aResults[0]->sLabel);
+		});
+	}
+
+	/** @since 3.2.4 N°10293 */
+	public function testCheckSensitiveConfigStoreIsWarningWhenTheLocationIsInvalid(): void
+	{
+		$this->RunWithSensitiveConfigRoot(function (string $sRoot): void {
+			$this->SetInstanceSensitiveConfigPath('relative/path');
+			$aResults = SetupUtils::CheckSensitiveConfigStore();
+			$this->assertCount(1, $aResults);
+			$this->assertSame(CheckResult::WARNING, $aResults[0]->iSeverity);
+			$this->assertStringContainsString('absolute path', $aResults[0]->sLabel);
+		});
 	}
 }

@@ -95,12 +95,15 @@ class SetupPage extends NiceWebPage
 	 */
 	public function AddSensitiveConfigInformation(string $sInstallMode, string $sEnvironment = 'production'): void
 	{
-		require_once APPROOT.'core/dict.class.inc.php';
-		// Setup has no compiled dictionaries on a new installation and its interface is in English.
-		$aEntries = require APPROOT.'dictionaries/en.dictionary.itop.setup.php';
-		Dict::SetEntries('EN US', array_merge(Dict::ExportEntries(''), $aEntries));
+		SetupUtils::LoadSetupDictionaryEntries();
 
-		$oStore = SensitiveConfigStore::ForEnvironment($sEnvironment);
+		try {
+			$oStore = SensitiveConfigStore::ForEnvironment($sEnvironment);
+		} catch (ConfigException $e) {
+			// Invalid location in the local file: inform instead of blocking the wizard (the message holds names only, never values)
+			$this->AddUiBlock(AlertUIBlockFactory::MakeForWarning(Dict::S('Setup:SensitiveConfig:Title'), Dict::Format('Setup:SensitiveConfig:Check:InvalidLocation', utils::EscapeHtml($e->getMessage()))));
+			return;
+		}
 		$oDefaults = new Config(null, false);
 		$oParameters = SensitiveParameters::FromLocalFile($oDefaults->GetCoreSensitiveKeys(), $oStore->GetLocalFilePath());
 		$sStatusCode = $oStore->IsActive() ? 'Setup:SensitiveConfig:Active'

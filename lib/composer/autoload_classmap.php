@@ -398,6 +398,7 @@ return array(
     'Combodo\\iTop\\Application\\WelcomePopup\\Message' => $baseDir . '/sources/Application/WelcomePopup/Message.php',
     'Combodo\\iTop\\Application\\WelcomePopup\\MessageFactory' => $baseDir . '/sources/Application/WelcomePopup/MessageFactory.php',
     'Combodo\\iTop\\Application\\WelcomePopup\\Provider\\DefaultProvider' => $baseDir . '/sources/Application/WelcomePopup/Provider/DefaultProvider.php',
+    'Combodo\\iTop\\Application\\WelcomePopup\\Provider\\SensitiveConfigProvider' => $baseDir . '/sources/Application/WelcomePopup/Provider/SensitiveConfigProvider.php',
     'Combodo\\iTop\\Application\\WelcomePopup\\WelcomePopupService' => $baseDir . '/sources/Application/WelcomePopup/WelcomePopupService.php',
     'Combodo\\iTop\\Controller\\AbstractAppController' => $baseDir . '/sources/Controller/AbstractAppController.php',
     'Combodo\\iTop\\Controller\\AbstractController' => $baseDir . '/sources/Controller/AbstractController.php',

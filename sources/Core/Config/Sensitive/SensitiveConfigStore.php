@@ -188,6 +188,31 @@ final class SensitiveConfigStore
 	}
 
 	/**
+	 * Whether {@see Initialize()} can create the file: its directory, or the closest existing parent directory when it must be created, is writable.
+	 * Reads permissions only, never the file content.
+	 *
+	 * @return bool false if the file already exists or cannot be created by the current process
+	 * @since 3.2.4 N°10293
+	 */
+	public function CanBeInitialized(): bool
+	{
+		clearstatcache();
+		if (file_exists($this->sPath)) {
+			return false;
+		}
+		$sDir = dirname($this->sPath);
+		while (!file_exists($sDir)) {
+			$sParentDir = dirname($sDir);
+			if ($sParentDir === $sDir) {
+				return false;
+			}
+			$sDir = $sParentDir;
+		}
+
+		return is_dir($sDir) && is_writable($sDir);
+	}
+
+	/**
 	 * Create the file with its initial values (setup). An existing file is never overwritten.
 	 * The file is made read-only (0440), as the config file written by the setup.
 	 *

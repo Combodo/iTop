@@ -60,4 +60,13 @@ Nous espérons que vous apprécierez cette version autant que nous avons pris pl
 <div>Grâce à la prise en charge de <b>plusieurs langues</b>, vous avez désormais un contrôle total sur l\'affichage de vos notifications.</div>
 <br>
 <div>Configurez-le dès aujourd\'hui et voyez à quel point votre processus d\'alerte peut être plus efficace !</div>',
+	'UI:WelcomePopup:Message:324_01_SensitiveConfig_AdminOnly:Title' => 'Configuration sensible gérée par l\'administrateur système',
+	'UI:WelcomePopup:Message:324_01_SensitiveConfig_AdminOnly:Description' => '<div>Les paramètres sensibles de la configuration (mots de passe, clés, certificats...) sont désormais stockés dans un fichier dédié, géré par l\'administrateur système.</div>
+<br>
+<div>Ils ne peuvent plus être consultés ni modifiés dans l\'<a href="%1$s">éditeur de configuration</a> :</div>
+<div>%2$s</div>',
+	'UI:WelcomePopup:Message:324_02_SensitiveConfigAvailable_AdminOnly:Title' => 'Administration séparée de la configuration sensible',
+	'UI:WelcomePopup:Message:324_02_SensitiveConfigAvailable_AdminOnly:Description' => '<div>Les paramètres sensibles de la configuration (mots de passe, clés, certificats...) peuvent désormais être stockés dans un fichier dédié, géré par l\'administrateur système, en dehors de l\'<a href="%1$s">éditeur de configuration</a>.</div>
+<br>
+<div>Ce mode n\'est pas activé sur cette instance : la configuration fonctionne comme avant. Contactez votre administrateur système pour organiser la bascule.</div>',
 ]);

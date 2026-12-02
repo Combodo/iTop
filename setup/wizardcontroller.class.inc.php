@@ -19,6 +19,10 @@
 use Combodo\iTop\Application\UI\Base\Component\Html\Html;
 use Combodo\iTop\Application\WebPage\WebPage;
 
+// N°10293: database parameters managed by the system administrator
+require_once APPROOT.'setup/parameters.class.inc.php';
+require_once APPROOT.'setup/setuputils.class.inc.php';
+
 /**
  * Engine for displaying the various pages of a "wizard"
  * Each "step" of the wizard must be implemented as
@@ -88,9 +92,14 @@ class WizardController
 	 * @return array Allow to update config using {@see Config::UpdateFromParams()}
 	 *
 	 * @since 3.1.0 N°2013
+	 * @since 3.2.4 N°10293 Database parameters managed by the system administrator are read on the server side
 	 */
 	public function GetParamForConfigArray(): array
 	{
+		if ($this->IsDBManagedBySensitiveConfig()) {
+			return SetupUtils::GetDBParametersFromSensitiveConfig();
+		}
+
 		/** @noinspection PhpUnnecessaryLocalVariableInspection */
 		$aParamValues = [
 			'db_server'      => $this->GetParameter('db_server', ''),
@@ -103,6 +112,19 @@ class WizardController
 		];
 
 		return $aParamValues;
+	}
+
+	/**
+	 * N°10293: the database parameters of an upgrade are managed by the system administrator, see {@see SetupUtils::IsDBManagedBySensitiveConfig()}.
+	 * They are never stored in the wizard's context, which is sent to the browser: only this marker is.
+	 * The marker is checked again on the server side, it cannot activate the mode on its own.
+	 *
+	 * @since 3.2.4 N°10293
+	 */
+	public function IsDBManagedBySensitiveConfig(): bool
+	{
+		return ($this->GetParameter(Parameters::DB_FROM_SENSITIVE_CONFIG, '') === '1')
+			&& SetupUtils::IsDBManagedBySensitiveConfig($this->GetParameter('previous_version_dir', ''));
 	}
 
 	/**

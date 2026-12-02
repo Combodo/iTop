@@ -19,6 +19,7 @@
 use Combodo\iTop\Application\Helper\Session;
 use Combodo\iTop\Application\WebPage\CLIPage;
 use Combodo\iTop\Application\WebPage\WebPage;
+use Combodo\iTop\Core\Config\Sensitive\SensitiveConfigStore;
 
 /**
  * The standardized result of any pass/fail check performed by the setup
@@ -1835,6 +1836,101 @@ JS
 		}
 
 		return false;
+	}
+
+	/**
+	 * Setup has no compiled dictionaries on a new installation and its interface is in English: load the setup entries directly.
+	 *
+	 * @since 3.2.4 N°10293
+	 */
+	public static function LoadSetupDictionaryEntries(): void
+	{
+		require_once APPROOT.'core/dict.class.inc.php';
+		$aEntries = require APPROOT.'dictionaries/en.dictionary.itop.setup.php';
+		Dict::SetEntries('EN US', array_merge(Dict::ExportEntries(''), $aEntries));
+	}
+
+	/**
+	 * With separate administration of sensitive configuration, the database parameters of an upgrade are managed by the system administrator:
+	 * they are read on the server only, from the configuration of this instance, and never sent to the browser.
+	 *
+	 * @param string $sPreviousVersionDir directory of the instance to upgrade
+	 *
+	 * @return bool true if the instance to upgrade is this one and its sensitive configuration file exists
+	 * @since 3.2.4 N°10293
+	 */
+	public static function IsDBManagedBySensitiveConfig(string $sPreviousVersionDir): bool
+	{
+		if (utils::IsNullOrEmptyString($sPreviousVersionDir)) {
+			// realpath('') would return the current directory
+			return false;
+		}
+		$sPreviousVersionRealDir = realpath($sPreviousVersionDir);
+		if (($sPreviousVersionRealDir === false) || ($sPreviousVersionRealDir !== realpath(APPROOT))) {
+			return false;
+		}
+		if (!is_file(APPCONF.'production/'.ITOP_CONFIG_FILE)) {
+			return false;
+		}
+		try {
+			return SensitiveConfigStore::ForEnvironment('production')->IsActive();
+		} catch (ConfigException $e) {
+			// Invalid location of the sensitive configuration: the classic behavior applies
+			return false;
+		}
+	}
+
+	/**
+	 * Read the database parameters of this instance on the server side, see {@see IsDBManagedBySensitiveConfig()}.
+	 * Never send the result to the browser.
+	 *
+	 * @return array{db_server: string, db_user: string, db_pwd: string, db_name: string, db_prefix: string, db_tls_enabled: bool, db_tls_ca: string}
+	 * @throws \ConfigException if the sensitive configuration is not active or cannot be read
+	 * @since 3.2.4 N°10293
+	 */
+	public static function GetDBParametersFromSensitiveConfig(): array
+	{
+		if (!static::IsDBManagedBySensitiveConfig(APPROOT)) {
+			throw new ConfigException('The database parameters are not managed in the sensitive configuration file');
+		}
+		$oConfig = new Config(APPCONF.'production/'.ITOP_CONFIG_FILE, true, SensitiveConfigStore::ForEnvironment('production'));
+
+		return [
+			'db_server' => (string)$oConfig->Get('db_host'),
+			'db_user' => (string)$oConfig->Get('db_user'),
+			'db_pwd' => (string)$oConfig->Get('db_pwd'),
+			'db_name' => (string)$oConfig->Get('db_name'),
+			'db_prefix' => (string)$oConfig->Get('db_subname'),
+			'db_tls_enabled' => (bool)$oConfig->Get('db_tls.enabled'),
+			'db_tls_ca' => (string)$oConfig->Get('db_tls.ca'),
+		];
+	}
+
+	/**
+	 * Check that the setup can create the sensitive configuration file of the environment, when it does not exist yet.
+	 * Never reads the configuration values.
+	 *
+	 * @return \CheckResult[]
+	 * @since 3.2.4 N°10293
+	 */
+	public static function CheckSensitiveConfigStore(string $sEnvironment = 'production'): array
+	{
+		static::LoadSetupDictionaryEntries();
+		try {
+			$oStore = SensitiveConfigStore::ForEnvironment($sEnvironment);
+		} catch (ConfigException $e) {
+			// The message holds names only, never values
+			return [new CheckResult(CheckResult::WARNING, Dict::Format('Setup:SensitiveConfig:Check:InvalidLocation', utils::EscapeHtml($e->getMessage())))];
+		}
+		$sPath = utils::EscapeHtml($oStore->GetPath());
+		if ($oStore->IsActive()) {
+			return [new CheckResult(CheckResult::INFO, Dict::Format('Setup:SensitiveConfig:Check:Exists', $sPath))];
+		}
+		if ($oStore->CanBeInitialized()) {
+			return [new CheckResult(CheckResult::INFO, Dict::Format('Setup:SensitiveConfig:Check:Writable', $sPath))];
+		}
+
+		return [new CheckResult(CheckResult::WARNING, Dict::Format('Setup:SensitiveConfig:Check:NotWritable', $sPath, utils::EscapeHtml($sEnvironment)))];
 	}
 
 	/**
