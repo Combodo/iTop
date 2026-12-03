@@ -25,9 +25,19 @@ require_once('../approot.inc.php');
 require_once(APPROOT.'/application/application.inc.php');
 require_once(APPROOT.'/application/startup.inc.php');
 
+// N°7924 - Deprecate SOAP API
+DeprecatedCallsLog::Warning(
+	'The webservices/soapserver.php endpoint is deprecated. Use webservices/rest.php instead.',
+	DeprecatedCallsLog::ENUM_CHANNEL_PHP_ENDPOINT
+);
+if (utils::GetConfig()->Get('security.disable_soap_deprecation') !== true) {
+	http_response_code(403);
+	exit;
+}
+
 // this file is generated dynamically with location = here
 $sWsdlUri = utils::GetAbsoluteUrlAppRoot().'webservices/itop.wsdl.php';
-$sServiceCategory = utils::ReadParam('service_category');
+$sServiceCategory = utils::ReadParam('service_category', '', false, utils::ENUM_SANITIZATION_FILTER_PARAMETER);
 if (!empty($sServiceCategory)) {
 	$sWsdlUri .= "?service_category=".$sServiceCategory;
 }
