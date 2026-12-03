@@ -26,19 +26,19 @@ class SoapServerTest extends ItopDataTestCase
 	{
 		$oConfig = new Config();
 
-		$this->assertFalse($oConfig->GetDefault('security.disable_soap_endpoint_blocking'));
-		$this->assertFalse($oConfig->Get('security.disable_soap_endpoint_blocking'));
+		$this->assertFalse($oConfig->GetDefault('security.disable_soap_deprecation'));
+		$this->assertFalse($oConfig->Get('security.disable_soap_deprecation'));
 	}
 
 	public function testSoapEndpointCanBeEnabledAndDisabled(): void
 	{
 		$oConfig = new Config();
 
-		$oConfig->Set('security.disable_soap_endpoint_blocking', true);
-		$this->assertTrue($oConfig->Get('security.disable_soap_endpoint_blocking'));
+		$oConfig->Set('security.disable_soap_deprecation', true);
+		$this->assertTrue($oConfig->Get('security.disable_soap_deprecation'));
 
-		$oConfig->Set('security.disable_soap_endpoint_blocking', false);
-		$this->assertFalse($oConfig->Get('security.disable_soap_endpoint_blocking'));
+		$oConfig->Set('security.disable_soap_deprecation', false);
+		$this->assertFalse($oConfig->Get('security.disable_soap_deprecation'));
 	}
 
 	/**
@@ -155,7 +155,7 @@ class SoapServerTest extends ItopDataTestCase
 
 	private function SetSoapEnabled(bool $bEnabled): void
 	{
-		$this->oiTopConfig->Set('security.disable_soap_endpoint_blocking', $bEnabled, 'SoapServerTest');
+		$this->oiTopConfig->Set('security.disable_soap_deprecation', $bEnabled, 'SoapServerTest');
 		$this->SaveItopConfFile();
 	}
 

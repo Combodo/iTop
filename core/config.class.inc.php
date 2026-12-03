@@ -1787,7 +1787,7 @@ class Config
 			'source_of_value'     => '',
 			'show_in_conf_sample' => false,
 		],
-		'security.disable_soap_endpoint_blocking' => [
+		'security.disable_soap_deprecation' => [
 			'type' => 'bool',
 			'description' => 'If true, the deprecated webservices/soapserver.php endpoint is no longer blocked and can be used by existing integrations. This exposes the legacy SOAP interface; migrate to the REST/JSON API instead.',
 			'default' => false,
