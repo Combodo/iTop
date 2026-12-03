@@ -55,8 +55,8 @@ $(document).ready(function()
 	// Hide tooltips when a modal is opening, otherwise it might be overlapping it
 	oBodyElem.on('show.bs.modal', '.modal', function ()
 	{
-		var $this = $(this);
-		$this.find('.tooltip.in').tooltip('hide');
+		var me = this;
+		$(me).find('.tooltip.in').tooltip('hide');
 		// Set the z-index of the modal and its backdrop in case we have several modals opened
 		let zIndex = 1050 + (10 * $('.modal:visible').length);
 
@@ -66,9 +66,9 @@ $(document).ready(function()
 				zIndex = parseInt(current_zIndex)+10;
 			}
 		});
-		$this.css('z-index', zIndex);
+		$(me).css('z-index', zIndex);
 		//Add the ability to drag and drop the pop-up
-		$this.find('.modal-dialog').draggable({
+		$(me).find('.modal-dialog').draggable({
 			handle: ".modal-header"
 		});
 		// Set the z-index of the backdrop later because it is created after the modal
