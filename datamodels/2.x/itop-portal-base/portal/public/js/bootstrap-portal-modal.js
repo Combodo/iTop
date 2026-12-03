@@ -62,6 +62,7 @@ $(document).ready(function()
 		$(me).find('.modal-dialog').draggable({
 			handle: ".modal-header"
 		});
+		
 		// Set the z-index of the modal and its backdrop in case we have several modals opened
 		let zIndex = 1050 + (10 * $('.modal:visible').length);
 
