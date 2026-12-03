@@ -26,7 +26,7 @@ require_once(APPROOT.'/application/application.inc.php');
 require_once(APPROOT.'/application/startup.inc.php');
 
 // N°7924 - Deprecate SOAP API
-DeprecatedCallsLog::Error(
+DeprecatedCallsLog::Warning(
 	'The webservices/soapserver.php endpoint is deprecated. Use webservices/rest.php instead.',
 	DeprecatedCallsLog::ENUM_CHANNEL_PHP_ENDPOINT
 );
