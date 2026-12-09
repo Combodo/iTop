@@ -2706,6 +2706,56 @@ XML
 	}
 
 	/**
+	 * @test
+	 * @covers       \ModelFactory::GetDeltaDocument
+	 */
+	public function GetDeltaDocumentReturnsDocumentAndAppliesAttributesTest()
+	{
+		$oFactory = $this->MakeVanillaModelFactory(<<<XML
+<itop_design>
+  <container>
+    <kept _alteration="added" _altered_in="test-module">value</kept>
+  </container>
+</itop_design>
+XML
+		);
+
+		$oDelta = $oFactory->GetDeltaDocument([], ['load' => 'strict']);
+
+		$this->assertInstanceOf(MFDocument::class, $oDelta);
+		$this->assertSame('strict', $oDelta->documentElement->getAttribute('load'));
+		$this->assertSame(0, (new \DOMXPath($oDelta))->query('//*[@_altered_in]')->length);
+		$this->assertSame(1, (new \DOMXPath($oDelta))->query('/itop_design/container/kept[@_delta="define"]')->length);
+	}
+
+	/**
+	 * @test
+	 * @covers       \ModelFactory::GetDeltaDocument
+	 */
+	public function GetDeltaDocumentRemovesIgnoredNodesAndAttributesTest()
+	{
+		$oFactory = $this->MakeVanillaModelFactory(<<<XML
+<itop_design>
+  <container>
+    <kept id="kept" transient="remove-me" _alteration="added"/>
+    <ignored id="ignored" _alteration="added"/>
+  </container>
+</itop_design>
+XML
+		);
+
+		$oDelta = $oFactory->GetDeltaDocument([
+			'/itop_design/container/@transient',
+			'/itop_design/container/ignored',
+		]);
+		$oXPath = new \DOMXPath($oDelta);
+
+		$this->assertSame(0, $oXPath->query('/itop_design/container/@transient')->length);
+		$this->assertSame(0, $oXPath->query('/itop_design/container/ignored')->length);
+		$this->assertSame(1, $oXPath->query('/itop_design/container/kept[@_delta="define"]')->length);
+	}
+
+	/**
 	 * @return array[]
 	 */
 	public function GetDeltaProvider()
@@ -3055,6 +3105,82 @@ XML
 </itop_design>
 				',
 				],
+	  'Multiple identified children under the same parent' => [
+		'sInitialXMLInternal' => <<<XML
+<root_node>
+  <container>
+	<entry id="first" _alteration="added"/>
+	<entry id="second" _alteration="added"/>
+	<entry id="third" _alteration="added"/>
+  </container>
+</root_node>
+XML
+		,
+		'sExpectedXMLDelta'   => <<<XML
+<root_node>
+  <container>
+	<entry id="first" _delta="define"/>
+	<entry id="second" _delta="define"/>
+	<entry id="third" _delta="define"/>
+  </container>
+</root_node>
+XML
+		,
+	  ],
+	  'Distinct deep branches sharing a path' => [
+		'sInitialXMLInternal' => <<<XML
+<root_node>
+  <branch id="first">
+	<container>
+	  <entry id="one" _alteration="added"/>
+	</container>
+  </branch>
+  <branch id="second">
+	<container>
+	  <entry id="two" _alteration="added"/>
+	</container>
+  </branch>
+</root_node>
+XML
+		,
+		'sExpectedXMLDelta'   => <<<XML
+<root_node>
+  <branch id="first">
+	<container>
+	  <entry id="one" _delta="define"/>
+	</container>
+  </branch>
+  <branch id="second">
+	<container>
+	  <entry id="two" _delta="define"/>
+	</container>
+  </branch>
+</root_node>
+XML
+		,
+	  ],
+	  'Mixed identified and unidentified children' => [
+		'sInitialXMLInternal' => <<<XML
+<root_node>
+  <container>
+	<entry id="identified" _alteration="added"/>
+	<entry _alteration="added"/>
+	<entry id="another" _alteration="added"/>
+  </container>
+</root_node>
+XML
+		,
+		'sExpectedXMLDelta'   => <<<XML
+<root_node>
+  <container>
+	<entry id="identified" _delta="define"/>
+	<entry _delta="define"/>
+	<entry id="another" _delta="define"/>
+  </container>
+</root_node>
+XML
+		,
+	  ],
 		];
 	}
 

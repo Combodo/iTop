@@ -1678,16 +1678,17 @@ EOF
 	 *
 	 * @param DOMDocument $oTargetDoc  Where to attach the top of the hierarchy
 	 * @param MFElement   $oNode       The node to import with its path
+	 * @param DOMNode[]   $aChildrenByParent Cache of the parent by node id (obtained via spl_object_id) to speed up parent lookup
 	 *
 	 * @return \DOMElement|null
 	 */
-	protected function ImportNodeAndPathDelta($oTargetDoc, $oNode)
+	protected function ImportNodeAndPathDelta($oTargetDoc, $oNode, array &$aChildrenByParent = [])
 	{
 		$oParent = $oNode->parentNode;
 
 		// Recursively create the path for the parent
 		if ($oParent instanceof DOMElement) {
-			$oParentClone = $this->ImportNodeAndPathDelta($oTargetDoc, $oParent);
+			$oParentClone = $this->ImportNodeAndPathDelta($oTargetDoc, $oParent, $aChildrenByParent);
 		} else {
 			// We've reached the top let's add the node into the root recipient
 			$oParentClone = $oTargetDoc;
@@ -1702,26 +1703,37 @@ EOF
 			$oParentClone->appendChild($oNodeClone);
 			$this->SetDeltaFlags($oNodeClone);
 		} else {
-			// Look for the node into the parent node
-			// Note: this is an identified weakness of the algorithm,
-			//       because for each node modified, and each node of its path
-			//       we will have to lookup for the existing entry
-			//       Anyhow, this loop is quite quick to execute because in the delta
-			//       the number of nodes is limited
+			// Look for the node into the parent node. Index the children once per
+			// parent clone: large deltas commonly revisit the same path many times.
 			$oNodeClone = null;
-			foreach ($oParentClone->childNodes as $oChild) {
-				if (($oChild instanceof DOMElement) && ($oChild->tagName == $oNode->tagName)) {
-					if (!$oNode->hasAttribute('id') || ($oNode->getAttribute('id') == $oChild->getAttribute('id'))) {
-						$oNodeClone = $oChild;
-						break;
+			$iParentId = spl_object_id($oParentClone);
+			if (!isset($aChildrenByParent[$iParentId])) {
+				$aChildrenByParent[$iParentId] = [];
+				foreach ($oParentClone->childNodes as $oChild) {
+					if ($oChild instanceof DOMElement) {
+						$sTagKey = $oChild->tagName;
+						$sChildKey = $sTagKey.'\0'.$oChild->getAttribute('id');
+						if (!isset($aChildrenByParent[$iParentId][$sChildKey])) {
+							$aChildrenByParent[$iParentId][$sChildKey] = $oChild;
+						}
+						// A source node without an id matches the first child with
+						// the same tag, regardless of that child's id.
+						if (!isset($aChildrenByParent[$iParentId][$sTagKey])) {
+							$aChildrenByParent[$iParentId][$sTagKey] = $oChild;
+						}
 					}
 				}
 			}
+			$sNodeKey = $oNode->hasAttribute('id')
+				? $oNode->tagName.'\0'.$oNode->getAttribute('id')
+				: $oNode->tagName;
+			$oNodeClone = $aChildrenByParent[$iParentId][$sNodeKey] ?? null;
 			if (!$oNodeClone) {
 				$bCopyContents = ($sAlteration == 'replaced') || ($sAlteration == 'added') || ($sAlteration == 'needed') || ($sAlteration == 'forced');
 				$oNodeClone = $oTargetDoc->importNode($oNode->cloneNode($bCopyContents), $bCopyContents);
 				$this->SetDeltaFlags($oNodeClone);
 				$oParentClone->appendChild($oNodeClone);
+				$aChildrenByParent[$iParentId][$sNodeKey] = $oNodeClone;
 			}
 		}
 
@@ -1757,9 +1769,10 @@ EOF
 	public function GetDeltaDocument($aNodesToIgnore = [], $aAttributes = null)
 	{
 		$oDelta = new MFDocument();
+		$aChildrenByParent = [];
 
 		foreach ($this->ListChanges() as $oAlteredNode) {
-			$this->ImportNodeAndPathDelta($oDelta, $oAlteredNode);
+			$this->ImportNodeAndPathDelta($oDelta, $oAlteredNode, $aChildrenByParent);
 		}
 		foreach ($aNodesToIgnore as $sXPath) {
 			$oNodesToRemove = $oDelta->GetNodes($sXPath);
