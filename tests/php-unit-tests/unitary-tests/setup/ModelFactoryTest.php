@@ -2711,7 +2711,8 @@ XML
 	 */
 	public function GetDeltaDocumentReturnsDocumentAndAppliesAttributesTest()
 	{
-		$oFactory = $this->MakeVanillaModelFactory(<<<XML
+		$oFactory = $this->MakeVanillaModelFactory(
+			<<<XML
 <itop_design>
   <container>
     <kept _alteration="added" _altered_in="test-module">value</kept>
@@ -2734,7 +2735,8 @@ XML
 	 */
 	public function GetDeltaDocumentRemovesIgnoredNodesAndAttributesTest()
 	{
-		$oFactory = $this->MakeVanillaModelFactory(<<<XML
+		$oFactory = $this->MakeVanillaModelFactory(
+			<<<XML
 <itop_design>
   <container>
     <kept id="kept" transient="remove-me" _alteration="added"/>
