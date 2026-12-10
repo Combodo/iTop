@@ -1708,7 +1708,7 @@ EOF
 			$oNodeClone = null;
 			$iParentId = spl_object_id($oParentClone);
 			if (!isset($aChildrenByParent[$iParentId])) {
-				$aChildrenByParent[$iParentId] = [];
+				$aChildrenByParent[$iParentId] = [0 => $oParentClone]; // Keep the parent wrapper alive to prevent object ID reuse.
 				foreach ($oParentClone->childNodes as $oChild) {
 					if ($oChild instanceof DOMElement) {
 						$sTagKey = $oChild->tagName;
