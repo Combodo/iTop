@@ -24,6 +24,7 @@ namespace Combodo\iTop\Test\UnitTest\Application;
 
 use Combodo\iTop\Test\UnitTest\ItopTestCase;
 use CoreException;
+use Dict;
 use ormDocument;
 use utils;
 
@@ -1092,5 +1093,41 @@ INI;
 		$this->expectException(CoreException::class);
 		utils::Unserialize($sData);
 
+	}
+
+	public static function ErrorProvider()
+	{
+		$sExit1Cli = "echo toto; >&2 echo titi; exit 1";
+		$sExit255Cli = "echo toto; >&2 echo titi; echo tutu; exit 255";
+		return [
+			'exit 1' => [
+				'cli' => $sExit1Cli,
+				'expected_msg' => Dict::S('Core:ExecProcess:Code1')." - $sExit1Cli",
+			],
+			'exit 255' => [
+				'cli' => $sExit255Cli,
+				'expected_msg' => Dict::S('Core:ExecProcess:Code255')." - ".$sExit255Cli.":\ntoto\ntutu",
+			],
+		];
+	}
+
+	/**
+	 * @dataProvider ErrorProvider
+	 */
+	public function testExecCommandWithExitCode($sCLI, $sMsg)
+	{
+		$this->expectExceptionMessage($sMsg);
+		utils::ExecCommand($sCLI);
+	}
+
+	public function testExecCommandOK()
+	{
+		$aExpected = [
+			0,
+			['toto', 'titi', 'tata'],
+			['gabu', 'zomeu'],
+		];
+		$aRes = utils::ExecCommand('echo toto; echo titi; echo tata; >&2 echo gabu;>&2 echo zomeu');
+		self::assertEquals($aExpected, $aRes);
 	}
 }

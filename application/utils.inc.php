@@ -1305,8 +1305,8 @@ class utils
 	public static function ExecITopScript(string $sScriptName, array $aArguments, ?string $sAuthUser = null, ?string $sAuthPwd = null)
 	{
 		$aDisabled = explode(', ', ini_get('disable_functions'));
-		if (in_array('exec', $aDisabled)) {
-			throw new Exception("The PHP exec() function has been disabled on this server");
+		if (in_array('proc_open', $aDisabled)) {
+			throw new Exception("The PHP proc_open() function has been disabled on this server");
 		}
 
 		$sPHPExec = trim(self::GetConfig()->Get('php_path'));
@@ -1339,7 +1339,7 @@ class utils
 			throw new Exception("Could not find the script file '$sScriptName' from the directory '".APPROOT."'");
 		}
 
-		$sCommand = '"'.$sPHPExec.'" '.escapeshellarg($sScript).' -- '.$sArgs;
+		$sCommand = escapeshellarg($sPHPExec).escapeshellarg($sScript).' -- '.$sArgs;
 
 		if (version_compare(phpversion(), '5.3.0', '<')) {
 			if (substr(PHP_OS, 0, 3) == 'WIN') {
@@ -1349,15 +1349,40 @@ class utils
 			}
 		}
 
-		exec($sCommand, $aOutput, $iRes);
-		if ($iRes == 1) {
+		//exec($sCommand, $aOutput, $iRes);
+		return self::ExecCommand($sCommand);
+	}
+
+	public static function ExecCommand($sCommand): array
+	{
+		IssueLog::Debug("Command: %s", str_pad("$sCommand ", 50));
+
+		$aDescriptorspec = [
+			0 => ["pipe", "r"],  // stdin
+			1 => ["pipe", "w"],  // stdout
+			2 => ["pipe", "w"],  // stderr
+		];
+
+		$process = proc_open($sCommand, $aDescriptorspec, $pipes, APPROOT);
+
+		$sStdout = stream_get_contents($pipes[1]);
+		fclose($pipes[1]);
+
+		$sStderr = stream_get_contents($pipes[2]);
+		fclose($pipes[2]);
+
+		$iCode = proc_close($process);
+
+		if ($iCode == 1) {
 			throw new Exception(Dict::S('Core:ExecProcess:Code1')." - ".$sCommand);
-		} elseif ($iRes == 255) {
-			$sErrors = implode("\n", $aOutput);
-			throw new Exception(Dict::S('Core:ExecProcess:Code255')." - ".$sCommand.":\n".$sErrors);
+		} elseif ($iCode == 255) {
+			throw new Exception(Dict::S('Core:ExecProcess:Code255')." - ".$sCommand.":\n".$sStdout);
 		}
 
-		return [$iRes, $aOutput];
+		$aStdErrOutput = empty($sStderr) ? "" : explode("\n", trim($sStderr));
+		$aOutput = empty($sStdout) ? "" : explode("\n", trim($sStdout));
+
+		return [$iCode, $aOutput, $aStdErrOutput];
 	}
 
 	/**
