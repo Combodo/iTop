@@ -150,7 +150,11 @@ class InstallationFileServiceTest extends ItopTestCase
 		$oInstallationFileService->SetProductionEnv($oProductionEnv);
 
 		$oExtension = $this->CreateItopExtension(
-			iTopExtension::SOURCE_REMOTE, 'conditional-extension', array_keys($aModules), [], true
+			iTopExtension::SOURCE_REMOTE,
+			'conditional-extension',
+			array_keys($aModules),
+			[],
+			true
 		);
 		$oItopExtensionsMap = $this->createMock(ItopExtensionsMap::class);
 		$oItopExtensionsMap->expects($this->once())

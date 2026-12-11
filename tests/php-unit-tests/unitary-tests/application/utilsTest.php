@@ -1130,4 +1130,13 @@ INI;
 		$aRes = utils::ExecCommand('echo toto; echo titi; echo tata; >&2 echo gabu;>&2 echo zomeu');
 		self::assertEquals($aExpected, $aRes);
 	}
+
+	public function testExecITopScript()
+	{
+		$aRes = utils::ExecITopScript('webservices/status.php', []);
+
+		self::assertEquals(0, $aRes[0], 'success error code');
+		self::assertEquals([], $aRes[2], 'stderr');
+		self::assertStringContainsString('{\"status\":\"', json_encode($aRes[1]), 'json output expected');
+	}
 }

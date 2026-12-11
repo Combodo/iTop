@@ -1339,7 +1339,7 @@ class utils
 			throw new Exception("Could not find the script file '$sScriptName' from the directory '".APPROOT."'");
 		}
 
-		$sCommand = escapeshellarg($sPHPExec).escapeshellarg($sScript).' -- '.$sArgs;
+		$sCommand = escapeshellarg($sPHPExec)." ".escapeshellarg($sScript).' -- '.$sArgs;
 
 		if (version_compare(phpversion(), '5.3.0', '<')) {
 			if (substr(PHP_OS, 0, 3) == 'WIN') {
@@ -1379,8 +1379,8 @@ class utils
 			throw new Exception(Dict::S('Core:ExecProcess:Code255')." - ".$sCommand.":\n".$sStdout);
 		}
 
-		$aStdErrOutput = empty($sStderr) ? "" : explode("\n", trim($sStderr));
-		$aOutput = empty($sStdout) ? "" : explode("\n", trim($sStdout));
+		$aStdErrOutput = empty($sStderr) ? [] : explode("\n", trim($sStderr));
+		$aOutput = empty($sStdout) ? [] : explode("\n", trim($sStdout));
 
 		return [$iCode, $aOutput, $aStdErrOutput];
 	}
