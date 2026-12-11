@@ -34,6 +34,7 @@ Plus :
 ### Where should I add my test?
 - Covers an iTop PHP class or method? => Most likely in the `unitary-tests` directory
 - Covers the consistency of some data through the app? => Most likely in `integration-tests` directory
+- Calls an HTTP endpoint on an installed iTop instance? => In the `integration-tests` directory. Disable test transactions with `USE_TRANSACTION = false` so HTTP requests can read the fixtures; `ItopDataTestCase` cleans up the created objects.
 
 ### iTop test parent classes
 iTop provides PHPUnit TestCase children that provides some helpers and setUp/tearDown overrides :
