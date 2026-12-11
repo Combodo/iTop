@@ -14,6 +14,7 @@ use MetaModel;
 use ormLinkSet;
 use PasswordTest;
 use RestResultWithObjects;
+use RestResultWithObjectSets;
 
 /**
  * @runTestsInSeparateProcesses
@@ -173,5 +174,38 @@ class RestServicesSanitizeOutputTest extends ItopCustomDatamodelTestCase
 			json_encode($oRestResultWithObject)
 		);
 
+	}
+
+	/**
+	 * core/get with an OQL selecting several aliases returns a RestResultWithObjectSets
+	 *
+	 * @throws Exception
+	 */
+	public function testSanitizeAttributeOnObjectSets()
+	{
+		$oContactTest = $this->createObject('ContactTest', [
+			'password' => self::SIMPLE_PASSWORD,
+		]);
+		$oTestServer = $this->createObject('TestServer', [
+			'name' => 'test_server',
+		]);
+
+		$oRestResultWithObjectSets = new RestResultWithObjectSets();
+		$oRestResultWithObjectSets->MakeNewObjectSet();
+		$oRestResultWithObjectSets->AppendSubObject('C', 0, 'ok', $oContactTest, ['ContactTest' => ['password']]);
+		$oRestResultWithObjectSets->AppendSubObject('S', 0, 'ok', $oTestServer, ['TestServer' => ['name']]);
+		$oRestResultWithObjectSets->SanitizeContent();
+
+		$aResult = json_decode(json_encode($oRestResultWithObjectSets), true);
+		static::assertSame('*****', $aResult['objects'][0]['C']['fields']['password']);
+		static::assertSame('test_server', $aResult['objects'][0]['S']['fields']['name']);
+	}
+
+	public function testSanitizeEmptyObjectSets()
+	{
+		$oRestResultWithObjectSets = new RestResultWithObjectSets();
+		$oRestResultWithObjectSets->SanitizeContent();
+
+		static::assertNull($oRestResultWithObjectSets->objects);
 	}
 }
