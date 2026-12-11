@@ -33,6 +33,19 @@ class SymfonyPHPMailTransportTest extends ItopTestCase
 		$this->assertStringContainsString("\r\nBcc: bcc1@example.com, bcc2@example.com", $oTransport->prepareHeaders($oEmail));
 	}
 
+	public function testPrepareMustKeepBccRecipientsWhenThereIsNoToHeader(): void
+	{
+		$oEmail = (new Email())
+			->from('sender@example.com')
+			->bcc('bcc@example.com')
+			->text('Body');
+
+		$oTransport = new SymfonyPHPMailTransport();
+
+		$this->assertSame('', $oTransport->prepareTo($oEmail));
+		$this->assertStringContainsString("\r\nBcc: bcc@example.com", $oTransport->prepareHeaders($oEmail));
+	}
+
 	public function testPrepareHeadersMustNotAddBccWhenThereIsNone(): void
 	{
 		$oEmail = (new Email())
