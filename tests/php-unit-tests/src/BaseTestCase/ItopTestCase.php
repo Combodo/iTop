@@ -706,9 +706,12 @@ abstract class ItopTestCase extends KernelTestCase
 		return false;
 	}
 
+	/**
+	 * @since 3.2.4 N°10361 Normalize the separator before the requested URI.
+	 */
 	protected function CallItopUri(string $sUri, ?array $aPostFields = [], ?array $aCurlOptions = [], $bXDebugEnabled = false): string
 	{
-		$sUrl = \MetaModel::GetConfig()->Get('app_root_url')."/$sUri";
+		$sUrl = rtrim(\MetaModel::GetConfig()->Get('app_root_url'), '/').'/'.ltrim($sUri, '/');
 
 		// Add PHP version in header to be able to handle Docker dev environments with automatic PHP version detection (instead of hardcoding the PHP version in the app_root_url)
 		$sPhpVersion = PHP_VERSION;
