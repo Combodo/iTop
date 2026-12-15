@@ -22,9 +22,6 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
  */
 class ObjectControllerTest extends ItopTestCase
 {
-	/**
-	 * @since 3.2.4 3.3.1 N°9505
-	 */
 	protected function LoadRequiredItopFiles(): void
 	{
 		parent::LoadRequiredItopFiles();
@@ -32,9 +29,6 @@ class ObjectControllerTest extends ItopTestCase
 		$this->RequireOnceItopFile('datamodels/2.x/itop-portal-base/portal/vendor/autoload.php');
 	}
 
-	/**
-	 * @since 3.2.4 3.3.1 N°9505
-	 */
 	public static function GetInvalidFactoryNames(): array
 	{
 		return [
@@ -47,7 +41,6 @@ class ObjectControllerTest extends ItopTestCase
 
 	/**
 	 * @dataProvider GetInvalidFactoryNames
-	 * @since 3.2.4 3.3.1 N°9505
 	 */
 	public function testCreateFromFactoryActionRejectsInvalidMethod(string $sEncodedMethodName): void
 	{
@@ -66,9 +59,6 @@ class ObjectControllerTest extends ItopTestCase
 		}
 	}
 
-	/**
-	 * @since 3.2.4 3.3.1 N°9505
-	 */
 	public function testCreateFromFactoryActionRequiresReadableOrigin(): void
 	{
 		$oHelper = $this->getMockBuilder(SecurityHelper::class)
@@ -89,9 +79,6 @@ class ObjectControllerTest extends ItopTestCase
 		}
 	}
 
-	/**
-	 * @since 3.2.4 3.3.1 N°9505
-	 */
 	private function CreateController(SecurityHelper $oHelper): ObjectController
 	{
 		$oScopeHelper = $this->createMock(ScopeValidatorHelper::class);

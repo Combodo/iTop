@@ -26,14 +26,8 @@ use UserRights;
  */
 class ObjectControllerDataTest extends ItopDataTestCase
 {
-	/**
-	 * @since 3.2.4 3.3.1 N°9505
-	 */
 	public const CREATE_TEST_ORG = true;
 
-	/**
-	 * @since 3.2.4 3.3.1 N°9505
-	 */
 	protected function LoadRequiredItopFiles(): void
 	{
 		parent::LoadRequiredItopFiles();
@@ -42,9 +36,6 @@ class ObjectControllerDataTest extends ItopDataTestCase
 		$this->RequireOnceItopFile('datamodels/2.x/itop-portal-base/portal/src/Controller/ObjectController.php');
 	}
 
-	/**
-	 * @since 3.2.4 3.3.1 N°9505
-	 */
 	public static function GetScopeOptions(): array
 	{
 		return [
@@ -55,7 +46,6 @@ class ObjectControllerDataTest extends ItopDataTestCase
 
 	/**
 	 * @dataProvider GetScopeOptions
-	 * @since 3.2.4 3.3.1 N°9505
 	 */
 	public function testCreateFromFactoryActionWithoutBrick(bool $bAllowAllData): void
 	{
@@ -86,9 +76,6 @@ class ObjectControllerDataTest extends ItopDataTestCase
 		);
 	}
 
-	/**
-	 * @since 3.2.4 3.3.1 N°9505
-	 */
 	public function testCreateFromFactoryActionRequiresOriginInScope(): void
 	{
 		$oOriginObject = $this->CreatePerson(1);
@@ -112,9 +99,6 @@ class ObjectControllerDataTest extends ItopDataTestCase
 		}
 	}
 
-	/**
-	 * @since 3.2.4 3.3.1 N°9505
-	 */
 	public function testIsFactoryMethodAllowedForDatamodelMethod(): void
 	{
 		$oHelper = new SecurityHelper(
@@ -126,9 +110,6 @@ class ObjectControllerDataTest extends ItopDataTestCase
 		$this->assertTrue($oHelper->IsFactoryMethodAllowed('\\Ticket::Init'));
 	}
 
-	/**
-	 * @since 3.2.4 3.3.1 N°9505
-	 */
 	public static function CreateTargetFromOrigin(DBObject $oOriginObject): DBObject
 	{
 		self::assertInstanceOf(\Person::class, $oOriginObject);
@@ -137,9 +118,6 @@ class ObjectControllerDataTest extends ItopDataTestCase
 		return new \UserRequest();
 	}
 
-	/**
-	 * @since 3.2.4 3.3.1 N°9505
-	 */
 	private function CreateController(SecurityHelper $oHelper, ScopeValidatorHelper $oScopeHelper): ObjectController
 	{
 		return $this->getMockBuilder(ObjectController::class)

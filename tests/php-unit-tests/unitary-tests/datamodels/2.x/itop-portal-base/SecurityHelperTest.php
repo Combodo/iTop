@@ -16,9 +16,6 @@ use Symfony\Component\HttpFoundation\Request;
  */
 class SecurityHelperTest extends ItopTestCase
 {
-	/**
-	 * @since 3.2.4 3.3.1 N°9505
-	 */
 	protected function LoadRequiredItopFiles(): void
 	{
 		parent::LoadRequiredItopFiles();
@@ -26,9 +23,6 @@ class SecurityHelperTest extends ItopTestCase
 		$this->RequireOnceItopFile('datamodels/2.x/itop-portal-base/portal/vendor/autoload.php');
 	}
 
-	/**
-	 * @since 3.2.4 3.3.1 N°9505
-	 */
 	public static function GetFactoryMethods(): array
 	{
 		return [
@@ -56,7 +50,6 @@ class SecurityHelperTest extends ItopTestCase
 
 	/**
 	 * @dataProvider GetFactoryMethods
-	 * @since 3.2.4 3.3.1 N°9505
 	 */
 	public function testIsFactoryMethodAllowed(string $sMethodName, bool $bExpected): void
 	{
@@ -69,9 +62,6 @@ class SecurityHelperTest extends ItopTestCase
 		$this->assertSame($bExpected, $oHelper->IsFactoryMethodAllowed($sMethodName));
 	}
 
-	/**
-	 * @since 3.2.4 3.3.1 N°9505
-	 */
 	public function testIsFactoryMethodAllowedForDynamicMethod(): void
 	{
 		$oFactory = new class () {
@@ -91,9 +81,6 @@ class SecurityHelperTest extends ItopTestCase
 		$this->assertFalse($oHelper->IsFactoryMethodAllowed($sMethodName));
 	}
 
-	/**
-	 * @since 3.2.4 3.3.1 N°9505
-	 */
 	public function testIsFactoryMethodAllowedForInheritedInternalMethod(): void
 	{
 		$oFactory = new class () extends \DateTimeImmutable {
