@@ -2,6 +2,7 @@
 
 namespace Combodo\iTop\Test\UnitTest\Module\iTopPortalBase;
 
+use Combodo\iTop\Portal\Attribute\PortalFactory;
 use Combodo\iTop\Portal\Brick\BrickCollection;
 use Combodo\iTop\Portal\Controller\ObjectController;
 use Combodo\iTop\Portal\Helper\ContextManipulatorHelper;
@@ -15,6 +16,7 @@ use Combodo\iTop\Portal\Routing\UrlGenerator;
 use Combodo\iTop\Test\UnitTest\ItopDataTestCase;
 use DBObject;
 use DBObjectSearch;
+use MetaModel;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -99,17 +101,26 @@ class ObjectControllerDataTest extends ItopDataTestCase
 		}
 	}
 
-	public function testIsFactoryMethodAllowedForDatamodelMethod(): void
+	private function CreateSecurityHelper(): SecurityHelper
 	{
-		$oHelper = new SecurityHelper(
+		return new SecurityHelper(
 			$this->createMock(ScopeValidatorHelper::class),
 			$this->createMock(LifecycleValidatorHelper::class),
 			false
 		);
-
-		$this->assertTrue($oHelper->IsFactoryMethodAllowed('\\Ticket::Init'));
 	}
 
+	public function testIsFactoryMethodAllowedForStampedMethod(): void
+	{
+		$this->assertTrue($this->CreateSecurityHelper()->IsFactoryMethodAllowed(self::class.'::CreateTargetFromOrigin'));
+	}
+
+	public function testIsFactoryMethodAllowedForDatamodelMethodRequiresAttribute(): void
+	{
+		$this->assertFalse($this->CreateSecurityHelper()->IsFactoryMethodAllowed('\\Ticket::Init'));
+	}
+
+	#[PortalFactory]
 	public static function CreateTargetFromOrigin(DBObject $oOriginObject): DBObject
 	{
 		self::assertInstanceOf(\Person::class, $oOriginObject);

@@ -20,6 +20,7 @@
 
 namespace Combodo\iTop\Portal\Helper;
 
+use Combodo\iTop\Portal\Attribute\PortalFactory;
 use LogChannels;
 use UserRights;
 use IssueLog;
@@ -71,8 +72,8 @@ class SecurityHelper
 	}
 
 	/**
-	 * Only public static methods defined in iTop application or module code can be used as factories.
-	 * Methods inherited from libraries and dynamically handled methods are not factory methods.
+	 * Only public static methods carrying the {@see \Combodo\iTop\Portal\Attribute\PortalFactory} attribute can be used as factories.
+	 * Dynamically handled methods are not factory methods.
 	 *
 	 * @since 3.2.4 3.3.1 N°9505
 	 */
@@ -88,25 +89,7 @@ class SecurityHelper
 			return false;
 		}
 
-		$sFilePath = realpath($oMethod->getFileName());
-		$sRootPath = realpath(APPROOT).DIRECTORY_SEPARATOR;
-		if ($sFilePath === false || !str_starts_with($sFilePath, $sRootPath)) {
-			return false;
-		}
-
-		$sLocalPath = str_replace(DIRECTORY_SEPARATOR, '/', substr($sFilePath, strlen($sRootPath)));
-		if (preg_match('#(^|/)(lib|vendor|node_modules|test|tests)/#', $sLocalPath) === 1) {
-			return false;
-		}
-
-		$aAllowedDirectories = ['application/', 'core/', 'sources/', 'datamodels/', 'extensions/', 'env-'.MetaModel::GetEnvironment().'/'];
-		foreach ($aAllowedDirectories as $sDirectory) {
-			if (str_starts_with($sLocalPath, $sDirectory)) {
-				return true;
-			}
-		}
-
-		return false;
+		return count($oMethod->getAttributes(PortalFactory::class)) > 0;
 	}
 
 	/**

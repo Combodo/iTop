@@ -2,6 +2,7 @@
 
 namespace Combodo\iTop\Test\UnitTest\Module\iTopPortalBase;
 
+use Combodo\iTop\Portal\Attribute\PortalFactory;
 use Combodo\iTop\Portal\Controller\ObjectController;
 use Combodo\iTop\Portal\Helper\LifecycleValidatorHelper;
 use Combodo\iTop\Portal\Helper\ScopeValidatorHelper;
@@ -23,22 +24,44 @@ class SecurityHelperTest extends ItopTestCase
 		$this->RequireOnceItopFile('datamodels/2.x/itop-portal-base/portal/vendor/autoload.php');
 	}
 
+	#[PortalFactory]
+	public static function StampedFactory(): void
+	{
+	}
+
+	public static function UnstampedFactory(): void
+	{
+	}
+
+	#[PortalFactory]
+	private static function PrivateStampedFactory(): void
+	{
+	}
+
+	#[PortalFactory]
+	public function InstanceStampedFactory(): void
+	{
+	}
+
 	public static function GetFactoryMethods(): array
 	{
 		return [
-			'core method' => ['MetaModel::IsValidClass', true],
-			'application method' => ['utils::GetConfig', true],
-			'service method' => [ModuleService::class.'::GetInstance', true],
-			'qualified class name' => ['\\'.ModuleService::class.'::GetInstance', true],
-			'case insensitive name' => [strtolower(ModuleService::class.'::GetInstance'), true],
-			'module method' => [ObjectController::class.'::RegisterTemplates', true],
+			'stamped method' => [self::class.'::StampedFactory', true],
+			'stamped method qualified class name' => ['\\'.self::class.'::StampedFactory', true],
+			'stamped method case insensitive name' => [strtolower(self::class.'::StampedFactory'), true],
+			'unstamped method' => [self::class.'::UnstampedFactory', false],
+			'stamped non public method' => [self::class.'::PrivateStampedFactory', false],
+			'stamped instance method' => [self::class.'::InstanceStampedFactory', false],
+			'core method' => ['MetaModel::IsValidClass', false],
+			'application method' => ['utils::GetConfig', false],
+			'service method' => [ModuleService::class.'::GetInstance', false],
+			'module method' => [ObjectController::class.'::RegisterTemplates', false],
 			'global function' => ['strlen', false],
 			'application function' => ['EndsWith', false],
 			'internal method' => ['Closure::fromCallable', false],
 			'library method' => [Request::class.'::create', false],
 			'module library method' => ['ComposerAutoloaderInitCombodo_ItopPortalBase_Portal::getLoader', false],
 			'inherited library method' => [self::class.'::assertTrue', false],
-			'test method' => [self::class.'::GetFactoryMethods', false],
 			'instance method' => [ModuleService::class.'::GetCompiledModuleVersion', false],
 			'private method' => [ModuleService::class.'::GetModuleNameFromPath', false],
 			'unknown method' => [ModuleService::class.'::UnknownFactoryMethod', false],

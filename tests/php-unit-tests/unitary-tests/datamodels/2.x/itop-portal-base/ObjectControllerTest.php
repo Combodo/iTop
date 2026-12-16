@@ -2,6 +2,7 @@
 
 namespace Combodo\iTop\Test\UnitTest\Module\iTopPortalBase;
 
+use Combodo\iTop\Portal\Attribute\PortalFactory;
 use Combodo\iTop\Portal\Brick\BrickCollection;
 use Combodo\iTop\Portal\Controller\ObjectController;
 use Combodo\iTop\Portal\Helper\ContextManipulatorHelper;
@@ -29,12 +30,18 @@ class ObjectControllerTest extends ItopTestCase
 		$this->RequireOnceItopFile('datamodels/2.x/itop-portal-base/portal/vendor/autoload.php');
 	}
 
+	#[PortalFactory]
+	public static function StampedFactory(): void
+	{
+	}
+
 	public static function GetInvalidFactoryNames(): array
 	{
 		return [
 			'invalid encoding' => ['%%%'],
 			'invalid encoding of existing method' => [base64_encode('MetaModel::IsValidClass').'!'],
 			'global function' => [base64_encode('strlen')],
+			'unstamped method' => [base64_encode('MetaModel::IsValidClass')],
 			'unknown method' => [base64_encode('MetaModel::UnknownFactoryMethod')],
 		];
 	}
@@ -72,7 +79,7 @@ class ObjectControllerTest extends ItopTestCase
 		$oController = $this->CreateController($oHelper);
 
 		try {
-			$oController->CreateFromFactoryAction(new Request(), 'Person', '1', base64_encode('MetaModel::IsValidClass'));
+			$oController->CreateFromFactoryAction(new Request(), 'Person', '1', base64_encode(self::class.'::StampedFactory'));
 			$this->fail('An unreadable origin must not be used by a factory.');
 		} catch (HttpException $oException) {
 			$this->assertSame(Response::HTTP_NOT_FOUND, $oException->getStatusCode());

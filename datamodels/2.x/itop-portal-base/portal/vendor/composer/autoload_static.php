@@ -26,6 +26,7 @@ class ComposerStaticInitCombodo_ItopPortalBase_Portal
     );
 
     public static $classMap = array (
+        'Combodo\\iTop\\Portal\\Attribute\\PortalFactory' => __DIR__ . '/../..' . '/src/Attribute/PortalFactory.php',
         'Combodo\\iTop\\Portal\\Brick\\AbstractBrick' => __DIR__ . '/../..' . '/src/Brick/AbstractBrick.php',
         'Combodo\\iTop\\Portal\\Brick\\AggregatePageBrick' => __DIR__ . '/../..' . '/src/Brick/AggregatePageBrick.php',
         'Combodo\\iTop\\Portal\\Brick\\BrickCollection' => __DIR__ . '/../..' . '/src/Brick/BrickCollection.php',
