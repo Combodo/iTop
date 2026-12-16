@@ -400,7 +400,7 @@ class ObjectController extends BrickController
 	 * Creates an cmdbAbstractObject of a class determined by the method encoded in $sEncodedMethodName.
 	 * This method use an origin DBObject in order to determine the created cmdbAbstractObject.
 	 * The factory must be a public static method carrying the PortalFactory attribute and the origin object must be readable in the portal.
-	 * Factory calls do not require a brick. (N°9505))
+	 * Factory calls do not require a brick.
 	 *
 	 * @param \Symfony\Component\HttpFoundation\Request $oRequest
 	 * @param string                                    $sObjectClass       Class of the origin object
@@ -411,6 +411,8 @@ class ObjectController extends BrickController
 	 *
 	 * @throws \ArchivedObjectException
 	 * @throws \CoreException
+	 *
+	 * @since 3.2.4 3.3.1 N°9505 The factory must carry the PortalFactory attribute
 	 */
 	public function CreateFromFactoryAction(Request $oRequest, $sObjectClass, $sObjectId, $sEncodedMethodName)
 	{
@@ -441,7 +443,7 @@ class ObjectController extends BrickController
 		$oTargetObject = $sMethodName($oOriginObject);
 		if (!$oTargetObject instanceof DBObject) {
 			IssueLog::Error(__METHOD__.' : Factory method did not return a DBObject.', LogChannels::PORTAL);
-			throw new HttpException(Response::HTTP_INTERNAL_SERVER_ERROR, Dict::S('UI:Error:ActionNotAllowed'));
+			throw new HttpException(Response::HTTP_INTERNAL_SERVER_ERROR, Dict::S('UI:FatalErrorMessage'));
 		}
 
 		// Preparing redirection

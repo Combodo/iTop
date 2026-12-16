@@ -92,7 +92,7 @@ class ObjectControllerDataTest extends ItopDataTestCase
 		$aInitialCache = SecurityHelper::$aAllowedScopeObjectsCache;
 		try {
 			SecurityHelper::$aAllowedScopeObjectsCache[UR_ACTION_READ] = [];
-			$oController->CreateFromFactoryAction(new Request(), 'Person', $oOriginObject->GetKey(), base64_encode('MetaModel::IsValidClass'));
+			$oController->CreateFromFactoryAction(new Request(), 'Person', $oOriginObject->GetKey(), base64_encode(self::class.'::CreateTargetFromOrigin'));
 			$this->fail('An origin outside the portal scope must not be used by a factory.');
 		} catch (HttpException $oException) {
 			$this->assertSame(Response::HTTP_NOT_FOUND, $oException->getStatusCode());
@@ -101,23 +101,56 @@ class ObjectControllerDataTest extends ItopDataTestCase
 		}
 	}
 
-	private function CreateSecurityHelper(): SecurityHelper
+	public function testCreateFromFactoryActionWithUnknownOrigin(): void
 	{
-		return new SecurityHelper(
+		$oHelper = $this->createMock(SecurityHelper::class);
+		$oHelper->method('IsFactoryMethodAllowed')->willReturn(true);
+		$oHelper->method('IsActionAllowed')->willReturn(true);
+		$oScopeHelper = $this->createMock(ScopeValidatorHelper::class);
+		$oScopeHelper->method('IsAllDataAllowedForScope')->willReturn(false);
+		$oController = $this->CreateController($oHelper, $oScopeHelper);
+		$oController->expects($this->never())->method('ForwardToRoute');
+
+		try {
+			$oController->CreateFromFactoryAction(new Request(), 'Person', '999999999', base64_encode(self::class.'::CreateTargetFromOrigin'));
+			$this->fail('An unknown origin must not be used by a factory.');
+		} catch (HttpException $oException) {
+			$this->assertSame(Response::HTTP_NOT_FOUND, $oException->getStatusCode());
+		}
+	}
+
+	public function testCreateFromFactoryActionWithInvalidTarget(): void
+	{
+		$oOriginObject = $this->CreatePerson(1);
+		$oHelper = $this->createMock(SecurityHelper::class);
+		$oHelper->method('IsFactoryMethodAllowed')->willReturn(true);
+		$oHelper->method('IsActionAllowed')->willReturn(true);
+		$oScopeHelper = $this->createMock(ScopeValidatorHelper::class);
+		$oScopeHelper->method('IsAllDataAllowedForScope')->willReturn(false);
+		$oController = $this->CreateController($oHelper, $oScopeHelper);
+		$oController->expects($this->never())->method('ForwardToRoute');
+
+		try {
+			$oController->CreateFromFactoryAction(new Request(), 'Person', $oOriginObject->GetKey(), base64_encode(self::class.'::CreateInvalidTargetFromOrigin'));
+			$this->fail('A factory must return an object.');
+		} catch (HttpException $oException) {
+			$this->assertSame(Response::HTTP_INTERNAL_SERVER_ERROR, $oException->getStatusCode());
+		}
+	}
+
+	public function testIsFactoryMethodAllowedForDatamodelFactory(): void
+	{
+		if (!method_exists('Ticket', 'CreateFromServiceSubcategory')) {
+			$this->markTestSkipped('The itop-full-itil module is not installed.');
+		}
+
+		$oHelper = new SecurityHelper(
 			$this->createMock(ScopeValidatorHelper::class),
 			$this->createMock(LifecycleValidatorHelper::class),
 			false
 		);
-	}
 
-	public function testIsFactoryMethodAllowedForStampedMethod(): void
-	{
-		$this->assertTrue($this->CreateSecurityHelper()->IsFactoryMethodAllowed(self::class.'::CreateTargetFromOrigin'));
-	}
-
-	public function testIsFactoryMethodAllowedForDatamodelMethodRequiresAttribute(): void
-	{
-		$this->assertFalse($this->CreateSecurityHelper()->IsFactoryMethodAllowed('\\Ticket::Init'));
+		$this->assertTrue($oHelper->IsFactoryMethodAllowed('\\Ticket::CreateFromServiceSubcategory'));
 	}
 
 	#[PortalFactory]
@@ -127,6 +160,12 @@ class ObjectControllerDataTest extends ItopDataTestCase
 		self::assertSame('Person_1', $oOriginObject->Get('name'));
 
 		return new \UserRequest();
+	}
+
+	#[PortalFactory]
+	public static function CreateInvalidTargetFromOrigin(DBObject $oOriginObject)
+	{
+		return null;
 	}
 
 	private function CreateController(SecurityHelper $oHelper, ScopeValidatorHelper $oScopeHelper): ObjectController

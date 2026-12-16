@@ -11,9 +11,8 @@
           <static>true</static>
           <access>public</access>
           <type>Factory</type>
-          <code><![CDATA[
-          #[\Combodo\iTop\Portal\Attribute\PortalFactory]
-          static public function CreateFromServiceSubcategory($oServiceSubcategory)
+          <code><![CDATA[	#[\Combodo\iTop\Portal\Attribute\PortalFactory]
+	static public function CreateFromServiceSubcategory($oServiceSubcategory)
 	{
         $sType = $oServiceSubcategory->Get('request_type');
         if ($sType == 'incident')
