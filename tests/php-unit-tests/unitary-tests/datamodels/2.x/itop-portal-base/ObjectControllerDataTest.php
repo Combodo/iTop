@@ -30,14 +30,6 @@ class ObjectControllerDataTest extends ItopDataTestCase
 {
 	public const CREATE_TEST_ORG = true;
 
-	protected function LoadRequiredItopFiles(): void
-	{
-		parent::LoadRequiredItopFiles();
-		$this->RequireOnceItopFile('datamodels/2.x/itop-portal-base/portal/vendor/autoload.php');
-		$this->RequireOnceItopFile('datamodels/2.x/itop-portal-base/portal/src/Helper/SecurityHelper.php');
-		$this->RequireOnceItopFile('datamodels/2.x/itop-portal-base/portal/src/Controller/ObjectController.php');
-	}
-
 	public static function GetScopeOptions(): array
 	{
 		return [
@@ -76,6 +68,60 @@ class ObjectControllerDataTest extends ItopDataTestCase
 			$oResponse,
 			$oController->CreateFromFactoryAction($oRequest, 'Person', $oOriginObject->GetKey(), base64_encode($sMethodName))
 		);
+	}
+
+	public static function GetScopeOptionsForOriginOutsideAllowedOrganizations(): array
+	{
+		return [
+			'scope applying silos' => [false],
+			'scope ignoring silos' => [true],
+		];
+	}
+
+	/**
+	 * @dataProvider GetScopeOptionsForOriginOutsideAllowedOrganizations
+	 */
+	public function testCreateFromFactoryActionWithOriginOutsideAllowedOrganizations(bool $bAllowAllData): void
+	{
+		$oOriginObject = $this->CreatePerson(1, $this->CreateOrganization('UnitTestOrganization2')->GetKey());
+		$sLogin = 'portal_user_'.uniqid();
+		$oUser = $this->CreateContactlessUser($sLogin, self::$aURP_Profiles['Portal user'], 'Abcdef-123456-Ghi');
+		$oAllowedOrgList = $oUser->Get('allowed_org_list');
+		$oAllowedOrgList->AddItem(MetaModel::NewObject('URP_UserOrg', ['allowed_org_id' => $this->getTestOrgId()]));
+		$oUser->Set('allowed_org_list', $oAllowedOrgList);
+		$oUser->DBWrite();
+		UserRights::Login($sLogin);
+		// The cached query of MetaModel::GetObject() depends on the logged user
+		$this->ResetMetaModelQueyCacheGetObject();
+
+		$oHelper = $this->createMock(SecurityHelper::class);
+		$oHelper->method('IsFactoryMethodAllowed')->willReturn(true);
+		$oHelper->method('IsActionAllowed')->willReturn(true);
+		$oScopeHelper = $this->createMock(ScopeValidatorHelper::class);
+		$oScopeHelper->method('IsAllDataAllowedForScope')->willReturn($bAllowAllData);
+		$oController = $this->CreateController($oHelper, $oScopeHelper);
+		$sEncodedMethodName = base64_encode(self::class.'::CreateTargetFromOrigin');
+
+		try {
+			if ($bAllowAllData) {
+				$oResponse = new Response();
+				$oController->expects($this->once())->method('ForwardToRoute')->willReturn($oResponse);
+
+				$this->assertSame($oResponse, $oController->CreateFromFactoryAction(new Request(), 'Person', $oOriginObject->GetKey(), $sEncodedMethodName));
+
+				return;
+			}
+
+			$oController->expects($this->never())->method('ForwardToRoute');
+			try {
+				$oController->CreateFromFactoryAction(new Request(), 'Person', $oOriginObject->GetKey(), $sEncodedMethodName);
+				$this->fail('An origin outside the allowed organizations must not be used by a factory when the scope applies silos.');
+			} catch (HttpException $oException) {
+				$this->assertSame(Response::HTTP_NOT_FOUND, $oException->getStatusCode());
+			}
+		} finally {
+			$this->ResetMetaModelQueyCacheGetObject();
+		}
 	}
 
 	public function testCreateFromFactoryActionRequiresOriginInScope(): void

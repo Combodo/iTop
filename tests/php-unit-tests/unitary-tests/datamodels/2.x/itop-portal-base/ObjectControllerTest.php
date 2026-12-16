@@ -27,7 +27,7 @@ class ObjectControllerTest extends ItopTestCase
 	{
 		parent::LoadRequiredItopFiles();
 		$this->RequireOnceItopFile('core/userrights.class.inc.php');
-		$this->RequireOnceItopFile('datamodels/2.x/itop-portal-base/portal/vendor/autoload.php');
+		$this->RequireOnceItopFile('env-production/itop-portal-base/portal/vendor/autoload.php');
 	}
 
 	#[PortalObjectFactory]
