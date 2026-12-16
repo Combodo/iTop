@@ -6,7 +6,7 @@ $vendorDir = dirname(__DIR__);
 $baseDir = dirname($vendorDir);
 
 return array(
-    'Combodo\\iTop\\Portal\\Attribute\\PortalFactory' => $baseDir . '/src/Attribute/PortalFactory.php',
+    'Combodo\\iTop\\Portal\\Attribute\\PortalObjectFactory' => $baseDir . '/src/Attribute/PortalObjectFactory.php',
     'Combodo\\iTop\\Portal\\Brick\\AbstractBrick' => $baseDir . '/src/Brick/AbstractBrick.php',
     'Combodo\\iTop\\Portal\\Brick\\AggregatePageBrick' => $baseDir . '/src/Brick/AggregatePageBrick.php',
     'Combodo\\iTop\\Portal\\Brick\\BrickCollection' => $baseDir . '/src/Brick/BrickCollection.php',

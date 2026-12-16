@@ -2,7 +2,7 @@
 
 namespace Combodo\iTop\Test\UnitTest\Module\iTopPortalBase;
 
-use Combodo\iTop\Portal\Attribute\PortalFactory;
+use Combodo\iTop\Portal\Attribute\PortalObjectFactory;
 use Combodo\iTop\Portal\Brick\BrickCollection;
 use Combodo\iTop\Portal\Controller\ObjectController;
 use Combodo\iTop\Portal\Helper\ContextManipulatorHelper;
@@ -153,7 +153,7 @@ class ObjectControllerDataTest extends ItopDataTestCase
 		$this->assertTrue($oHelper->IsFactoryMethodAllowed('\\Ticket::CreateFromServiceSubcategory'));
 	}
 
-	#[PortalFactory]
+	#[PortalObjectFactory]
 	public static function CreateTargetFromOrigin(DBObject $oOriginObject): DBObject
 	{
 		self::assertInstanceOf(\Person::class, $oOriginObject);
@@ -162,7 +162,7 @@ class ObjectControllerDataTest extends ItopDataTestCase
 		return new \UserRequest();
 	}
 
-	#[PortalFactory]
+	#[PortalObjectFactory]
 	public static function CreateInvalidTargetFromOrigin(DBObject $oOriginObject)
 	{
 		return null;

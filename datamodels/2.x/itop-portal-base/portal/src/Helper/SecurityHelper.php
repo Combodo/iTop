@@ -20,7 +20,7 @@
 
 namespace Combodo\iTop\Portal\Helper;
 
-use Combodo\iTop\Portal\Attribute\PortalFactory;
+use Combodo\iTop\Portal\Attribute\PortalObjectFactory;
 use LogChannels;
 use UserRights;
 use IssueLog;
@@ -72,7 +72,7 @@ class SecurityHelper
 	}
 
 	/**
-	 * Only public static methods carrying the {@see \Combodo\iTop\Portal\Attribute\PortalFactory} attribute can be used as factories.
+	 * Only public static methods carrying the {@see \Combodo\iTop\Portal\Attribute\PortalObjectFactory} attribute can be used as factories.
 	 * Dynamically handled methods are not factory methods.
 	 *
 	 * @since 3.2.4 3.3.1 N°9505
@@ -89,7 +89,7 @@ class SecurityHelper
 			return false;
 		}
 
-		return count($oMethod->getAttributes(PortalFactory::class)) > 0;
+		return count($oMethod->getAttributes(PortalObjectFactory::class)) > 0;
 	}
 
 	/**

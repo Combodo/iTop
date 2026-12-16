@@ -2,7 +2,7 @@
 
 namespace Combodo\iTop\Test\UnitTest\Module\iTopPortalBase;
 
-use Combodo\iTop\Portal\Attribute\PortalFactory;
+use Combodo\iTop\Portal\Attribute\PortalObjectFactory;
 use Combodo\iTop\Portal\Controller\ObjectController;
 use Combodo\iTop\Portal\Helper\LifecycleValidatorHelper;
 use Combodo\iTop\Portal\Helper\ScopeValidatorHelper;
@@ -24,7 +24,7 @@ class SecurityHelperTest extends ItopTestCase
 		$this->RequireOnceItopFile('datamodels/2.x/itop-portal-base/portal/vendor/autoload.php');
 	}
 
-	#[PortalFactory]
+	#[PortalObjectFactory]
 	public static function StampedFactory(): void
 	{
 	}
@@ -33,12 +33,12 @@ class SecurityHelperTest extends ItopTestCase
 	{
 	}
 
-	#[PortalFactory]
+	#[PortalObjectFactory]
 	private static function PrivateStampedFactory(): void
 	{
 	}
 
-	#[PortalFactory]
+	#[PortalObjectFactory]
 	public function InstanceStampedFactory(): void
 	{
 	}
@@ -65,7 +65,7 @@ class SecurityHelperTest extends ItopTestCase
 			'instance method' => [ModuleService::class.'::GetCompiledModuleVersion', false],
 			'private method' => [ModuleService::class.'::GetModuleNameFromPath', false],
 			'unknown method' => [ModuleService::class.'::UnknownFactoryMethod', false],
-			'unknown class' => ['UnknownPortalFactoryClass::Create', false],
+			'unknown class' => ['UnknownPortalObjectFactoryClass::Create', false],
 			'extra separator' => ['MetaModel::IsValidClass::Create', false],
 			'empty name' => ['', false],
 		];

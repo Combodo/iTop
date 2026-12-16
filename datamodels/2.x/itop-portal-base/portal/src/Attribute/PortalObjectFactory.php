@@ -30,6 +30,6 @@ use Attribute;
  * @since 3.2.4 3.3.1 N°9505
  */
 #[Attribute(Attribute::TARGET_METHOD)]
-final class PortalFactory
+final class PortalObjectFactory
 {
 }
