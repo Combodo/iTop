@@ -7,7 +7,6 @@
 
 namespace Combodo\iTop\Controller;
 
-use Combodo\iTop\Application\WebPage\AjaxPage;
 use ApplicationContext;
 use ApplicationMenu;
 use AttributeLinkedSet;
@@ -21,7 +20,8 @@ use CMDBObjectSet;
 use CMDBSource;
 use Combodo\iTop\Application\UI\Base\Component\DataTable\DataTableSettings;
 use Combodo\iTop\Application\UI\Base\Component\DataTable\DataTableUIBlockFactory;
-use Combodo\iTop\Application\UI\Base\Layout\Object\ObjectSummary;
+use Combodo\iTop\Application\WebPage\AjaxPage;
+use Combodo\iTop\Application\WebPage\JsonPage;
 use DBObjectSearch;
 use DBObjectSet;
 use DBSearch;
@@ -34,7 +34,6 @@ use FunctionExpression;
 use IssueLog;
 use iTopExtension;
 use iTopExtensionsMap;
-use Combodo\iTop\Application\WebPage\JsonPage;
 use LogChannels;
 use MetaModel;
 use ormSet;
@@ -610,13 +609,18 @@ class AjaxRenderController
 
 			$aFunctions = [];
 			$sFctVar = '_itop_count_';
-			if (isset($aExtraParams['aggregation_function']) && !empty($aExtraParams['aggregation_attribute'])) {
-				$sAggregationFunction = $aExtraParams['aggregation_function'];
-				$sAggregationAttr = $aExtraParams['aggregation_attribute'];
-				$oAttrExpr = Expression::FromOQL('`'.$sAlias.'`.`'.$sAggregationAttr.'`');
-				$oFctExpr = new FunctionExpression(strtoupper($sAggregationFunction), [$oAttrExpr]);
-				$sFctVar = '_itop_'.$sAggregationFunction.'_';
-				$aFunctions = [$sFctVar => $oFctExpr];
+			if (isset($aExtraParams['aggregation_function']) && utils::IsNotNullOrEmptyString($aExtraParams['aggregation_function'])) {
+				// Reject an unsupported function even when no attribute is provided (it would otherwise be silently ignored), for example 'median' would fallback on 'count' otherwise
+				$sVerb = FunctionExpression::CheckAggregationFunction($aExtraParams['aggregation_function']);
+				if (utils::IsNotNullOrEmptyString($aExtraParams['aggregation_attribute'])) {
+					// Canonical lowercase name, reused for the result alias and the dictionary labels
+					$sAggregationFunction = strtolower($sVerb);
+					$sAggregationAttr = $aExtraParams['aggregation_attribute'];
+					$oAttrExpr = Expression::FromOQL('`'.$sAlias.'`.`'.$sAggregationAttr.'`');
+					$oFctExpr = new FunctionExpression($sVerb, [$oAttrExpr]);
+					$sFctVar = '_itop_'.$sAggregationFunction.'_';
+					$aFunctions = [$sFctVar => $oFctExpr];
+				}
 			}
 
 			$iLimit = 0;
