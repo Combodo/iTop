@@ -73,6 +73,29 @@ class ExpressionTest extends ItopDataTestCase
 	}
 
 	/**
+	 * A backtick inside a field identifier must be doubled so the rendered value stays a single quoted identifier.
+	 *
+	 * @dataProvider RenderExpressionIdentifierProvider
+	 * @since 3.2.4 3.3.1 3.4.0 N°9742
+	 */
+	public function testRenderExpressionEscapesIdentifier($sName, $sParent, $sExpected)
+	{
+		$oField = new FieldExpression($sName, $sParent);
+		$this->assertSame($sExpected, $oField->RenderExpression());
+	}
+
+	public function RenderExpressionIdentifierProvider()
+	{
+		return [
+			'plain name and parent'   => ['status', 'UserRequest', '`UserRequest`.`status`'],
+			'plain name no parent'    => ['status', '', '`status`'],
+			'backtick in the name'    => ['id` AND SLEEP(1) OR `x', 'UserRequest', '`UserRequest`.`id`` AND SLEEP(1) OR ``x`'],
+			'backtick in the parent'  => ['id', 'Use`rRequest', '`Use``rRequest`.`id`'],
+			'backtick no parent'      => ['na`me', '', '`na``me`'],
+		];
+	}
+
+	/**
 	 * @dataProvider ListParametersProvider
 	 * @param $sOQL
 	 * @param $aExpected

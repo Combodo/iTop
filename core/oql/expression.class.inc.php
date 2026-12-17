@@ -1527,10 +1527,13 @@ class FieldExpression extends UnaryExpression
 	// recursive rendering
 	public function RenderExpression($bForSQL = false, &$aArgs = null, $bRetrofitParams = false)
 	{
+		// A backtick inside an identifier is doubled so the value stays a single quoted identifier (N°9742).
+		$sName = str_replace('`', '``', (string)$this->m_sName);
 		if (empty($this->m_sParent)) {
-			return "`{$this->m_sName}`";
+			return "`$sName`";
 		}
-		return "`{$this->m_sParent}`.`{$this->m_sName}`";
+		$sParent = str_replace('`', '``', (string)$this->m_sParent);
+		return "`$sParent`.`$sName`";
 	}
 
 	/**
