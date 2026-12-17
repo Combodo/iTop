@@ -110,6 +110,9 @@ abstract class ModuleInstallerAPI
 				['class' => SynchroReplica::class, 'attcode' => 'dest_class'],
 				['class' => TriggerOnObject::class, 'attcode' => 'target_class'],
 				['class' => EventOnObject::class, 'attcode' => 'obj_class'],
+				['class' => TagSetFieldData::class, 'attcode' => 'obj_class'],
+				['class' => Attachment::class, 'attcode' => 'item_class'],
+				['class' => BackgroundTask::class, 'attcode' => 'class_name'],
 			];
 			foreach ($aAdditionalClassReferences as ['class' => $sClass, 'attcode' => $sAttCode]) {
 				if (MetaModel::IsValidAttCode($sClass, $sAttCode)) {
