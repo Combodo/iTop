@@ -3,11 +3,74 @@
 namespace Combodo\iTop\Test\UnitTest\Core;
 
 use Combodo\iTop\Test\UnitTest\ItopDataTestCase;
+use CoreException;
 use Expression;
+use FieldExpression;
+use FunctionExpression;
 
 class ExpressionTest extends ItopDataTestCase
 {
 	public const USE_TRANSACTION = false;
+
+	/**
+	 * @dataProvider CheckAggregationFunctionProvider
+	 * @since 3.2.4 3.3.1 3.4.0 N°9742
+	 */
+	public function testCheckAggregationFunction($sInput, $sExpectedVerb)
+	{
+		$this->assertSame($sExpectedVerb, FunctionExpression::CheckAggregationFunction($sInput));
+	}
+
+	public function CheckAggregationFunctionProvider()
+	{
+		return [
+			'count lowercase'  => ['count', 'COUNT'],
+			'sum lowercase'    => ['sum', 'SUM'],
+			'avg mixed case'   => ['Avg', 'AVG'],
+			'min uppercase'    => ['MIN', 'MIN'],
+			'max with spaces'  => [' max ', 'MAX'],
+		];
+	}
+
+	/**
+	 * @dataProvider CheckAggregationFunctionRejectedProvider
+	 * @since 3.2.4 3.3.1 3.4.0 N°9742
+	 */
+	public function testCheckAggregationFunctionRejectsUnsupported($sInput)
+	{
+		$this->expectException(CoreException::class);
+		FunctionExpression::CheckAggregationFunction($sInput);
+	}
+
+	public function CheckAggregationFunctionRejectedProvider()
+	{
+		return [
+			'empty'                => [''],
+			'unknown function'     => ['median'],
+			'with parenthesis'     => ['count(1)'],
+			'with a space'         => ['count distinct'],
+			'with an operator'     => ['count+1'],
+		];
+	}
+
+	/**
+	 * A function expression whose verb is not a plain function name must not be rendered as-is.
+	 *
+	 * @since 3.2.4 3.3.1 3.4.0 N°9742
+	 */
+	public function testRenderExpressionRejectsInvalidVerb()
+	{
+		$oArg = new FieldExpression('id', 'UserRequest');
+
+		// A regular function name renders normally
+		$oValid = new FunctionExpression('COUNT', [$oArg]);
+		$this->assertSame('COUNT(`UserRequest`.`id`)', $oValid->RenderExpression());
+
+		// A verb that is not a plain function name is rejected rather than emitted into the resulting expression
+		$oInvalid = new FunctionExpression('count distinct', [$oArg]);
+		$this->expectException(CoreException::class);
+		$oInvalid->RenderExpression();
+	}
 
 	/**
 	 * @dataProvider ListParametersProvider
