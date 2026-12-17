@@ -412,7 +412,7 @@ class ObjectController extends BrickController
 	 * @throws \ArchivedObjectException
 	 * @throws \CoreException
 	 *
-	 * @since 3.2.4 3.3.1 N°9505 The factory must carry the PortalObjectFactory attribute
+	 * @since 3.2.5 3.3.2 N°9505 The factory must carry the PortalObjectFactory attribute
 	 */
 	public function CreateFromFactoryAction(Request $oRequest, $sObjectClass, $sObjectId, $sEncodedMethodName)
 	{

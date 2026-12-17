@@ -24,7 +24,7 @@ use UserRights;
 
 /**
  * @covers \Combodo\iTop\Portal\Controller\ObjectController::CreateFromFactoryAction
- * @since 3.2.4 3.3.1 N°9505
+ * @since 3.2.5 3.3.2 N°9505
  */
 class ObjectControllerDataTest extends ItopDataTestCase
 {

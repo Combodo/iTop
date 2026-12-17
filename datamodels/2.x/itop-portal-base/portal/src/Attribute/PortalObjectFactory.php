@@ -27,7 +27,7 @@ use Attribute;
  *
  * Only the methods carrying this attribute can be executed by the portal.
  *
- * @since 3.2.4 3.3.1 N°9505
+ * @since 3.2.5 3.3.2 N°9505
  */
 #[Attribute(Attribute::TARGET_METHOD)]
 final class PortalObjectFactory

@@ -13,7 +13,7 @@ use Symfony\Component\HttpFoundation\Request;
 
 /**
  * @covers \Combodo\iTop\Portal\Helper\SecurityHelper::IsFactoryMethodAllowed
- * @since 3.2.4 3.3.1 N°9505
+ * @since 3.2.5 3.3.2 N°9505
  */
 class SecurityHelperTest extends ItopTestCase
 {

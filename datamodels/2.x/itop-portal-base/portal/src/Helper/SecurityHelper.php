@@ -75,7 +75,7 @@ class SecurityHelper
 	 * Only public static methods carrying the {@see \Combodo\iTop\Portal\Attribute\PortalObjectFactory} attribute can be used as factories.
 	 * Dynamically handled methods are not factory methods.
 	 *
-	 * @since 3.2.4 3.3.1 N°9505
+	 * @since 3.2.5 3.3.2 N°9505
 	 */
 	public function IsFactoryMethodAllowed(string $sMethodName): bool
 	{
