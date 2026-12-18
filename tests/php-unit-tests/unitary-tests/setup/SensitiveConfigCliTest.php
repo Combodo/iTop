@@ -68,7 +68,7 @@ class SensitiveConfigCliTest extends TestCase
 	/** @since 3.2.5 N°10293 */
 	public function testFixAppliesOnlyAfterConfirmation(): void
 	{
-		[$iCode, $sOutput] = $this->RunCli(['--fix'], "APPLY\n");
+		[$iCode, $sOutput] = $this->RunCli(['--fix', '--backup'], "APPLY\n");
 		$this->assertContains($iCode, [0, 1]); // A non-root account must still remediate ownership.
 		$this->assertStringContainsString('Type APPLY', $sOutput);
 		$this->assertStringContainsString('Files reconciled', $sOutput);
@@ -80,11 +80,23 @@ class SensitiveConfigCliTest extends TestCase
 	}
 
 	/** @since 3.2.5 N°10293 */
+	public function testNoBackupIsCreatedWithoutTheBackupOption(): void
+	{
+		[$iCode, $sOutput] = $this->RunCli(['--fix'], "APPLY\n");
+		$this->assertContains($iCode, [0, 1]); // A non-root account must still remediate ownership.
+		$this->assertStringContainsString('No backup will be created', $sOutput);
+		$this->assertStringNotContainsString('BACKUP', $sOutput);
+		$this->assertSame([], (new ClassicConfigFile(file_get_contents($this->sConfigFile)))->GetKeys());
+		$this->assertSame([], glob($this->sConfigFile.'.backup-*'));
+		$this->assertSame([], glob($this->sYamlPath.'.backup-*'));
+	}
+
+	/** @since 3.2.5 N°10293 */
 	public function testAddAndRemoveUpdateTheClassificationAndReconcileTheFiles(): void
 	{
 		file_put_contents($this->sConfigFile, "<?php\n\$MySettings = ['db_pwd' => 'WITNESS_CLASSIC', 'encryption_key' => 'WITNESS_KEY', 'db_host' => 'localhost', 'db_user' => 'itop', 'db_name' => 'itop', 'db_subname' => '', 'app_icon_url' => 'https://example.com/icon.png'];\n\$MyModuleSettings = [];\n\$MyModules = [];\n");
 		file_put_contents($this->sYamlPath, '');
-		[$iCode, $sOutput] = $this->RunCli(['--add=app_icon_url', '--remove=db_core_transactions_enabled'], "APPLY\n");
+		[$iCode, $sOutput] = $this->RunCli(['--add=app_icon_url', '--remove=db_core_transactions_enabled', '--backup'], "APPLY\n");
 		$this->assertContains($iCode, [0, 1]); // A non-root account must still remediate ownership.
 		$this->assertStringContainsString('[PLAN] classify', $sOutput);
 		$this->assertStringContainsString('Files reconciled', $sOutput);

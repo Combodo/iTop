@@ -128,9 +128,9 @@ If it remains in YAML, the configuration editor warns that this value is ignored
 and asks the system administrator to run `--fix`. The warning disappears once
 the files have been reconciled; saving through the editor does not modify YAML.
 
-Before replacing either file, the tool creates timestamped `.backup-*` files next
-to the originals, with private permissions. Those files contain the original
-values and must be protected or moved to a system-controlled backup location.
+With `--backup`, the tool creates timestamped `.backup-*` files next to the originals
+before replacing either file (none by default), with private permissions. Those files
+contain the original values and must be protected or moved to a system-controlled backup location.
 They are excluded from iTop application backups. `data/sensitive.parameters.env`
 and its `.local` overrides are never modified by `--fix` alone (only `--add` / `--remove` change the latter).
 
@@ -146,4 +146,4 @@ file ACLs.
 
 Exit codes are `0` for success, `1` for errors, conflicts, cancellation or remaining
 permission issues, and `2` for invalid arguments. An interrupted reconciliation
-may leave duplicate entries; keep the timestamped backups and rerun the check.
+may leave duplicate entries; keep the backups, if any, and rerun the check.

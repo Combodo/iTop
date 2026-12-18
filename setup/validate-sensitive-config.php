@@ -23,12 +23,13 @@ use Combodo\iTop\Core\Config\Sensitive\SensitiveParameters;
 require_once __DIR__.'/../approot.inc.php';
 require_once APPROOT.'core/config.class.inc.php';
 
-const USAGE = "Usage: php setup/validate-sensitive-config.php [--check|--fix] [--add=<parameters>] [--remove=<parameters>] [--env=<env>] [--web-user=<user>] [--help]\n"
+const USAGE = "Usage: php setup/validate-sensitive-config.php [--check|--fix] [--add=<parameters>] [--remove=<parameters>] [--backup] [--env=<env>] [--web-user=<user>] [--help]\n"
 	."  --check      Read-only consistency check (default)\n"
-	."  --fix        Reconcile files after a plan, timestamped backups and explicit APPLY confirmation\n"
+	."  --fix        Reconcile files after a plan and an explicit APPLY confirmation\n"
 	."  --add=<parameters>     Classify parameters as sensitive (comma separated, repeatable): writes +<parameter> in data/sensitive.parameters.env.local,\n"
 	."                         then reconciles the files like --fix\n"
 	."  --remove=<parameters>  Declassify parameters (comma separated, repeatable): writes -<parameter> in the same file, then reconciles like --fix\n"
+	."  --backup     Create private timestamped backups of the files before replacing them (none by default)\n"
 	."  --env=<env>  iTop environment (default: production)\n"
 	."  --web-user=<user>  Web server identity for file permissions (default: www-data or IIS_IUSRS)\n"
 	."  --help       Display this help\n"
@@ -38,10 +39,35 @@ const USAGE = "Usage: php setup/validate-sensitive-config.php [--check|--fix] [-
 	."Run --check as the web server user and --fix as the system administrator.\n"
 	."Conflicting values require manual arbitration; --fix never selects a value automatically.\n";
 
+/**
+ * Applies an ANSI style, only when the output is a terminal (never in a pipe or a log) and NO_COLOR is not set
+ */
+function Colorize(string $sText, string $sStyle): string
+{
+	static $bColor = null;
+	$bColor ??= function_exists('posix_isatty') && posix_isatty(STDOUT) && (getenv('NO_COLOR') === false);
+
+	return $bColor ? "\033[{$sStyle}m$sText\033[0m" : $sText;
+}
+
+function ColorizeName(string $sName): string
+{
+	return Colorize($sName, '1;36');
+}
+
+/**
+ * Prints a line, in red when it is an error
+ */
+function PrintLine(string $sLine): void
+{
+	echo str_starts_with($sLine, '[ERROR]') ? Colorize($sLine, '31') : $sLine, "\n";
+}
+
 $sEnv = 'production';
 $sMode = null;
 $aAdded = [];
 $aRemoved = [];
+$bBackup = false;
 $sWebUser = PHP_OS_FAMILY === 'Windows' ? 'IIS_IUSRS' : 'www-data';
 foreach (array_slice($argv, 1) as $sArg) {
 	if ($sArg === '--help' || $sArg === '-h') {
@@ -71,6 +97,8 @@ foreach (array_slice($argv, 1) as $sArg) {
 		} else {
 			$aRemoved = array_merge($aRemoved, $aIds);
 		}
+	} elseif ($sArg === '--backup') {
+		$bBackup = true;
 	} elseif (str_starts_with($sArg, '--env=')) {
 		$sEnv = substr($sArg, strlen('--env='));
 	} elseif (str_starts_with($sArg, '--web-user=')) {
@@ -102,7 +130,7 @@ if (!preg_match('/^[A-Za-z0-9_\-]+$/D', $sEnv) || !preg_match('/^[A-Za-z0-9_.\\\
 try {
 	$sConfigFile = APPCONF.$sEnv.'/config-itop.php';
 	$oStore = SensitiveConfigStore::ForEnvironment($sEnv);
-	echo ($oStore->Exists() ? '[INFO]' : '[ERROR]')." STATUS: environment=$sEnv, store=".$oStore->GetPath().($oStore->Exists() ? '' : ', missing file')."\n";
+	PrintLine(($oStore->Exists() ? '[INFO]' : '[ERROR]')." STATUS: environment=$sEnv, store=".$oStore->GetPath().($oStore->Exists() ? '' : ', missing file'));
 
 	if (!$oStore->Exists()) {
 		// The file is created by the setup: nothing can be checked nor reconciled without it
@@ -113,19 +141,19 @@ try {
 		$oReconciler = new SensitiveConfigReconciler($sConfigFile, $oStore, $aAdded, $aRemoved);
 		if ($oReconciler->HasClassificationChanges()) {
 			foreach ($aAdded as $sId) {
-				echo '[PLAN] classify '.$sId." as sensitive in the classification overrides\n";
+				echo '[PLAN] classify '.ColorizeName($sId)." as sensitive in the classification overrides\n";
 			}
 			foreach ($aRemoved as $sId) {
-				echo '[PLAN] declassify '.$sId." in the classification overrides\n";
+				echo '[PLAN] declassify '.ColorizeName($sId)." in the classification overrides\n";
 			}
 		} elseif ($aAdded !== [] || $aRemoved !== []) {
 			echo "[INFO] The classification overrides already match the request.\n";
 		}
 		foreach ($oReconciler->GetPlan() as $aStep) {
-			echo "[PLAN] {$aStep['action']} {$aStep['key']} -> {$aStep['target']}\n";
+			echo "[PLAN] {$aStep['action']} ".ColorizeName($aStep['key']).' -> '.(($aStep['target'] === 'yaml') ? 'sensitive configuration' : 'standard configuration')."\n";
 		}
 		foreach ($oReconciler->GetErrors() as $sError) {
-			echo '[ERROR] '.$sError."\n";
+			PrintLine('[ERROR] '.$sError);
 		}
 		foreach ($oReconciler->GetConflicts() as $sKey => $aHashes) {
 			echo "[CONFLICT] $sKey SHA256 classic={$aHashes['classic']} YAML={$aHashes['yaml']}\n";
@@ -135,21 +163,23 @@ try {
 			exit(1);
 		}
 		echo "[PLAN] Normalize YAML and apply read-only file permissions.\n";
-		echo "[PLAN] Create private timestamped backups before replacing either file".($oReconciler->HasClassificationChanges() ? ' or the classification overrides' : '; classification files remain unchanged').".\n";
+		echo $bBackup
+			? "[PLAN] Create private timestamped backups before replacing either file".($oReconciler->HasClassificationChanges() ? ' or the classification overrides' : '; classification files remain unchanged').".\n"
+			: "[PLAN] No backup will be created (use --backup to create them).\n";
 		echo "Type APPLY to confirm: ";
 		$sConfirmation = fgets(STDIN);
 		if ($sConfirmation === false || trim($sConfirmation) !== 'APPLY') {
 			fwrite(STDERR, "Cancelled; no files changed.\n");
 			exit(1);
 		}
-		foreach ($oReconciler->Apply('APPLY') as $sBackup) {
+		foreach ($oReconciler->Apply('APPLY', $bBackup) as $sBackup) {
 			echo "[INFO] BACKUP $sBackup\n";
 		}
 		$aPermissionIssues = $oReconciler->FixPermissions($sWebUser);
 		foreach ($aPermissionIssues as $sIssue) {
-			echo '[ERROR] '.$sIssue."\n";
+			PrintLine('[ERROR] '.$sIssue);
 		}
-		echo "[INFO] Files reconciled. Protect the backup files and run --check as the web server user.\n";
+		echo "[INFO] Files reconciled. ".($bBackup ? 'Protect the backup files and run' : 'Run')." --check as the web server user.\n";
 		exit($aPermissionIssues === [] ? 0 : 1);
 	}
 
@@ -161,10 +191,10 @@ try {
 			continue;
 		}
 		$sKey = ($aFinding['key'] === '') ? '' : ' '.$aFinding['key'];
-		echo "[{$aFinding['severity']}] {$aFinding['code']}$sKey: {$aFinding['message']}\n";
+		PrintLine("[{$aFinding['severity']}] {$aFinding['code']}$sKey: {$aFinding['message']}");
 	}
 	foreach ($oDiagnostic->GetPlan() as $aStep) {
-		echo "[PLAN] {$aStep['action']} {$aStep['key']}\n";
+		echo "[PLAN] {$aStep['action']} ".ColorizeName($aStep['key'])."\n";
 	}
 	if (count($oDiagnostic->GetPlan()) > 0) {
 		echo "[INFO] PLAN_NOT_APPLIED: the reconciliation plan is informative only, CONFLICT entries require an explicit decision\n";
@@ -176,9 +206,9 @@ try {
 } catch (Throwable $e) {
 	// ConfigException messages never contain values (names, paths and line numbers only)
 	if ($e instanceof ConfigException) {
-		echo '[ERROR] E_STORE_INVALID: '.$e->getMessage()."\n";
+		PrintLine('[ERROR] E_STORE_INVALID: '.$e->getMessage());
 	} else {
-		echo '[ERROR] E_INTERNAL: unexpected '.get_class($e).' at '.basename($e->getFile()).':'.$e->getLine()."\n";
+		PrintLine('[ERROR] E_INTERNAL: unexpected '.get_class($e).' at '.basename($e->getFile()).':'.$e->getLine());
 	}
 	exit(1);
 }

@@ -183,12 +183,14 @@ final class SensitiveConfigReconciler
 	}
 
 	/**
-	 * Back up both files before replacing either. Refuse changed inputs and unresolved conflicts.
+	 * Back up both files before replacing either (unless told otherwise). Refuse changed inputs and unresolved conflicts.
 	 *
-	 * @return string[] paths of timestamped backups
-	 * @since 3.2.4 N°10293
+	 * @param string $sConfirmation must be 'APPLY'
+	 * @param bool $bBackup false to replace the files without creating timestamped backups
+	 *
+	 * @return string[] paths of timestamped backups, empty without backup
 	 */
-	public function Apply(string $sConfirmation): array
+	public function Apply(string $sConfirmation, bool $bBackup = true): array
 	{
 		if (PHP_SAPI !== 'cli' || $sConfirmation !== 'APPLY') {
 			throw new ConfigException('Filesystem reconciliation requires explicit APPLY confirmation');
@@ -237,7 +239,7 @@ final class SensitiveConfigReconciler
 			$aToBackup[$sLocalPath] = $this->sOriginalLocal;
 		}
 		foreach ($aToBackup as $sPath => $sContent) {
-			if ($sContent !== null) {
+			if ($bBackup && $sContent !== null) {
 				$sBackup = $sPath.$sSuffix;
 				self::WritePrivateFile($sBackup, $sContent);
 				$aBackups[] = $sBackup;
