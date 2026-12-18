@@ -1109,7 +1109,7 @@ class ApplicationInstaller
 				$aAdminEmails,
 				$oStore->GetPath(),
 				$oStore->GetLocalFilePath(),
-				SensitiveParameters::FromLocalFile($oConfig->GetCoreSensitiveKeys(), $oStore->GetLocalFilePath())->GetEffective()
+				$oConfig->LoadSensitiveParameters($oStore->GetLocalFilePath())->GetEffective()
 			);
 			if ($aIssues === []) {
 				SetupLog::Info('Instructions about the sensitive configuration file sent to the system administrator');
@@ -1133,7 +1133,7 @@ class ApplicationInstaller
 	{
 		try {
 			$oStore = SensitiveConfigStore::ForEnvironment($sEnvironment);
-			$oParameters = SensitiveParameters::FromLocalFile($oConfig->GetCoreSensitiveKeys(), $oStore->GetLocalFilePath());
+			$oParameters = $oConfig->LoadSensitiveParameters($oStore->GetLocalFilePath());
 			$aChanges = $oParameters->GetBaselineChanges($aPreviousBaseline);
 			if (($aChanges['added'] === []) && ($aChanges['removed'] === [])) {
 				return;

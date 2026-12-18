@@ -56,7 +56,7 @@ final class SensitiveConfigDiagnostic
 
 		if (!$this->oStore->Exists()) {
 			$this->Add(self::SEVERITY_ERROR, 'E_STORE_MISSING', '', 'Sensitive configuration file missing: '.$this->oStore->GetPath());
-			$oParameters = new SensitiveParameters($oDefaults->GetCoreSensitiveKeys());
+			$oParameters = new SensitiveParameters($oDefaults->GetSensitiveBaselineKeys($this->sLocalFile ?? $this->oStore->GetLocalFilePath()));
 			foreach ($oParameters->GetBaseline() as $sId) {
 				if ($this->IsInFile($sId, $aFileSettings, $aFileModuleSettings)) {
 					$this->Add(self::SEVERITY_INFO, 'PLAINTEXT_SENSITIVE', $sId, 'Sensitive parameter still stored in the standard configuration file');
@@ -76,7 +76,7 @@ final class SensitiveConfigDiagnostic
 			return $this->aFindings;
 		}
 
-		$oParameters = SensitiveParameters::FromLocalFile($oDefaults->GetCoreSensitiveKeys(), $this->sLocalFile ?? $this->oStore->GetLocalFilePath());
+		$oParameters = $oDefaults->LoadSensitiveParameters($this->sLocalFile ?? $this->oStore->GetLocalFilePath());
 		foreach ($oParameters->GetRemoved() as $sId) {
 			$this->Add(self::SEVERITY_INFO, 'I_DECLASSIFIED', $sId, 'Parameter declassified through '.SensitiveParameters::LOCAL_FILE_NAME);
 		}
@@ -134,7 +134,7 @@ final class SensitiveConfigDiagnostic
 	{
 		[$aFileSettings, $aFileModuleSettings] = $this->ReadConfigFile();
 		$this->oDefaults = $oDefaults = new Config(null, false);
-		$oParameters = SensitiveParameters::FromLocalFile($oDefaults->GetCoreSensitiveKeys(), $this->sLocalFile ?? $this->oStore->GetLocalFilePath());
+		$oParameters = $oDefaults->LoadSensitiveParameters($this->sLocalFile ?? $this->oStore->GetLocalFilePath());
 		$aStoreRaw = $this->oStore->GetRawValues();
 
 		$aMissing = [];
@@ -163,7 +163,7 @@ final class SensitiveConfigDiagnostic
 		}
 		[$aFileSettings, $aFileModuleSettings] = $this->ReadConfigFile();
 		$this->oDefaults = $oDefaults = new Config(null, false);
-		$oParameters = SensitiveParameters::FromLocalFile($oDefaults->GetCoreSensitiveKeys(), $this->sLocalFile ?? $this->oStore->GetLocalFilePath());
+		$oParameters = $oDefaults->LoadSensitiveParameters($this->sLocalFile ?? $this->oStore->GetLocalFilePath());
 		$aStoreRaw = $this->oStore->GetRawValues();
 
 		$aMisplaced = [];

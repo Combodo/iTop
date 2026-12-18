@@ -2191,7 +2191,7 @@ JS
 	{
 		$oDefaults = new Config(null, false);
 
-		return SensitiveParameters::FromLocalFile($oDefaults->GetCoreSensitiveKeys())->GetEffective();
+		return $oDefaults->LoadSensitiveParameters()->GetEffective();
 	}
 
 	/**

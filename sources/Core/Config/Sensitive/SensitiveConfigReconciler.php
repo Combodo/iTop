@@ -51,12 +51,12 @@ final class SensitiveConfigReconciler
 		$this->oClassic = new ClassicConfigFile($this->sOriginalClassic);
 		$this->aYamlValues = $oStore->GetRawValues();
 		$oDefaults = new Config(null, false);
-		$oParameters = new SensitiveParameters($oDefaults->GetCoreSensitiveKeys(), $this->sOriginalLocal);
+		$oParameters = new SensitiveParameters($oDefaults->GetSensitiveBaselineKeys($oStore->GetLocalFilePath()), $this->sOriginalLocal);
 		$sLocalContent = $this->sOriginalLocal;
 		if ($aAddedParameters !== [] || $aRemovedParameters !== []) {
 			$sLocalContent = $oParameters->BuildLocalContent($this->sOriginalLocal, $aAddedParameters, $aRemovedParameters);
 			// The plan is computed with the classification requested by the administrator
-			$oParameters = new SensitiveParameters($oDefaults->GetCoreSensitiveKeys(), $sLocalContent);
+			$oParameters = new SensitiveParameters($oDefaults->GetSensitiveBaselineKeys($oStore->GetLocalFilePath()), $sLocalContent);
 			$this->sNewLocal = ($sLocalContent === (string)$this->sOriginalLocal) ? null : $sLocalContent;
 		}
 		if ($oParameters->GetInvalidLines() !== []) {

@@ -10,6 +10,7 @@ namespace Combodo\iTop\Test\UnitTest\Core\SensitiveConfig;
 use Combodo\iTop\Test\UnitTest\ItopTestCase;
 use Config;
 use ConfigException;
+use ModuleDiscovery;
 
 require_once __DIR__.'/SensitiveConfigTestTrait.php';
 
@@ -370,6 +371,109 @@ class ConfigSensitiveTest extends ItopTestCase
 		$this->assertArrayNotHasKey('default_pwd', $oConfig->ToArray()['module_settings']['authent-ldap']);
 		$this->assertStringNotContainsString('default_pwd', $oConfig->RenderFileContent());
 		$this->assertSame('ldap.example.com', $oConfig->GetModuleSetting('authent-ldap', 'host'));
+	}
+
+	private function WriteDeclaringModule(): string
+	{
+		$sDir = 'data/test-sensitive-module-'.bin2hex(random_bytes(4));
+		mkdir(APPROOT.$sDir.'/test-declared', 0700, true);
+		file_put_contents(APPROOT.$sDir.'/test-declared/module.test-declared.php', <<<'PHP'
+<?php
+SetupWebPage::AddModule(
+	__FILE__,
+	'test-declared/1.0.0',
+	[
+		'label' => 'Module declaring a sensitive setting',
+		'dependencies' => [],
+		'mandatory' => false,
+		'visible' => true,
+		'datamodel' => [],
+		'data.struct' => [],
+		'data.sample' => [],
+		'doc.manual_setup' => '',
+		'doc.more_information' => '',
+		'settings' => [
+			'api_key' => 'default_key',
+			'url' => 'https://example.com',
+		],
+		'settings_definitions' => [
+			'api_key' => ['sensitive' => true],
+			'url' => ['sensitive' => false],
+		],
+	]
+);
+PHP);
+
+		return $sDir;
+	}
+
+	public function testUpdateIncludesRecordsTheSettingsDeclaredAsSensitiveByModules(): void
+	{
+		$this->RequireOnceItopFile('setup/runtimeenv.class.inc.php');
+		$sModulesDir = $this->WriteDeclaringModule();
+		try {
+			$oConfig = $this->LoadConfig(null, null, self::FILE_SETTINGS, []);
+			$oConfig->UpdateIncludes($sModulesDir, ['test-declared']);
+			$this->assertSame(['test-declared.api_key'], $oConfig->GetModuleSensitiveKeys());
+			$this->assertContains('test-declared.api_key', $oConfig->GetSensitiveBaselineKeys());
+			$this->assertSame('default_key', $oConfig->GetModuleSetting('test-declared', 'api_key'), 'No store yet: the default is defined, then moved by the setup');
+
+			$oConfig->UpdateIncludes($sModulesDir, ['another-module']);
+			$this->assertSame([], $oConfig->GetModuleSensitiveKeys(), 'Not installed');
+		} finally {
+			ModuleDiscovery::ResetCache();
+			$this->RemoveDir(APPROOT.$sModulesDir);
+		}
+	}
+
+	public function testSettingDeclaredByAModuleAfterTheStoreCreationIsKeptInTheConfigFile(): void
+	{
+		$this->RequireOnceItopFile('setup/runtimeenv.class.inc.php');
+		$sModulesDir = $this->WriteDeclaringModule();
+		try {
+			$oConfig = $this->LoadConfig(self::STORE_YAML, null, self::FILE_SETTINGS, ['test-declared' => ['api_key' => 'file_key', 'url' => 'https://file.example.com']]);
+			$this->assertSame('file_key', $oConfig->GetModuleSetting('test-declared', 'api_key'));
+			$this->assertNotContains('test-declared.api_key', $oConfig->GetSensitiveKeys());
+
+			$oConfig->UpdateIncludes($sModulesDir, ['test-declared']);
+			$this->assertContains('test-declared.api_key', $oConfig->GetSensitiveKeys());
+			$this->assertContains('test-declared.api_key', $oConfig->GetSensitiveKeysReadFromConfigFile());
+			$this->assertSame('file_key', $oConfig->GetModuleSetting('test-declared', 'api_key'));
+			$this->assertSame('https://file.example.com', $oConfig->GetModuleSetting('test-declared', 'url'));
+			$this->assertStringNotContainsString('file_key', $oConfig->RenderFileContent());
+
+			$oConfig->PreserveShadowedSensitiveKeys($oConfig->GetSensitiveKeysReadFromConfigFile());
+			$this->assertStringContainsString('file_key', $oConfig->RenderFileContent(), 'Not in the sensitive configuration file yet: the value must not be lost');
+		} finally {
+			ModuleDiscovery::ResetCache();
+			$this->RemoveDir(APPROOT.$sModulesDir);
+		}
+	}
+
+	public function testSettingDeclaredByAModuleIsReadFromTheStore(): void
+	{
+		$this->RequireOnceItopFile('setup/runtimeenv.class.inc.php');
+		$sModulesDir = $this->WriteDeclaringModule();
+		try {
+			$oConfig = $this->LoadConfig(self::STORE_YAML."test-declared.api_key: yaml_key\n", null, self::FILE_SETTINGS, ['test-declared' => ['api_key' => 'file_key']]);
+			$oConfig->UpdateIncludes($sModulesDir, ['test-declared']);
+			$this->assertSame('yaml_key', $oConfig->GetModuleSetting('test-declared', 'api_key'));
+			$this->assertNotContains('test-declared.api_key', $oConfig->GetSensitiveKeysReadFromConfigFile());
+			$this->assertStringNotContainsString('yaml_key', $oConfig->RenderFileContent());
+		} finally {
+			ModuleDiscovery::ResetCache();
+			$this->RemoveDir(APPROOT.$sModulesDir);
+		}
+	}
+
+	public function testSettingsDeclaredByModulesAreReadFromTheListRecordedBySetup(): void
+	{
+		$this->WriteFile('sensitive.parameters.env', "# GENERATED FILE\nITOP_SENSITIVE_CONFIG_PATH=/etc/itop\ndb_pwd\nemail_transport_smtp.password\nacme-module.token\n");
+		$oConfig = $this->LoadConfig(self::STORE_YAML."acme-module.token: yaml_token\n", null, self::FILE_SETTINGS, ['acme-module' => ['token' => 'file_token']]);
+
+		$this->assertSame(['acme-module.token'], $oConfig->GetModuleSensitiveKeys($this->sFixtureDir.'/sensitive.parameters.env.local'), 'Core settings are not module settings');
+		$this->assertContains('acme-module.token', $oConfig->GetSensitiveKeys());
+		$this->assertSame('yaml_token', $oConfig->GetModuleSetting('acme-module', 'token'));
 	}
 
 	// Setup: values moved to a new store (N°10293)

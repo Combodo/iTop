@@ -69,6 +69,27 @@ class SensitiveParametersTest extends ItopTestCase
 		$this->assertSame([], $oParameters->GetInvalidLines());
 	}
 
+	public function testExtractModuleDeclaredKeys(): void
+	{
+		$aModuleInfo = [
+			'settings' => ['api_key' => '', 'url' => '', 'secret' => ''],
+			'settings_definitions' => [
+				'api_key' => ['sensitive' => true],
+				'url' => ['sensitive' => false],
+				'secret' => ['description' => 'no flag'],
+				'token' => ['sensitive' => true], // declared without default
+				'not valid!' => ['sensitive' => true],
+				'truthy' => ['sensitive' => 1],
+				42 => ['sensitive' => true],
+				'flat' => true,
+			],
+		];
+		$this->assertSame(['my-module.api_key', 'my-module.token'], SensitiveParameters::ExtractModuleDeclaredKeys('my-module', $aModuleInfo));
+		$this->assertSame([], SensitiveParameters::ExtractModuleDeclaredKeys('my.module', $aModuleInfo), 'A module name with a dot cannot be split back');
+		$this->assertSame([], SensitiveParameters::ExtractModuleDeclaredKeys('my-module', ['settings' => ['api_key' => '']]));
+		$this->assertSame([], SensitiveParameters::ExtractModuleDeclaredKeys('my-module', ['settings_definitions' => 'api_key']));
+	}
+
 	public function testRemovalWinsOverAddition(): void
 	{
 		$oParameters = new SensitiveParameters($this->GetCoreKeys(), "-foo.bar\n+foo.bar\n");

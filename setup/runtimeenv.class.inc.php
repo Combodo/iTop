@@ -354,7 +354,7 @@ class RunTimeEnvironment
 			// Parameters that could not be moved to the sensitive store (e.g. read-only file) must not be lost
 			$oConfig->PreserveShadowedSensitiveKeys($oConfig->GetSensitiveKeysReadFromConfigFile());
 		} else {
-			$oParameters = SensitiveParameters::FromLocalFile($oConfig->GetCoreSensitiveKeys(), $oSensitiveStore->GetLocalFilePath());
+			$oParameters = $oConfig->LoadSensitiveParameters($oSensitiveStore->GetLocalFilePath());
 		}
 		if (!$oParameters->WriteMaterializedFile(SensitiveParameters::GetDefaultMaterializedFilePath(), $oSensitiveStore->GetPath())) {
 			SetupLog::Warning('Could not write '.SensitiveParameters::GetDefaultMaterializedFilePath());
@@ -394,7 +394,7 @@ class RunTimeEnvironment
 	protected function InitializeSensitiveConfigStore(Config $oConfig, SensitiveConfigStore $oSensitiveStore): void
 	{
 		try {
-			$oParameters = SensitiveParameters::FromLocalFile($oConfig->GetCoreSensitiveKeys(), $oSensitiveStore->GetLocalFilePath());
+			$oParameters = $oConfig->LoadSensitiveParameters($oSensitiveStore->GetLocalFilePath());
 			$aValues = $oConfig->GetSensitiveValuesForStore($oParameters->GetEffective());
 			$oSensitiveStore->Initialize($aValues);
 			// Names only, never values

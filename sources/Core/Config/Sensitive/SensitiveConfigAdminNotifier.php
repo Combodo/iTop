@@ -110,7 +110,7 @@ final class SensitiveConfigAdminNotifier
 			return ['outcome' => self::OUTCOME_NOTHING_TO_REPORT, 'issues' => []];
 		}
 
-		$aRecipients = SensitiveParameters::FromLocalFile($oConfig->GetCoreSensitiveKeys(), $oStore->GetLocalFilePath())->GetAdminEmails();
+		$aRecipients = $oConfig->LoadSensitiveParameters($oStore->GetLocalFilePath())->GetAdminEmails();
 		if ($aRecipients === []) {
 			return ['outcome' => self::OUTCOME_NO_RECIPIENT, 'issues' => []];
 		}

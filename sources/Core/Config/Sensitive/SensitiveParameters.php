@@ -32,6 +32,11 @@ final class SensitiveParameters
 	];
 	public const LOCAL_FILE_NAME = 'sensitive.parameters.env.local';
 	public const MATERIALIZED_FILE_NAME = 'sensitive.parameters.env';
+	/**
+	 * Key of the module declaration (module.<name>.php) of the sensitive settings, next to 'settings':
+	 * 'settings_definitions' => ['<setting>' => ['sensitive' => true]]. Older versions of iTop ignore it.
+	 */
+	public const MODULE_DECLARATION_KEY = 'settings_definitions';
 	public const ID_PATTERN = '/^[A-Za-z0-9_][A-Za-z0-9_.\-]*$/';
 	public const MATERIALIZED_HEADER = '# GENERATED FILE - DO NOT EDIT - overrides go to '.self::LOCAL_FILE_NAME;
 	/** Root directory of the sensitive store, only read from the .local file, as "ITOP_SENSITIVE_CONFIG_PATH=/absolute/path" */
@@ -83,6 +88,46 @@ final class SensitiveParameters
 	public static function GetDefaultMaterializedFilePath(): string
 	{
 		return APPROOT.'data/'.self::MATERIALIZED_FILE_NAME;
+	}
+
+	/**
+	 * @param string|null $sLocalFile classification overrides file, null for the default one
+	 *
+	 * @return string materialized file stored next to the classification overrides file
+	 */
+	public static function GetMaterializedFilePathFor(?string $sLocalFile): string
+	{
+		return ($sLocalFile === null) ? self::GetDefaultMaterializedFilePath() : dirname($sLocalFile).'/'.self::MATERIALIZED_FILE_NAME;
+	}
+
+	/**
+	 * Sensitive settings declared by a module in its module.<name>.php: 'settings_definitions' => ['<setting>' => ['sensitive' => true]]
+	 *
+	 * @param string $sModuleName name of the module, without version
+	 * @param array<string, mixed> $aModuleInfo arguments given to the module declaration
+	 *
+	 * @return string[] sorted identifiers, as "<module>.<setting>"
+	 */
+	public static function ExtractModuleDeclaredKeys(string $sModuleName, array $aModuleInfo): array
+	{
+		$aDefinitions = $aModuleInfo[self::MODULE_DECLARATION_KEY] ?? null;
+		if (!is_array($aDefinitions) || str_contains($sModuleName, '.')) {
+			return [];
+		}
+
+		$aKeys = [];
+		foreach ($aDefinitions as $sSetting => $aDefinition) {
+			if (!is_string($sSetting) || !is_array($aDefinition) || (($aDefinition['sensitive'] ?? false) !== true)) {
+				continue;
+			}
+			$sId = $sModuleName.'.'.$sSetting;
+			if (preg_match(self::ID_PATTERN, $sId)) {
+				$aKeys[$sId] = $sId;
+			}
+		}
+		sort($aKeys);
+
+		return array_values($aKeys);
 	}
 
 	private function ParseLocalContent(string $sContent): void
@@ -329,16 +374,17 @@ final class SensitiveParameters
 	}
 
 	/**
-	 * Regenerate the (informative only) materialized file: the effective location of the sensitive store,
-	 * whether or not it is set in the .local file, then the baseline list of sensitive parameters.
+	 * Regenerate the materialized file: the effective location of the sensitive store, whether or not it is set in the .local file,
+	 * then the baseline list of sensitive parameters, including the ones declared by the installed modules.
+	 * Only the ones declared by the modules are read back by iTop (see {@see \Config::GetModuleSensitiveKeys()}), the rest is informative.
 	 *
 	 * @param string|null $sStorePath sensitive store of the environment being set up (<root>/<environment>/<file>)
 	 */
 	public function WriteMaterializedFile(string $sPath, ?string $sStorePath = null): bool
 	{
 		$sContent = self::MATERIALIZED_HEADER."\n"
-			.'# Informative only: it lists the location of the sensitive configuration file ('.self::CONFIG_PATH_KEY.', default: conf/)'
-			." and the baseline sensitive parameters.\n";
+			.'# It lists the location of the sensitive configuration file ('.self::CONFIG_PATH_KEY.', default: conf/)'
+			." and the baseline sensitive parameters, including the ones declared by the installed modules.\n";
 		if ($sStorePath !== null) {
 			$sContent .= self::CONFIG_PATH_KEY.'='.dirname($sStorePath, 2)."\n"
 				."# Sensitive configuration file: $sStorePath\n";

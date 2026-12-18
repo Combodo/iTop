@@ -121,6 +121,8 @@ class Config
 	private array $aShadowedSensitiveValues = [];
 	/** @var string[] sensitive keys of the config file that {@see RenderFileContent()} must keep in the config file */
 	private array $aPreservedSensitiveKeys = [];
+	/** @var string[]|null sensitive settings declared by the installed modules, null when this instance has not discovered the modules */
+	private ?array $aModuleSensitiveKeys = null;
 
 	/**
 	 * New way to store the settings !
@@ -2434,7 +2436,7 @@ class Config
 		if ($this->bSensitiveStoreExists) {
 			// Validate the store right away (fail closed) and read the local overrides
 			$oStore->GetValues();
-			$this->oSensitiveParameters = SensitiveParameters::FromLocalFile($this->GetCoreSensitiveKeys(), $oStore->GetLocalFilePath());
+			$this->oSensitiveParameters = $this->LoadSensitiveParameters($oStore->GetLocalFilePath());
 		} else {
 			$this->oSensitiveParameters = null;
 		}
@@ -2535,6 +2537,89 @@ class Config
 	public function GetCoreSensitiveKeys(): array
 	{
 		return array_keys(array_filter($this->m_aSettings, fn ($aInfo) => !empty($aInfo['sensitive'])));
+	}
+
+	/**
+	 * Settings declared as sensitive by the installed modules, as "<module>.<setting>"
+	 * (see {@see SensitiveParameters::MODULE_DECLARATION_KEY}).
+	 * The setup discovers them from the modules ({@see UpdateIncludes()}) and records them in data/sensitive.parameters.env,
+	 * which is where the other instances (the application, the command line tool) read them.
+	 *
+	 * @param string|null $sLocalFile classification overrides file next to which the recorded list is read, null for the default one
+	 *
+	 * @return string[]
+	 * @since 3.2.5 N°10293
+	 */
+	public function GetModuleSensitiveKeys(?string $sLocalFile = null): array
+	{
+		if ($this->aModuleSensitiveKeys !== null) {
+			return $this->aModuleSensitiveKeys;
+		}
+
+		$aRecorded = SensitiveParameters::ReadMaterializedBaseline(SensitiveParameters::GetMaterializedFilePathFor($sLocalFile)) ?? [];
+
+		return array_values(array_filter(
+			$aRecorded,
+			fn (string $sId): bool => str_contains($sId, '.') && !$this->IsProperty($sId)
+		));
+	}
+
+	/**
+	 * @param string|null $sLocalFile see {@see GetModuleSensitiveKeys()}
+	 *
+	 * @return string[] settings classified as sensitive by the code, core and modules, before the overrides of the system administrator
+	 * @since 3.2.5 N°10293
+	 */
+	public function GetSensitiveBaselineKeys(?string $sLocalFile = null): array
+	{
+		return array_values(array_unique(array_merge($this->GetCoreSensitiveKeys(), $this->GetModuleSensitiveKeys($sLocalFile))));
+	}
+
+	/**
+	 * @param string|null $sLocalFile classification overrides file, null for the default one
+	 *
+	 * @return \Combodo\iTop\Core\Config\Sensitive\SensitiveParameters classification of this configuration, including the settings declared by the modules
+	 * @since 3.2.5 N°10293
+	 */
+	public function LoadSensitiveParameters(?string $sLocalFile = null): SensitiveParameters
+	{
+		return SensitiveParameters::FromLocalFile($this->GetSensitiveBaselineKeys($sLocalFile), $sLocalFile);
+	}
+
+	/**
+	 * Record the settings declared as sensitive by the installed modules.
+	 * A newly declared setting that is already defined in this configuration is not in the sensitive configuration file yet:
+	 * it is read from the configuration, as the ones that the setup could not move (see {@see GetSensitiveKeysReadFromConfigFile()}).
+	 *
+	 * @param string[] $aKeys identifiers "<module>.<setting>"
+	 *
+	 * @since 3.2.5 N°10293
+	 */
+	public function SetModuleSensitiveKeys(array $aKeys): void
+	{
+		$aPreviousKeys = $this->GetModuleSensitiveKeys($this->oSensitiveStore?->GetLocalFilePath());
+		$this->aModuleSensitiveKeys = array_values(array_unique($aKeys));
+		if (!$this->bSensitiveStoreExists) {
+			return;
+		}
+
+		$this->oSensitiveParameters = $this->LoadSensitiveParameters($this->oSensitiveStore->GetLocalFilePath());
+		foreach (array_diff($this->aModuleSensitiveKeys, $aPreviousKeys) as $sId) {
+			$aKind = $this->GetSensitiveIdKind($sId);
+			if (!$this->oSensitiveParameters->IsSensitive($sId) || ($aKind[0] !== 'module')) {
+				continue;
+			}
+			[, $sModule, $sProperty] = $aKind;
+			if (!array_key_exists($sProperty, $this->m_aModuleSettings[$sModule] ?? [])) {
+				continue;
+			}
+			$this->aShadowedSensitiveValues[$sId] = $this->m_aModuleSettings[$sModule][$sProperty];
+			$this->aShadowedSensitiveKeys[] = $sId;
+			if ($this->oSensitiveStore->Has($sId)) {
+				$this->m_aModuleSettings[$sModule][$sProperty] = $this->oSensitiveStore->Get($sId);
+			}
+		}
+		sort($this->aShadowedSensitiveKeys);
 	}
 
 	/**
@@ -3465,6 +3550,15 @@ class Config
 		$aAddOns = $oEmptyConfig->GetAddOns();
 
 		$aModules = ModuleDiscovery::GetAvailableModules([APPROOT.$sModulesDir]);
+		$aModuleSensitiveKeys = [];
+		foreach ($aModules as $sModuleId => $aModuleInfo) {
+			list($sModuleName) = ModuleDiscovery::GetModuleName($sModuleId);
+			if (is_null($aSelectedModules) || in_array($sModuleName, $aSelectedModules)) {
+				$aModuleSensitiveKeys = array_merge($aModuleSensitiveKeys, SensitiveParameters::ExtractModuleDeclaredKeys($sModuleName, $aModuleInfo));
+			}
+		}
+		$this->SetModuleSensitiveKeys($aModuleSensitiveKeys);
+
 		foreach ($aModules as $sModuleId => $aModuleInfo) {
 			list($sModuleName, $sModuleVersion) = ModuleDiscovery::GetModuleName($sModuleId);
 			if (is_null($aSelectedModules) || in_array($sModuleName, $aSelectedModules)) {
