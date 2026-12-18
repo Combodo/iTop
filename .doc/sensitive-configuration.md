@@ -99,6 +99,11 @@ them, marks their line with a warning icon and keeps them when the configuration
 saved, so that no value is lost. The editor never allows adding a new sensitive
 parameter to the file.
 
+When the sensitive configuration file is in use, the editor shows a "Sensitive parameters"
+button on the right of its other buttons. A click opens an informative modal that explains that these
+parameters are now under the responsibility of the system administrator and no longer accessible
+from the interface, then lists them (names only).
+
 Removing a parameter through `.local` changes its classification, not its storage.
 If it remains in YAML, the configuration editor warns that this value is ignored
 and asks the system administrator to run `--fix`. The warning disappears once

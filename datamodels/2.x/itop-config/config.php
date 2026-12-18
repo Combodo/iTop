@@ -11,7 +11,11 @@ use Combodo\iTop\Application\UI\Base\Component\Button\ButtonUIBlockFactory;
 use Combodo\iTop\Application\UI\Base\Component\Form\Form;
 use Combodo\iTop\Application\UI\Base\Component\Html\Html;
 use Combodo\iTop\Application\UI\Base\Component\Input\InputUIBlockFactory;
+use Combodo\iTop\Application\UI\Base\Component\Template\TemplateUIBlockFactory;
 use Combodo\iTop\Application\UI\Base\Component\Title\TitleUIBlockFactory;
+use Combodo\iTop\Application\UI\Base\Component\Toolbar\ToolbarSpacer\ToolbarSpacerUIBlockFactory;
+use Combodo\iTop\Application\UI\Base\Component\Toolbar\ToolbarUIBlockFactory;
+use Combodo\iTop\Application\UI\Base\Layout\UIContentBlock;
 use Combodo\iTop\Application\WebPage\iTopWebPage;
 use Combodo\iTop\Config\Validator\iTopConfigAstValidator;
 use Combodo\iTop\Config\Validator\iTopConfigSensitiveEnvValidator;
@@ -115,12 +119,30 @@ function FormatSensitiveKeys(array $aKeys): string
 /**
  * @param string[] $aKeys parameter names (never values)
  *
- * @return string one parameter per line
+ * @return string HTML list, one parameter per item
  * @since 3.2.5 N°10293
  */
-function FormatSensitiveKeysAsLines(array $aKeys): string
+function FormatSensitiveKeysAsList(array $aKeys): string
 {
-	return implode('', array_map(static fn (string $sKey): string => '<br>'.utils::EscapeHtml($sKey), $aKeys));
+	return '<ul>'.implode('', array_map(static fn (string $sKey): string => '<li><code>'.utils::EscapeHtml($sKey).'</code></li>', $aKeys)).'</ul>';
+}
+
+/**
+ * Content of the modal opened from the sensitive parameters button of the editor: purely informative
+ *
+ * @param string[] $aSensitiveKeys parameter names (never values)
+ *
+ * @since 3.2.5 N°10293
+ */
+function MakeSensitiveModalContent(array $aSensitiveKeys): UIContentBlock
+{
+	$oContent = new UIContentBlock();
+	$oContent->AddSubBlock(new Html(
+		'<p class="cfg-sensitive-modal-intro">'.Dict::S('config-sensitive-managed-by-sysadmin').'</p>'
+		.'<div class="cfg-sensitive-modal-keys">'.FormatSensitiveKeysAsList($aSensitiveKeys).'</div>'
+	));
+
+	return $oContent;
 }
 
 /////////////////////////////////////////////////////////////////////
@@ -162,17 +184,10 @@ try {
 	$oSensitiveStore = SensitiveConfigStore::ForEnvironment(utils::GetCurrentEnvironment());
 	$bSensitiveStoreExists = $oSensitiveStore->Exists();
 	$aShadowedKeys = [];
+	$aSensitiveKeys = [];
 	if ($bSensitiveStoreExists) {
 		$oCurrentConfig = new Config($sConfigFile, true, $oSensitiveStore);
-		$oP->AddUiBlock(
-			AlertUIBlockFactory::MakeForInformation(
-				Dict::S('config-sensitive-managed-by-sysadmin-title'),
-				Dict::Format('config-sensitive-managed-by-sysadmin', FormatSensitiveKeysAsLines($oCurrentConfig->GetSensitiveKeys()))
-			)
-				->SetIsCollapsible(true)
-				->SetOpenedByDefault(false)
-				->SetIsClosable(false)
-		);
+		$aSensitiveKeys = $oCurrentConfig->GetSensitiveKeys();
 		$aDeclassifiedKeys = $oCurrentConfig->GetDeclassifiedKeysInSensitiveStore();
 		if (count($aDeclassifiedKeys) > 0) {
 			$oP->AddUiBlock(AlertUIBlockFactory::MakeForWarning('', Dict::Format('config-sensitive-declassified-in-store', FormatSensitiveKeys($aDeclassifiedKeys), utils::EscapeHtml(utils::GetCurrentEnvironment()))));
@@ -292,20 +307,37 @@ try {
 	$oForm->AddSubBlock(InputUIBlockFactory::MakeForHidden('transaction_id', utils::GetNewTransactionId()));
 	$oForm->AddSubBlock(InputUIBlockFactory::MakeForHidden('checksum', $sConfigChecksum));
 
+	$oButtonsToolbar = ToolbarUIBlockFactory::MakeStandard(null, ['cfg-buttons-toolbar']);
+
 	//--- Cancel button
 	$oCancelButton = ButtonUIBlockFactory::MakeForCancel(Dict::S('config-cancel'), 'cancel_button', null, true, 'cancel_button');
 	$oCancelButton->SetOnClickJsCode("return ResetConfig();");
-	$oForm->AddSubBlock($oCancelButton);
+	$oButtonsToolbar->AddSubBlock($oCancelButton);
 
 	//--- Submit button
 	$oSubmitButton = ButtonUIBlockFactory::MakeForPrimaryAction(Dict::S('config-apply'), null, Dict::S('config-apply'), true, 'submit_button');
-	$oForm->AddSubBlock($oSubmitButton);
+	$oButtonsToolbar->AddSubBlock($oSubmitButton);
+
+	//--- N°10293: button opening the information about the sensitive parameters
+	$sSensitiveButtonId = null;
+	if ($bSensitiveStoreExists) {
+		$oSensitiveButton = ButtonUIBlockFactory::MakeNeutral(Dict::S('config-sensitive-label'), 'sensitive_button', 'cfg-sensitive-button');
+		$oSensitiveButton->SetIconClass('fas fa-lock');
+		$sSensitiveButtonId = $oSensitiveButton->GetId();
+		// Pushed to the right of the screen, away from the buttons acting on the configuration
+		$oButtonsToolbar->AddSubBlock(ToolbarSpacerUIBlockFactory::MakeStandard());
+		$oButtonsToolbar->AddSubBlock($oSensitiveButton);
+	}
+	$oForm->AddSubBlock($oButtonsToolbar);
 
 	//--- Config editor
 	$oForm->AddSubBlock(InputUIBlockFactory::MakeForHidden('prev_config', $sOriginalConfig, 'prev_config'));
 	$oForm->AddSubBlock(InputUIBlockFactory::MakeForHidden('new_config', $sOriginalConfig));
 	$oForm->AddHtml('<div id="new_config" style="position: relative; min-height: 200px; margin-top: 1em;"></div>');
 	$oP->AddUiBlock($oForm);
+	if ($bSensitiveStoreExists) {
+		$oP->AddUiBlock(TemplateUIBlockFactory::MakeForBlock('cfg-sensitive-modal-content', MakeSensitiveModalContent($aSensitiveKeys)));
+	}
 
 	$oP->add_script(
 		<<<'JS'
@@ -477,6 +509,53 @@ EditorUtils.restoreEditorDisplay(editor);
 editor.focus();
 JS
 	);
+	$oP->add_style(
+		<<<'CSS'
+.cfg-buttons-toolbar {
+	gap: 0.5rem;
+}
+.cfg-sensitive-modal-intro {
+	margin-bottom: 1rem;
+}
+.cfg-sensitive-modal-keys {
+	max-height: 30vh;
+	overflow-y: auto;
+	margin-bottom: 1rem;
+}
+CSS
+	);
+	if ($bSensitiveStoreExists) {
+		$iJsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
+		$sSensitiveButtonSelector = json_encode('#'.$sSensitiveButtonId, $iJsonFlags);
+		$sSensitiveModalTitle = json_encode(Dict::S('config-sensitive-managed-by-sysadmin-title'), $iJsonFlags);
+		$sSensitiveModalClose = json_encode(Dict::S('UI:Button:Close'), $iJsonFlags);
+		$oP->add_ready_script(
+			<<<JS
+$($sSensitiveButtonSelector).on('click', function(oEvent) {
+	oEvent.preventDefault();
+	CombodoModal.OpenModal({
+		title: $sSensitiveModalTitle,
+		content: $('#cfg-sensitive-modal-content').html(),
+		size: 'md',
+		extra_options: {
+			callback_on_modal_close: function() {
+				$(this).dialog('destroy');
+			}
+		},
+		buttons: {
+			close: {
+				text: $sSensitiveModalClose,
+				classes: ['ibo-is-regular', 'ibo-is-neutral'],
+				callback_on_click: function() {
+					$(this).dialog('close');
+				}
+			}
+		}
+	});
+});
+JS
+		);
+	}
 	if (count($aShadowedKeys) > 0) {
 		$oP->add_style(
 			<<<'CSS'
