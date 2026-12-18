@@ -40,6 +40,8 @@ final class ClassicConfigFile
 	/** @var array<string, Expr\Array_> */
 	private array $aArrays = [];
 	private Config $oDefaults;
+	/** @var array<string, mixed> parameters to add when rendering */
+	private array $aAdditions = [];
 
 	public function __construct(string $sContent)
 	{
@@ -151,33 +153,15 @@ final class ClassicConfigFile
 		$oArray->items = array_values(array_filter($oArray->items, static fn ($oItem) => $oItem->key->value !== $sProperty));
 	}
 
-	/** @since 3.2.4 N°10293 */
+	/**
+	 * The parameter is written when rendering, formatted as the setup does it (description, default value, order)
+	 */
 	public function Set(string $sId, mixed $value): void
 	{
-		[$sArray, $sModule, $sProperty] = $this->SplitId($sId);
-		if (!isset($this->aArrays[$sArray])) {
-			$this->aArrays[$sArray] = new Expr\Array_();
-			$this->aNodes[] = new Expression(new Expr\Assign(new Expr\Variable($sArray), $this->aArrays[$sArray]));
-		}
-		$oArray = $this->aArrays[$sArray];
-		if ($sModule !== null) {
-			$oModuleArray = null;
-			foreach ($oArray->items as $oModule) {
-				if ($oModule->key->value === $sModule) {
-					$oModuleArray = $oModule->value;
-					break;
-				}
-			}
-			if ($oModuleArray === null) {
-				$oModuleArray = new Expr\Array_();
-				$oArray->items[] = new Expr\ArrayItem($oModuleArray, new String_($sModule));
-			}
-			$oArray = $oModuleArray;
-		}
-		$oArray->items[] = new Expr\ArrayItem((new BuilderFactory())->val($value), new String_($sProperty));
+		$this->aAdditions[$sId] = $value;
 	}
 
-	/** @return array{string, ?string, string} @since 3.2.4 N°10293 */
+	/** @return array{string, ?string, string} */
 	private function SplitId(string $sId): array
 	{
 		if ($this->oDefaults->IsProperty($sId) || in_array($sId, SensitiveParameters::LEGACY_BASELINE, true) || !str_contains($sId, '.')) {
@@ -188,9 +172,119 @@ final class ClassicConfigFile
 		return ['MyModuleSettings', $sModule, $sProperty];
 	}
 
-	/** @since 3.2.4 N°10293 */
 	public function Render(): string
 	{
-		return (new Standard())->printFormatPreserving($this->aNodes, $this->aOriginalNodes, $this->aTokens);
+		$sContent = (new Standard())->printFormatPreserving($this->aNodes, $this->aOriginalNodes, $this->aTokens);
+		foreach ($this->aAdditions as $sId => $value) {
+			$sContent = $this->InsertParameter($sContent, $sId, $value);
+		}
+
+		return $sContent;
+	}
+
+	/**
+	 * Insert a parameter in the text of the file, keeping the layout of the rest of the file.
+	 */
+	private function InsertParameter(string $sContent, string $sId, mixed $value): string
+	{
+		[$sArray, $sModule, $sProperty] = $this->SplitId($sId);
+		$aNodes = $this->ParseContent($sContent);
+		$oArray = $this->FindArray($aNodes, $sArray);
+		if ($oArray === null) {
+			$iPos = strrpos($sContent, '?>');
+			$sNew = "\n\$$sArray = array(\n);\n";
+			$sContent = ($iPos === false) ? $sContent.$sNew : substr($sContent, 0, $iPos).$sNew.substr($sContent, $iPos);
+			$oArray = $this->FindArray($this->ParseContent($sContent), $sArray);
+		}
+
+		$sIndent = "\t";
+		if ($sModule !== null) {
+			$sIndent = "\t\t";
+			$oModuleArray = null;
+			foreach ($oArray->items as $oModule) {
+				if ($oModule->key instanceof String_ && $oModule->key->value === $sModule && $oModule->value instanceof Expr\Array_) {
+					$oModuleArray = $oModule->value;
+					break;
+				}
+			}
+			if ($oModuleArray === null) {
+				$sEntry = "\t".var_export($sModule, true)." => array (\n".$this->oDefaults->RenderParameterForFile($sProperty, $value, $sModule)."\t),\n";
+
+				return $this->InsertAtEnd($sContent, $oArray, $sEntry);
+			}
+			$oArray = $oModuleArray;
+		}
+		$sEntry = $this->oDefaults->RenderParameterForFile($sProperty, $value, $sModule);
+		if ($sModule === null) {
+			// Settings are sorted by name in the file written by the setup
+			$aItems = array_values(array_filter($oArray->items, static fn ($oItem) => $oItem?->key instanceof String_));
+			$aNames = array_map(static fn ($oItem) => $oItem->key->value, $aItems);
+			$aSortedNames = $aNames;
+			sort($aSortedNames, SORT_STRING);
+			if ($aNames === $aSortedNames) {
+				foreach ($aItems as $oItem) {
+					if (strcmp($oItem->key->value, $sProperty) > 0) {
+						$iStart = $oItem->getComments() !== [] ? $oItem->getComments()[0]->getStartFilePos() : $oItem->getStartFilePos();
+
+						return substr($sContent, 0, $iStart).ltrim($sEntry, "\t")."\n".$sIndent.substr($sContent, $iStart);
+					}
+				}
+			}
+			$sEntry = "\n".$sEntry;
+		}
+
+		return $this->InsertAtEnd($sContent, $oArray, $sEntry);
+	}
+
+	/**
+	 * @param string $sEntry lines to add, indented, ending with a line break
+	 */
+	private function InsertAtEnd(string $sContent, Expr\Array_ $oArray, string $sEntry): string
+	{
+		$iClose = $oArray->getEndFilePos();
+		$iPos = $iClose;
+		while ($iPos > 0 && in_array($sContent[$iPos - 1], [' ', "\t"], true)) {
+			$iPos--;
+		}
+		if ($iPos === 0 || $sContent[$iPos - 1] !== "\n") {
+			$sEntry = "\n".$sEntry;
+			$iPos = $iClose;
+		}
+		$oLast = end($oArray->items) ?: null;
+		if ($oLast !== null && !str_contains(substr($sContent, $oLast->getEndFilePos() + 1, $iPos - $oLast->getEndFilePos() - 1), ',')) {
+			$sContent = substr($sContent, 0, $oLast->getEndFilePos() + 1).','.substr($sContent, $oLast->getEndFilePos() + 1);
+			$iPos++;
+		}
+
+		return substr($sContent, 0, $iPos).$sEntry.substr($sContent, $iPos);
+	}
+
+	/**
+	 * @return Node[]
+	 */
+	private function ParseContent(string $sContent): array
+	{
+		$oLexer = new Emulative(['usedAttributes' => ['comments', 'startFilePos', 'endFilePos']]);
+		try {
+			return (new ParserFactory())->create(ParserFactory::PREFER_PHP7, $oLexer)->parse($sContent) ?? [];
+		} catch (Error $e) {
+			throw new ConfigException('Invalid PHP configuration', ['line' => $e->getStartLine()]);
+		}
+	}
+
+	/**
+	 * @param Node[] $aNodes
+	 */
+	private function FindArray(array $aNodes, string $sName): ?Expr\Array_
+	{
+		foreach ($aNodes as $oNode) {
+			if ($oNode instanceof Expression && $oNode->expr instanceof Expr\Assign
+				&& $oNode->expr->var instanceof Expr\Variable && $oNode->expr->var->name === $sName
+				&& $oNode->expr->expr instanceof Expr\Array_) {
+				return $oNode->expr->expr;
+			}
+		}
+
+		return null;
 	}
 }

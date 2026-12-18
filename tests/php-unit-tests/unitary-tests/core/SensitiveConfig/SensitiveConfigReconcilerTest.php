@@ -271,4 +271,24 @@ class SensitiveConfigReconcilerTest extends TestCase
 			$this->assertSame([], glob($this->sFixtureDir.'/*.backup-*'));
 		}
 	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testAddedParametersAreFormattedLikeTheSetupDoes(): void
+	{
+		$sTransactions = (new \Config(null, false))->RenderParameterForFile('db_core_transactions_enabled', true);
+		$sOriginal = "<?php\n\$MySettings = array(\n\n\t// access_mode: Access mode\n\t//\tdefault: 3\n\t'access_mode' => 3,\n\n".$sTransactions."\n\t'zz_custom' => array (\n\t  'a' => 1,\n\t),\n);\n\n\$MyModuleSettings = array(\n\t'mod-a' => array (\n\t\t'x' => 1,\n\t),\n);\n";
+		$oClassic = new ClassicConfigFile($sOriginal);
+		$oClassic->Remove('db_core_transactions_enabled');
+		$oClassic->Set('db_core_transactions_enabled', true);
+		$this->assertSame($sOriginal, $oClassic->Render(), 'Back at its place, with its description, like the setup writes it');
+
+		$oClassic = new ClassicConfigFile($sOriginal);
+		$oClassic->Set('db_host', 'h');
+		$oClassic->Set('mod-a.y', ['k' => 'v']);
+		$oClassic->Set('mod-b.z', 2);
+		$sRendered = $oClassic->Render();
+		$this->assertStringContainsString("\n\t'db_core_transactions_enabled' => true,\n\n\t'db_host' => 'h',\n\n\t'zz_custom'", $sRendered, 'Sorted by name');
+		$this->assertStringContainsString("\t\t'x' => 1,\n\t\t'y' => array (\n\t\t  'k' => 'v',\n\t\t),\n\t),\n\t'mod-b' => array (\n\t\t'z' => 2,\n\t),\n);\n", $sRendered);
+		$this->assertSame('h', (new ClassicConfigFile($sRendered))->Get('db_host'));
+	}
 }

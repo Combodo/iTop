@@ -3276,24 +3276,12 @@ class Config
 		foreach ($aConfigSettings as $sPropCode => $aSettingInfo) {
 			// Write all values that are either always visible or present in the cloned config file
 			if ($aSettingInfo['show_in_conf_sample'] || (!empty($aSettingInfo['source_of_value']) && ($aSettingInfo['source_of_value'] != 'unknown'))) {
-				$sOut .= "\n";
-
-				if (isset($aSettingInfo['description'])) {
-					$sOut .= "\t// $sPropCode: {$aSettingInfo['description']}\n";
-				}
-
-				if (isset($aSettingInfo['default'])) {
-					$sComment = self::PrettyVarExport(null, $aSettingInfo['default'], "\t//\t\t", true);
-					$sOut .= "\t//\tdefault: {$sComment}\n";
-				}
-
 				if (isset($this->m_aCanOverrideSettings[$sPropCode]) && $this->m_aCanOverrideSettings[$sPropCode]) {
 					$aParserValue = $this->oItopConfigParser->GetVarValue('MySettings', $sPropCode);
 				} else {
 					$aParserValue = null;
 				}
-				$sSeenAs = self::PrettyVarExport($aParserValue, $aSettingInfo['value'], "\t");
-				$sOut .= "\t".var_export((string) $sPropCode, true)." => $sSeenAs,\n";
+				$sOut .= "\n".static::RenderSettingEntry($sPropCode, $aSettingInfo, $aParserValue);
 			}
 		}
 		$sOut .= ");\n";
@@ -3337,6 +3325,52 @@ class Config
 		$sOut .= '?'.'>'; // Avoid perturbing the syntax highlighting !
 
 		return $sOut;
+	}
+
+	/**
+	 * Render a parameter of the \$MySettings array like the configuration file does: description and default value as comments, then the value
+	 *
+	 * @param string|int $sPropCode a numeric key is an integer in the settings array
+	 * @param array $aSettingInfo setting definition, with at least the 'value' key
+	 * @param array|null $aParserValue original text of the value in the configuration file, if it must be kept
+	 *
+	 * @since 3.2.5 N°10293
+	 */
+	protected static function RenderSettingEntry($sPropCode, array $aSettingInfo, ?array $aParserValue = null): string
+	{
+		$sOut = '';
+		if (isset($aSettingInfo['description'])) {
+			$sOut .= "\t// $sPropCode: {$aSettingInfo['description']}\n";
+		}
+		if (isset($aSettingInfo['default'])) {
+			$sComment = self::PrettyVarExport(null, $aSettingInfo['default'], "\t//\t\t", true);
+			$sOut .= "\t//\tdefault: {$sComment}\n";
+		}
+		$sSeenAs = self::PrettyVarExport($aParserValue, $aSettingInfo['value'], "\t");
+		$sOut .= "\t".var_export((string) $sPropCode, true)." => $sSeenAs,\n";
+
+		return $sOut;
+	}
+
+	/**
+	 * Render a parameter to add to the \$MySettings array of the configuration file, formatted as the setup does
+	 *
+	 * @param string $sPropCode
+	 * @param mixed $value
+	 * @param string|null $sModule module name for a parameter of \$MyModuleSettings, null for \$MySettings
+	 *
+	 * @return string comments and entry, indented and ending with a line break
+	 * @since 3.2.5 N°10293
+	 */
+	public function RenderParameterForFile(string $sPropCode, mixed $value, ?string $sModule = null): string
+	{
+		if ($sModule !== null) {
+			return "\t\t".var_export($sPropCode, true)." => ".static::PrettyVarExport(null, $value, "\t\t").",\n";
+		}
+		$aSettingInfo = $this->m_aSettings[$sPropCode] ?? [];
+		$aSettingInfo['value'] = $value;
+
+		return static::RenderSettingEntry($sPropCode, $aSettingInfo);
 	}
 
 	/**
