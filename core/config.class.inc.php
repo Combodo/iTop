@@ -2546,25 +2546,14 @@ class Config
 	 */
 	private static function ParseLiteralExpression(string $sId, string $sExpression)
 	{
-		$aAllowedTokens = [T_WHITESPACE, T_CONSTANT_ENCAPSED_STRING, T_LNUMBER, T_DNUMBER, T_ARRAY, T_DOUBLE_ARROW, T_COMMENT];
-		$aAllowedChars = ['[', ']', '(', ')', ',', '-', '+', '.'];
-		$aTokens = token_get_all('<?php '.$sExpression.';');
-		array_shift($aTokens); // open tag
-		array_pop($aTokens); // trailing ;
-		foreach ($aTokens as $token) {
-			if (is_array($token)) {
-				$bAllowed = in_array($token[0], $aAllowedTokens, true)
-					|| ($token[0] === T_STRING && in_array(strtolower($token[1]), ['true', 'false', 'null'], true));
-			} else {
-				$bAllowed = in_array($token, $aAllowedChars, true);
-			}
-			if (!$bAllowed) {
-				throw new ConfigException('This parameter is computed in the configuration file and cannot be moved to the sensitive configuration file', ['key' => $sId]);
-			}
-		}
+		try {
+			$aStatements = (new \PhpParser\ParserFactory())->create(\PhpParser\ParserFactory::PREFER_PHP7)->parse('<?php return '.$sExpression.';');
 
-		// Safe: literals only (checked above)
-		return eval('return '.$sExpression.';');
+			// Constant expressions only: nothing is executed (no function call, no variable, no unknown constant)
+			return (new \PhpParser\ConstExprEvaluator())->evaluateDirectly($aStatements[0]->expr);
+		} catch (\Throwable $e) {
+			throw new ConfigException('This parameter is computed in the configuration file and cannot be moved to the sensitive configuration file', ['key' => $sId]);
+		}
 	}
 
 	private function IsSensitiveGuarded(string $sId): bool

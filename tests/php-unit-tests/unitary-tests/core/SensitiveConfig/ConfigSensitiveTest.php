@@ -320,6 +320,37 @@ class ConfigSensitiveTest extends ItopTestCase
 	}
 
 	/**
+	 * @dataProvider NonConstantExpressionProvider
+	 * @since 3.2.5 N°10293
+	 */
+	public function testGetSensitiveValuesForStoreRefusesNonConstantExpressionsWithoutExecutingThem(string $sExpression): void
+	{
+		$sConfigFile = $this->WriteFile('config-itop.php', "<?php\n\$MySettings = array('db_pwd' => $sExpression, 'encryption_key' => 'k');\n\$MyModuleSettings = array();\n\$MyModules = array('addons' => array('user rights' => 'addons/userrights/userrightsprofile.class.inc.php'));\n");
+		$oConfig = new Config($sConfigFile, true, $this->CreateStore(null));
+
+		$this->expectException(ConfigException::class);
+		$oConfig->GetSensitiveValuesForStore(self::BASELINE_IDS);
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function NonConstantExpressionProvider(): array
+	{
+		return [
+			'function call' => ["strtoupper('secret')"],
+			'unknown constant' => ['PHP_EOL'],
+		];
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testGetSensitiveValuesForStoreEvaluatesConstantExpressions(): void
+	{
+		$sConfigFile = $this->WriteFile('config-itop.php', "<?php\n\$MySettings = array('db_pwd' => 'sec'.'ret', 'encryption_key' => 'k');\n\$MyModuleSettings = array();\n\$MyModules = array('addons' => array('user rights' => 'addons/userrights/userrightsprofile.class.inc.php'));\n");
+		$oConfig = new Config($sConfigFile, true, $this->CreateStore(null));
+
+		$this->assertSame('secret', $oConfig->GetSensitiveValuesForStore(self::BASELINE_IDS)['db_pwd']);
+	}
+
+	/**
 	 * Explicit initialization followed by configuration rendering
 	 */
 	public function testMoveToNewStoreRemovesSecretsFromConfigFile(): void
