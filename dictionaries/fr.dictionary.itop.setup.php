@@ -48,6 +48,17 @@ Dict::Add('FR FR', 'French', 'Français', $aEntries = [
 		.'Documentation : %8$s',
 	'Setup:SensitiveConfig:ListChanged:Mail:New' => 'NOUVEAU',
 	'Setup:SensitiveConfig:ListChanged:Mail:Removed' => 'N\'est plus sensible par défaut : %1$s',
+	'Setup:SensitiveConfig:Editor:Mail:Subject' => '%1$s : des paramètres sensibles nécessitent votre attention',
+	'Setup:SensitiveConfig:Editor:Mail:Body' => 'Bonjour,'."\n\n"
+		.'L\'éditeur de configuration générale de %1$s a détecté des paramètres sensibles qui nécessitent l\'attention de l\'administrateur système. Seuls les noms des paramètres sont indiqués ici, jamais leurs valeurs.'."\n\n"
+		.'Fichier des paramètres sensibles : %2$s'."\n"
+		.'Fichier définissant son emplacement : %3$s'."\n\n"
+		.'%4$s'."\n\n"
+		.'Pour corriger cela, relancez le setup, ou exécutez la commande suivante depuis le répertoire racine de l\'application :'."\n"
+		.'%5$s'."\n\n"
+		.'Documentation : %6$s',
+	'Setup:SensitiveConfig:Editor:Mail:InConfigFile' => 'Paramètres sensibles encore définis dans le fichier de configuration, à déplacer dans le fichier des paramètres sensibles : %1$s',
+	'Setup:SensitiveConfig:Editor:Mail:Declassified' => 'Paramètres qui ne sont plus sensibles mais sont encore présents dans le fichier des paramètres sensibles, où ils sont ignorés : %1$s',
 ]);
 
 return $aEntries;

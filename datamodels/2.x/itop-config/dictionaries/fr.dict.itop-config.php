@@ -36,4 +36,9 @@ Dict::Add('FR FR', 'French', 'Français', [
 	'config-sensitive-managed-by-sysadmin-title' => 'Gestion des paramètres sensibles',
 	'config-sensitive-separate-file' => 'Les paramètres sensibles sont gérés par l\'administrateur système dans un fichier à part et ne peuvent pas être définis dans cet éditeur.',
 	'config-sensitive-label' => 'Paramètres sensibles',
+	'config-sensitive-notify-button' => 'Prévenir l\'administrateur système',
+	'config-sensitive-notify-sent' => 'L\'administrateur système a été prévenu par email.',
+	'config-sensitive-notify-no-recipient' => 'Aucune adresse email de l\'administrateur système n\'est enregistrée (ITOP_SENSITIVE_ADMIN_EMAIL dans sensitive.parameters.env.local, ou demandée par le setup).',
+	'config-sensitive-notify-failed' => 'L\'email n\'a pas pu être envoyé à l\'administrateur système.',
+	'config-sensitive-notify-nothing' => 'Il n\'y a plus rien à signaler, rechargez la page.',
 ]);

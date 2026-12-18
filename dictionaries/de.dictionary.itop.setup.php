@@ -48,6 +48,17 @@ Dict::Add('DE DE', 'German', 'Deutsch', $aEntries = [
 		.'Documentation: %8$s~~',
 	'Setup:SensitiveConfig:ListChanged:Mail:New' => 'NEW~~',
 	'Setup:SensitiveConfig:ListChanged:Mail:Removed' => 'No longer sensitive by default: %1$s~~',
+	'Setup:SensitiveConfig:Editor:Mail:Subject' => '%1$s: sensitive parameters need your attention~~',
+	'Setup:SensitiveConfig:Editor:Mail:Body' => 'Hello,'."\n\n"
+		.'The general configuration editor of %1$s has detected sensitive parameters that need the attention of the system administrator. Only the names of the parameters are given here, never their values.'."\n\n"
+		.'Sensitive parameters file: %2$s'."\n"
+		.'File defining its location: %3$s'."\n\n"
+		.'%4$s'."\n\n"
+		.'To solve this, run the setup again, or run the following command from the root directory of the application:'."\n"
+		.'%5$s'."\n\n"
+		.'Documentation: %6$s~~',
+	'Setup:SensitiveConfig:Editor:Mail:InConfigFile' => 'Sensitive parameters still defined in the configuration file, to be moved to the sensitive parameters file: %1$s~~',
+	'Setup:SensitiveConfig:Editor:Mail:Declassified' => 'Parameters no longer sensitive but still present in the sensitive parameters file, where they are ignored: %1$s~~',
 ]);
 
 return $aEntries;

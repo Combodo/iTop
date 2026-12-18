@@ -104,6 +104,12 @@ button on the right of its other buttons. A click opens an informative modal tha
 parameters are now under the responsibility of the system administrator and no longer accessible
 from the interface, then lists them (names only).
 
+The warnings above are displayed in a warning alert in the page itself, above the editor. It
+contains a "Notify the system administrator" button only if an address is recorded in
+`ITOP_SENSITIVE_ADMIN_EMAIL` (the same as for the setup): it emails the names of the concerned
+parameters, the location of the files and the `--fix` command. Unsaved changes of the editor
+are not affected.
+
 Removing a parameter through `.local` changes its classification, not its storage.
 If it remains in YAML, the configuration editor warns that this value is ignored
 and asks the system administrator to run `--fix`. The warning disappears once

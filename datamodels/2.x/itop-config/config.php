@@ -5,6 +5,8 @@
  * @license     http://opensource.org/licenses/AGPL-3.0
  */
 
+use Combodo\iTop\Application\Http\HttpRequest;
+use Combodo\iTop\Application\Http\HttpResponse;
 use Combodo\iTop\Application\UI\Base\Component\Alert\Alert;
 use Combodo\iTop\Application\UI\Base\Component\Alert\AlertUIBlockFactory;
 use Combodo\iTop\Application\UI\Base\Component\Button\ButtonUIBlockFactory;
@@ -17,9 +19,11 @@ use Combodo\iTop\Application\UI\Base\Component\Toolbar\ToolbarSpacer\ToolbarSpac
 use Combodo\iTop\Application\UI\Base\Component\Toolbar\ToolbarUIBlockFactory;
 use Combodo\iTop\Application\UI\Base\Layout\UIContentBlock;
 use Combodo\iTop\Application\WebPage\iTopWebPage;
+use Combodo\iTop\Application\WebPage\JsonPage;
 use Combodo\iTop\Config\Validator\iTopConfigAstValidator;
 use Combodo\iTop\Config\Validator\iTopConfigSensitiveEnvValidator;
 use Combodo\iTop\Config\Validator\iTopConfigSyntaxValidator;
+use Combodo\iTop\Core\Config\Sensitive\SensitiveConfigAdminNotifier;
 use Combodo\iTop\Core\Config\Sensitive\SensitiveConfigStore;
 
 require_once(APPROOT.'application/startup.inc.php');
@@ -145,11 +149,115 @@ function MakeSensitiveModalContent(array $aSensitiveKeys): UIContentBlock
 	return $oContent;
 }
 
+/**
+ * Warning displayed in the page when sensitive parameters need the attention of the system administrator,
+ * with the way to notify the system administrator when possible
+ *
+ * @param string[] $aDeclassifiedKeys parameter names (never values)
+ * @param string[] $aShadowedKeys
+ * @param bool $bNotifiable whether the warning comes with a button to notify the system administrator
+ *
+ * @since 3.2.5 N°10293
+ */
+function MakeSensitiveWarning(array $aDeclassifiedKeys, array $aShadowedKeys, bool $bNotifiable): ?Alert
+{
+	$sEnvironment = utils::EscapeHtml(utils::GetCurrentEnvironment());
+	$sWarnings = '';
+	if (count($aShadowedKeys) > 0) {
+		$sWarnings .= '<p>'.Dict::Format('config-sensitive-shadowed', FormatSensitiveKeys($aShadowedKeys), $sEnvironment).'</p>';
+	}
+	if (count($aDeclassifiedKeys) > 0) {
+		$sWarnings .= '<p>'.Dict::Format('config-sensitive-declassified-in-store', FormatSensitiveKeys($aDeclassifiedKeys), $sEnvironment).'</p>';
+	}
+	if ($sWarnings === '') {
+		return null;
+	}
+
+	$oWarning = AlertUIBlockFactory::MakeForWarning('', $sWarnings)
+		->SetIsCollapsible(false)
+		->SetIsClosable(false);
+	if ($bNotifiable) {
+		$oWarning->AddSubBlock(
+			ButtonUIBlockFactory::MakeNeutral(Dict::S('config-sensitive-notify-button'), null, 'cfg-sensitive-notify-button')
+				->SetIconClass('fas fa-envelope')
+		);
+	}
+
+	return $oWarning;
+}
+
+/**
+ * Ajax operation: send an email to the system administrator about the sensitive parameters the editor warns about.
+ * Answers in JSON with the new transaction id to use for the next call, then stops the script.
+ *
+ * @since 3.2.5 N°10293
+ */
+function HandleSensitiveAdministratorNotification(): void
+{
+	$oJsonPage = new JsonPage();
+	$oJsonPage->SetOutputDataOnly(true);
+
+	try {
+		HttpRequest::CheckAjaxEndpoint();
+	} catch (SecurityException $e) {
+		HttpResponse::SendTextPlainUnauthorizedResponseAndExit();
+	}
+
+	$sMessage = '';
+	$bSuccess = false;
+	$sTransactionId = utils::ReadPostedParam('transaction_id', '', utils::ENUM_SANITIZATION_FILTER_TRANSACTION_ID);
+	if (!utils::IsTransactionValid($sTransactionId, true)) {
+		$sMessage = Dict::S('config-sensitive-notify-failed');
+	} elseif (MetaModel::GetConfig()->Get('demo_mode')) {
+		$sMessage = Dict::S('config-not-allowed-in-demo');
+	} elseif (MetaModel::GetModuleSetting('itop-config', 'config_editor', '') == 'disabled') {
+		$sMessage = Dict::S('config-interactive-not-allowed');
+	} else {
+		$sEnvironment = utils::GetCurrentEnvironment();
+		$oSensitiveStore = SensitiveConfigStore::ForEnvironment($sEnvironment);
+		$aResult = $oSensitiveStore->Exists()
+			? SensitiveConfigAdminNotifier::NotifyConfigurationWarnings(
+				new Config(APPROOT.'conf/'.$sEnvironment.'/config-itop.php', true, $oSensitiveStore),
+				$oSensitiveStore,
+				$sEnvironment
+			)
+			: ['outcome' => SensitiveConfigAdminNotifier::OUTCOME_NOTHING_TO_REPORT, 'issues' => []];
+
+		switch ($aResult['outcome']) {
+			case SensitiveConfigAdminNotifier::OUTCOME_SENT:
+				$bSuccess = true;
+				$sMessage = Dict::S('config-sensitive-notify-sent');
+				break;
+			case SensitiveConfigAdminNotifier::OUTCOME_NO_RECIPIENT:
+				$sMessage = Dict::S('config-sensitive-notify-no-recipient');
+				break;
+			case SensitiveConfigAdminNotifier::OUTCOME_NOTHING_TO_REPORT:
+				$sMessage = Dict::S('config-sensitive-notify-nothing');
+				break;
+			default:
+				IssueLog::Warning('Config editor: the system administrator could not be notified about the sensitive parameters', LogChannels::CONSOLE, ['issues' => $aResult['issues']]);
+				$sMessage = Dict::S('config-sensitive-notify-failed');
+		}
+	}
+
+	$oJsonPage->SetData([
+		'success' => $bSuccess,
+		'message' => $sMessage,
+		'transaction_id' => utils::GetNewTransactionId(),
+	]);
+	$oJsonPage->output();
+	exit;
+}
+
 /////////////////////////////////////////////////////////////////////
 // Main program
 //
 LoginWebPage::DoLogin(); // Check user rights and prompt if needed
 ApplicationMenu::CheckMenuIdEnabled('ConfigEditor');
+
+if (utils::ReadPostedParam('operation', '', utils::ENUM_SANITIZATION_FILTER_OPERATION) === 'notify_sensitive_administrator') {
+	HandleSensitiveAdministratorNotification();
+}
 
 //$sOperation = utils::ReadParam('operation', 'menu');
 //$oAppContext = new ApplicationContext();
@@ -185,15 +293,17 @@ try {
 	$bSensitiveStoreExists = $oSensitiveStore->Exists();
 	$aShadowedKeys = [];
 	$aSensitiveKeys = [];
+	$aDeclassifiedKeys = [];
+	$bSensitiveAdminEmailKnown = false;
 	if ($bSensitiveStoreExists) {
 		$oCurrentConfig = new Config($sConfigFile, true, $oSensitiveStore);
 		$aSensitiveKeys = $oCurrentConfig->GetSensitiveKeys();
 		$aDeclassifiedKeys = $oCurrentConfig->GetDeclassifiedKeysInSensitiveStore();
-		if (count($aDeclassifiedKeys) > 0) {
-			$oP->AddUiBlock(AlertUIBlockFactory::MakeForWarning('', Dict::Format('config-sensitive-declassified-in-store', FormatSensitiveKeys($aDeclassifiedKeys), utils::EscapeHtml(utils::GetCurrentEnvironment()))));
-		}
 		// Still in the file: shown in the editor and kept when saving, so that no value is lost before they are moved
 		$aShadowedKeys = $oCurrentConfig->GetShadowedSensitiveKeys();
+		// The system administrator can be warned by email only when at least one address is recorded
+		$oSensitiveParameters = $oCurrentConfig->GetSensitiveParameters();
+		$bSensitiveAdminEmailKnown = ($oSensitiveParameters !== null) && ($oSensitiveParameters->GetAdminEmails() !== []);
 	}
 	$sOriginalConfig = $sConfig;
 
@@ -295,12 +405,13 @@ try {
 		$oP->AddUiBlock($oAlert);
 	}
 
-	if (count($aShadowedKeys) > 0) {
-		$oP->AddUiBlock(AlertUIBlockFactory::MakeForWarning('', Dict::Format('config-sensitive-shadowed', FormatSensitiveKeys($aShadowedKeys))));
-	}
-
 	// (remove EscapeHtml)  N°5914 - Wrong encoding in modules configuration editor
 	$oP->AddUiBlock(new Html('<p>'.Dict::S('config-edit-intro').'</p>'));
+	$bSensitiveNotifiable = $bSensitiveAdminEmailKnown && ((count($aShadowedKeys) > 0) || (count($aDeclassifiedKeys) > 0));
+	$oSensitiveWarning = MakeSensitiveWarning($aDeclassifiedKeys, $aShadowedKeys, $bSensitiveNotifiable);
+	if ($oSensitiveWarning !== null) {
+		$oP->AddUiBlock($oSensitiveWarning);
+	}
 
 	$oForm = new Form();
 	$oForm->AddSubBlock(InputUIBlockFactory::MakeForHidden('operation', 'save', 'operation'));
@@ -522,6 +633,9 @@ JS
 	overflow-y: auto;
 	margin-bottom: 1rem;
 }
+#cfg-sensitive-notify-button {
+	margin-top: 0.5rem;
+}
 CSS
 	);
 	if ($bSensitiveStoreExists) {
@@ -529,6 +643,42 @@ CSS
 		$sSensitiveButtonSelector = json_encode('#'.$sSensitiveButtonId, $iJsonFlags);
 		$sSensitiveModalTitle = json_encode(Dict::S('config-sensitive-managed-by-sysadmin-title'), $iJsonFlags);
 		$sSensitiveModalClose = json_encode(Dict::S('UI:Button:Close'), $iJsonFlags);
+		if ($bSensitiveNotifiable) {
+			// The transaction id is dedicated to this operation: the one of the form must stay valid for saving the configuration
+			$sNotifyUrl = json_encode(utils::GetAbsoluteUrlModulePage('itop-config', 'config.php'), $iJsonFlags);
+			$sNotifyTransactionId = json_encode(utils::GetNewTransactionId(), $iJsonFlags);
+			$sNotifyFailedMessage = json_encode(Dict::S('config-sensitive-notify-failed'), $iJsonFlags);
+			$oP->add_script(
+				<<<JS
+var sSensitiveNotifyTransactionId = $sNotifyTransactionId;
+function NotifySensitiveAdministrator(\$oButton) {
+	\$oButton.prop('disabled', true);
+	\$.post($sNotifyUrl, {operation: 'notify_sensitive_administrator', transaction_id: sSensitiveNotifyTransactionId}, null, 'json')
+		.done(function(oResponse) {
+			sSensitiveNotifyTransactionId = oResponse.transaction_id;
+			if (oResponse.success) {
+				CombodoToast.OpenSuccessToast(oResponse.message);
+			} else {
+				CombodoToast.OpenErrorToast(oResponse.message);
+				\$oButton.prop('disabled', false);
+			}
+		})
+		.fail(function() {
+			CombodoToast.OpenErrorToast($sNotifyFailedMessage);
+			\$oButton.prop('disabled', false);
+		});
+}
+JS
+			);
+			$oP->add_ready_script(
+				<<<'JS'
+$('#cfg-sensitive-notify-button').on('click', function(oEvent) {
+	oEvent.preventDefault();
+	NotifySensitiveAdministrator($(this));
+});
+JS
+			);
+		}
 		$oP->add_ready_script(
 			<<<JS
 $($sSensitiveButtonSelector).on('click', function(oEvent) {

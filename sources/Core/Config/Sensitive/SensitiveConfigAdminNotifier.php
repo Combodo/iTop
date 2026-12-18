@@ -7,6 +7,7 @@
 
 namespace Combodo\iTop\Core\Config\Sensitive;
 
+use Config;
 use Dict;
 use EMail;
 use ExceptionLog;
@@ -23,6 +24,11 @@ use utils;
  */
 final class SensitiveConfigAdminNotifier
 {
+	public const OUTCOME_SENT = 'sent';
+	public const OUTCOME_NOTHING_TO_REPORT = 'nothing_to_report';
+	public const OUTCOME_NO_RECIPIENT = 'no_recipient';
+	public const OUTCOME_FAILED = 'failed';
+
 	/**
 	 * @param string[] $aRecipients
 	 * @param string $sStoreFile full path of the sensitive configuration file
@@ -85,6 +91,54 @@ final class SensitiveConfigAdminNotifier
 				),
 			];
 		});
+	}
+
+	/**
+	 * Tell the system administrator about the sensitive parameters that the general configuration editor warns about: the ones still defined
+	 * in the configuration file, and the ones declassified but still present in the sensitive configuration file.
+	 * The recipients are the ones recorded for the setup. Names only, never values.
+	 *
+	 * @param \Config $oConfig configuration bound to the sensitive configuration file of the environment
+	 *
+	 * @return array{outcome: string, issues: string[]} one of the OUTCOME_* constants, and the problems met while sending
+	 */
+	public static function NotifyConfigurationWarnings(Config $oConfig, SensitiveConfigStore $oStore, string $sEnvironment): array
+	{
+		$aInConfigFile = $oConfig->GetShadowedSensitiveKeys();
+		$aDeclassified = $oConfig->GetDeclassifiedKeysInSensitiveStore();
+		if (($aInConfigFile === []) && ($aDeclassified === [])) {
+			return ['outcome' => self::OUTCOME_NOTHING_TO_REPORT, 'issues' => []];
+		}
+
+		$aRecipients = SensitiveParameters::FromLocalFile($oConfig->GetCoreSensitiveKeys(), $oStore->GetLocalFilePath())->GetAdminEmails();
+		if ($aRecipients === []) {
+			return ['outcome' => self::OUTCOME_NO_RECIPIENT, 'issues' => []];
+		}
+
+		$aIssues = self::Send($aRecipients, static function () use ($oStore, $sEnvironment, $aInConfigFile, $aDeclassified): array {
+			$aSections = [];
+			if ($aInConfigFile !== []) {
+				$aSections[] = Dict::Format('Setup:SensitiveConfig:Editor:Mail:InConfigFile', implode(', ', $aInConfigFile));
+			}
+			if ($aDeclassified !== []) {
+				$aSections[] = Dict::Format('Setup:SensitiveConfig:Editor:Mail:Declassified', implode(', ', $aDeclassified));
+			}
+
+			return [
+				Dict::Format('Setup:SensitiveConfig:Editor:Mail:Subject', ITOP_APPLICATION),
+				Dict::Format(
+					'Setup:SensitiveConfig:Editor:Mail:Body',
+					ITOP_APPLICATION,
+					$oStore->GetPath(),
+					$oStore->GetLocalFilePath(),
+					implode("\n\n", $aSections),
+					'php setup/validate-sensitive-config.php --fix --env='.$sEnvironment,
+					SetupUtils::GetSensitiveConfigDocumentationUrl()
+				),
+			];
+		});
+
+		return ['outcome' => ($aIssues === []) ? self::OUTCOME_SENT : self::OUTCOME_FAILED, 'issues' => $aIssues];
 	}
 
 	/**
