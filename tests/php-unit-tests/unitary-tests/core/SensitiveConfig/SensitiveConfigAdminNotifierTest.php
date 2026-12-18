@@ -42,6 +42,7 @@ class SensitiveConfigAdminNotifierTest extends ItopTestCase
 	public function testNothingIsSentWithoutRecipient(): void
 	{
 		$this->assertSame([], SensitiveConfigAdminNotifier::Notify([], self::STORE_FILE, self::LOCAL_FILE, ['db_pwd']));
+		$this->assertSame([], SensitiveConfigAdminNotifier::NotifyListChanged([], self::STORE_FILE, self::LOCAL_FILE, ['db_pwd'], ['db_pwd'], []));
 		$this->assertSame('', $this->GetSentMail());
 	}
 
@@ -54,6 +55,33 @@ class SensitiveConfigAdminNotifierTest extends ItopTestCase
 		$this->assertStringContainsString(self::STORE_FILE, $sMail);
 		$this->assertStringContainsString(self::LOCAL_FILE, $sMail);
 		$this->assertStringContainsString('db_pwd, db_host', $sMail);
+	}
+
+	public function testNotifyListChangedHighlightsTheNewParametersOnly(): void
+	{
+		$aIssues = SensitiveConfigAdminNotifier::NotifyListChanged(
+			['sysadmin@example.com', 'backup@example.com'],
+			self::STORE_FILE,
+			self::LOCAL_FILE,
+			['db_host', 'db_pwd', 'app_root_url'],
+			['app_root_url'],
+			['old_param']
+		);
+		$this->assertSame([], $aIssues);
+
+		$sMail = $this->GetSentMail();
+		$this->assertStringContainsString('backup@example.com', $sMail);
+		$this->assertMatchesRegularExpression('/^- app_root_url\s+<== \S+/m', $sMail, 'the new parameter is highlighted');
+		$this->assertMatchesRegularExpression('/^- db_host\s*$/m', $sMail, 'the other parameters are listed as is');
+		$this->assertMatchesRegularExpression('/^- db_pwd\s*$/m', $sMail);
+		$this->assertStringContainsString('old_param', $sMail, 'the parameters no longer sensitive are mentioned');
+	}
+
+	public function testNotifyListChangedDoesNotMentionRemovedParametersWhenThereIsNone(): void
+	{
+		SensitiveConfigAdminNotifier::NotifyListChanged(['sysadmin@example.com'], self::STORE_FILE, self::LOCAL_FILE, ['db_host'], ['db_host'], []);
+
+		$this->assertStringNotContainsString('old_param', $this->GetSentMail());
 	}
 
 	public function testSendingFailureIsReturnedAndNeverThrown(): void

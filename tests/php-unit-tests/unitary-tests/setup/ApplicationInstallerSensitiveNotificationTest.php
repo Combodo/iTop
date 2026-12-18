@@ -54,6 +54,47 @@ class ApplicationInstallerSensitiveNotificationTest extends ItopTestCase
 		return new Config(null, false);
 	}
 
+	/** @return string[] baseline of the previous setup: the current one, without the given parameter */
+	private function GetPreviousBaselineWithout(string $sParameter): array
+	{
+		$aBaseline = SensitiveParameters::FromLocalFile($this->GetConfig()->GetCoreSensitiveKeys(), SensitiveParameters::GetDefaultLocalFilePath())->GetBaseline();
+
+		return array_values(array_diff($aBaseline, [$sParameter]));
+	}
+
+	public function testNothingIsSentWhenTheListHasNotChanged(): void
+	{
+		SensitiveParameters::WriteLocalFile($this->sRoot, [self::ADMIN]);
+		$aBaseline = $this->GetPreviousBaselineWithout('');
+
+		$this->InvokeNonPublicStaticMethod(ApplicationInstaller::class, 'NotifySensitiveListChanged', [$this->GetConfig(), self::ENVIRONMENT, $aBaseline]);
+
+		$this->assertSame('', $this->GetSentMail());
+	}
+
+	public function testAdministratorIsToldAboutTheNewParameters(): void
+	{
+		SensitiveParameters::WriteLocalFile($this->sRoot, [self::ADMIN]);
+		$aPrevious = $this->GetPreviousBaselineWithout('email_transport_smtp.password');
+
+		$this->InvokeNonPublicStaticMethod(ApplicationInstaller::class, 'NotifySensitiveListChanged', [$this->GetConfig(), self::ENVIRONMENT, $aPrevious]);
+
+		$sMail = $this->GetSentMail();
+		$this->assertStringContainsString(self::ADMIN, $sMail);
+		$this->assertMatchesRegularExpression('/^- email_transport_smtp\.password\s+<== \S+/m', $sMail);
+		$this->assertDoesNotMatchRegularExpression('/^- db_pwd\s+<==/m', $sMail, 'only the new parameters are highlighted');
+	}
+
+	public function testNothingIsSentWithoutAdministratorEmail(): void
+	{
+		SensitiveParameters::WriteLocalFile($this->sRoot, []);
+		$aPrevious = $this->GetPreviousBaselineWithout('email_transport_smtp.password');
+
+		$this->InvokeNonPublicStaticMethod(ApplicationInstaller::class, 'NotifySensitiveListChanged', [$this->GetConfig(), self::ENVIRONMENT, $aPrevious]);
+
+		$this->assertSame('', $this->GetSentMail());
+	}
+
 	public function testAdministratorReceivesTheInstructionsOfANewStore(): void
 	{
 		SensitiveParameters::WriteLocalFile($this->sRoot, [self::ADMIN]);

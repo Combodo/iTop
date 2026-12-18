@@ -48,6 +48,46 @@ final class SensitiveConfigAdminNotifier
 	}
 
 	/**
+	 * Tell the system administrator that the list of sensitive parameters has evolved since the previous setup.
+	 * The message holds the whole list, the new parameters being highlighted. Names only, never values.
+	 *
+	 * @param string[] $aRecipients
+	 * @param string[] $aAllNames effective sensitive parameters
+	 * @param string[] $aNewNames parameters added since the previous setup
+	 * @param string[] $aRemovedNames parameters no longer sensitive by default since the previous setup
+	 *
+	 * @return string[] problems met while sending, empty if the email has been sent
+	 */
+	public static function NotifyListChanged(array $aRecipients, string $sStoreFile, string $sLocalFile, array $aAllNames, array $aNewNames, array $aRemovedNames): array
+	{
+		return self::Send($aRecipients, static function () use ($sStoreFile, $sLocalFile, $aAllNames, $aNewNames, $aRemovedNames): array {
+			$sMarker = '<== '.Dict::S('Setup:SensitiveConfig:ListChanged:Mail:New');
+			$aLines = [];
+			foreach ($aAllNames as $sName) {
+				$aLines[] = '- '.$sName.(in_array($sName, $aNewNames, true) ? '  '.$sMarker : '');
+			}
+			$sRemoved = ($aRemovedNames === [])
+				? ''
+				: "\n".Dict::Format('Setup:SensitiveConfig:ListChanged:Mail:Removed', implode(', ', $aRemovedNames))."\n";
+
+			return [
+				Dict::Format('Setup:SensitiveConfig:ListChanged:Mail:Subject', ITOP_APPLICATION),
+				Dict::Format(
+					'Setup:SensitiveConfig:ListChanged:Mail:Body',
+					ITOP_APPLICATION,
+					$sStoreFile,
+					$sLocalFile,
+					$sMarker,
+					implode("\n", $aLines),
+					$sRemoved,
+					SensitiveConfigDiagnostic::GetRemediationCommand($sStoreFile),
+					SetupUtils::GetSensitiveConfigDocumentationUrl()
+				),
+			];
+		});
+	}
+
+	/**
 	 * @param string[] $aRecipients
 	 * @param callable(): array{0: string, 1: string} $fBuildMessage called once the setup dictionaries are loaded, returns the subject and the plain text body
 	 *

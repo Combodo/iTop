@@ -34,6 +34,19 @@ Dict::Add('ZH CN', 'Chinese', '简体中文', $aEntries = [
 		.'Please make sure that this file is backed up and protected, and that the web server user can read it. Suggested commands:'."\n"
 		.'%5$s'."\n\n"
 		.'Documentation: %6$s~~',
+	'Setup:SensitiveConfig:ListChanged:Mail:Subject' => '%1$s: the list of sensitive parameters has changed~~',
+	'Setup:SensitiveConfig:ListChanged:Mail:Body' => 'Hello,'."\n\n"
+		.'The setup of %1$s has detected a change in the list of sensitive parameters of the application. These parameters are stored in a separate file, which is under the responsibility of the system administrator.'."\n\n"
+		.'Sensitive parameters file: %2$s'."\n"
+		.'File defining its location: %3$s'."\n\n"
+		.'Sensitive parameters (new ones are marked %4$s):'."\n"
+		.'%5$s'."\n"
+		.'%6$s'."\n"
+		.'Please make sure that the new parameters are defined in the sensitive parameters file, that this file is backed up and protected, and that the web server user can read it. Suggested commands:'."\n"
+		.'%7$s'."\n\n"
+		.'Documentation: %8$s~~',
+	'Setup:SensitiveConfig:ListChanged:Mail:New' => 'NEW~~',
+	'Setup:SensitiveConfig:ListChanged:Mail:Removed' => 'No longer sensitive by default: %1$s~~',
 ]);
 
 return $aEntries;

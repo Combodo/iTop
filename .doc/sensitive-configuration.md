@@ -57,6 +57,13 @@ and gives:
   being set up;
 - the list of sensitive parameters (baseline).
 
+When a setup finds that the list of sensitive parameters differs from the one written
+by the previous setup in this file, and an administrator address is defined
+(`ITOP_SENSITIVE_ADMIN_EMAIL=<address>[,<address>]` in `.local`), it emails the whole
+effective list to the system administrator, the new parameters being highlighted.
+Parameters declassified through `.local` are not reported as new. The email holds
+names only, and a failure to send it never makes the setup fail.
+
 Never edit it. To redefine the location or the list of sensitive parameters, use
 `data/sensitive.parameters.env.local`: `ITOP_SENSITIVE_CONFIG_PATH=<absolute path>`,
 `+<parameter>` to add a parameter, `-<parameter>` to remove one.

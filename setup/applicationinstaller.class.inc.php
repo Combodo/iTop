@@ -1073,6 +1073,8 @@ class ApplicationInstaller
 			}
 			$bStoreCreated = $oProductionEnv->EnsureSensitiveConfigStore($oConfig);
 		}
+		// Read before PrepareSensitiveConfigStore() regenerates the file
+		$aPreviousSensitiveBaseline = SensitiveParameters::ReadMaterializedBaseline();
 		$oProductionEnv->PrepareSensitiveConfigStore($oConfig);
 
 		$oConfig->WriteToFile($sConfigFile);
@@ -1086,6 +1088,8 @@ class ApplicationInstaller
 
 		if ($bStoreCreated && ($aAdminEmails !== [])) {
 			self::NotifySensitiveConfigAdministrators($oConfig, $sSensitiveEnvironment, $aAdminEmails);
+		} elseif (!$bStoreCreated && ($aPreviousSensitiveBaseline !== null)) {
+			self::NotifySensitiveListChanged($oConfig, $sSensitiveEnvironment, $aPreviousSensitiveBaseline);
 		}
 	}
 
@@ -1114,6 +1118,46 @@ class ApplicationInstaller
 			}
 		} catch (Throwable $e) {
 			SetupLog::Warning('Instructions about the sensitive configuration file could not be sent: '.$e->getMessage());
+		}
+	}
+
+	/**
+	 * Send the list of sensitive parameters to the system administrator when it has evolved since the previous setup.
+	 * A failure is logged and never makes the setup fail.
+	 *
+	 * @param string[] $aPreviousBaseline baseline listed by the previous setup
+	 *
+	 * @since 3.2.5 N°10293
+	 */
+	protected static function NotifySensitiveListChanged(Config $oConfig, string $sEnvironment, array $aPreviousBaseline): void
+	{
+		try {
+			$oStore = SensitiveConfigStore::ForEnvironment($sEnvironment);
+			$oParameters = SensitiveParameters::FromLocalFile($oConfig->GetCoreSensitiveKeys(), $oStore->GetLocalFilePath());
+			$aChanges = $oParameters->GetBaselineChanges($aPreviousBaseline);
+			if (($aChanges['added'] === []) && ($aChanges['removed'] === [])) {
+				return;
+			}
+			SetupLog::Info('The list of sensitive parameters has changed', null, $aChanges);
+			$aAdminEmails = $oParameters->GetAdminEmails();
+			if ($aAdminEmails === []) {
+				return;
+			}
+			$aIssues = SensitiveConfigAdminNotifier::NotifyListChanged(
+				$aAdminEmails,
+				$oStore->GetPath(),
+				$oStore->GetLocalFilePath(),
+				$oParameters->GetEffective(),
+				$aChanges['added'],
+				$aChanges['removed']
+			);
+			if ($aIssues === []) {
+				SetupLog::Info('The new list of sensitive parameters has been sent to the system administrator');
+			} else {
+				SetupLog::Warning('The new list of sensitive parameters could not be sent: '.implode(' ', $aIssues));
+			}
+		} catch (Throwable $e) {
+			SetupLog::Warning('The new list of sensitive parameters could not be sent: '.$e->getMessage());
 		}
 	}
 }

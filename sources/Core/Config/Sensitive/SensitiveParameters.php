@@ -225,6 +225,53 @@ final class SensitiveParameters
 		}
 	}
 
+	/**
+	 * Read the baseline listed by a previous setup in the materialized file, to detect its evolution.
+	 *
+	 * @param string|null $sPath materialized file, data/sensitive.parameters.env by default
+	 *
+	 * @return string[]|null sorted names, null if there is no readable file (first setup)
+	 */
+	public static function ReadMaterializedBaseline(?string $sPath = null): ?array
+	{
+		$sPath ??= self::GetDefaultMaterializedFilePath();
+		if (!is_file($sPath) || !is_readable($sPath)) {
+			return null;
+		}
+		$sContent = file_get_contents($sPath);
+		if ($sContent === false) {
+			return null;
+		}
+		$aNames = [];
+		foreach (preg_split('/\R/', $sContent) as $sLine) {
+			$sLine = trim($sLine);
+			if (preg_match(self::ID_PATTERN, $sLine)) {
+				$aNames[$sLine] = $sLine;
+			}
+		}
+		sort($aNames);
+
+		return array_values($aNames);
+	}
+
+	/**
+	 * Evolution of the baseline since a previous setup.
+	 * A new parameter that the system administrator declassified through the .local file is not reported.
+	 *
+	 * @param string[] $aPreviousBaseline see {@see ReadMaterializedBaseline()}
+	 *
+	 * @return array{added: string[], removed: string[]}
+	 */
+	public function GetBaselineChanges(array $aPreviousBaseline): array
+	{
+		$aAdded = array_values(array_intersect(array_diff($this->aBaseline, $aPreviousBaseline), $this->GetEffective()));
+		$aRemoved = array_values(array_diff($aPreviousBaseline, $this->aBaseline));
+		sort($aAdded);
+		sort($aRemoved);
+
+		return ['added' => $aAdded, 'removed' => $aRemoved];
+	}
+
 	public function IsSensitive(string $sId): bool
 	{
 		return in_array($sId, $this->GetEffective(), true);

@@ -102,6 +102,31 @@ class SensitiveParametersTest extends ItopTestCase
 	}
 
 	/** @since 3.2.5 N°10293 */
+	public function testReadMaterializedBaseline(): void
+	{
+		$this->assertNull(SensitiveParameters::ReadMaterializedBaseline($this->sFixtureDir.'/missing.env'));
+		$oParameters = new SensitiveParameters($this->GetCoreKeys());
+		$sPath = $this->sFixtureDir.'/sensitive.parameters.env';
+		$oParameters->WriteMaterializedFile($sPath, '/etc/itop/production/sensitive-config-itop.yml');
+		$this->assertSame(self::BASELINE, SensitiveParameters::ReadMaterializedBaseline($sPath));
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testGetBaselineChanges(): void
+	{
+		$oParameters = new SensitiveParameters($this->GetCoreKeys());
+		$this->assertSame(['added' => [], 'removed' => []], $oParameters->GetBaselineChanges(self::BASELINE));
+
+		$aPrevious = array_values(array_diff(self::BASELINE, ['db_host', 'db_user']));
+		$aPrevious[] = 'old_param';
+		$this->assertSame(['added' => ['db_host', 'db_user'], 'removed' => ['old_param']], $oParameters->GetBaselineChanges($aPrevious));
+
+		// A new parameter declassified by the system administrator is not reported
+		$oParameters = new SensitiveParameters($this->GetCoreKeys(), "-db_user\n");
+		$this->assertSame(['added' => ['db_host'], 'removed' => ['old_param']], $oParameters->GetBaselineChanges($aPrevious));
+	}
+
+	/** @since 3.2.5 N°10293 */
 	public function testWriteMaterializedFileWithDefaultLocation(): void
 	{
 		// No .local file: the default location is written as well

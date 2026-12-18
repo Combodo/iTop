@@ -34,6 +34,19 @@ Dict::Add('FR FR', 'French', 'Français', $aEntries = [
 		.'Veillez à ce que ce fichier soit sauvegardé et protégé, et que l\'utilisateur du serveur web puisse le lire. Commandes suggérées :'."\n"
 		.'%5$s'."\n\n"
 		.'Documentation : %6$s',
+	'Setup:SensitiveConfig:ListChanged:Mail:Subject' => '%1$s : la liste des paramètres sensibles a évolué',
+	'Setup:SensitiveConfig:ListChanged:Mail:Body' => 'Bonjour,'."\n\n"
+		.'Le setup de %1$s a détecté une évolution de la liste des paramètres sensibles de l\'application. Ces paramètres sont stockés dans un fichier séparé, qui relève de la responsabilité de l\'administrateur système.'."\n\n"
+		.'Fichier des paramètres sensibles : %2$s'."\n"
+		.'Fichier définissant son emplacement : %3$s'."\n\n"
+		.'Paramètres sensibles (les nouveaux sont signalés par %4$s) :'."\n"
+		.'%5$s'."\n"
+		.'%6$s'."\n"
+		.'Veillez à ce que les nouveaux paramètres soient définis dans le fichier des paramètres sensibles, que ce fichier soit sauvegardé et protégé, et que l\'utilisateur du serveur web puisse le lire. Commandes suggérées :'."\n"
+		.'%7$s'."\n\n"
+		.'Documentation : %8$s',
+	'Setup:SensitiveConfig:ListChanged:Mail:New' => 'NOUVEAU',
+	'Setup:SensitiveConfig:ListChanged:Mail:Removed' => 'N\'est plus sensible par défaut : %1$s',
 ]);
 
 return $aEntries;
