@@ -9,6 +9,7 @@ namespace Combodo\iTop\Test\UnitTest\Setup;
 
 use Combodo\iTop\Core\Config\Sensitive\ClassicConfigFile;
 use Combodo\iTop\Core\Config\Sensitive\SensitiveConfigStore;
+use Combodo\iTop\Core\Config\Sensitive\SensitiveParameters;
 use DBBackup;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
@@ -76,6 +77,40 @@ class SensitiveConfigCliTest extends TestCase
 		$this->assertSame('WITNESS_CLASSIC', (new SensitiveConfigStore($this->sYamlPath))->GetRawValues()['db_pwd']);
 		$this->assertCount(1, glob($this->sConfigFile.'.backup-*'));
 		$this->assertCount(1, glob($this->sYamlPath.'.backup-*'));
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testAddAndRemoveUpdateTheClassificationAndReconcileTheFiles(): void
+	{
+		file_put_contents($this->sConfigFile, "<?php\n\$MySettings = ['db_pwd' => 'WITNESS_CLASSIC', 'encryption_key' => 'WITNESS_KEY', 'db_host' => 'localhost', 'db_user' => 'itop', 'db_name' => 'itop', 'db_subname' => '', 'app_icon_url' => 'https://example.com/icon.png'];\n\$MyModuleSettings = [];\n\$MyModules = [];\n");
+		file_put_contents($this->sYamlPath, '');
+		[$iCode, $sOutput] = $this->RunCli(['--add=app_icon_url', '--remove=db_core_transactions_enabled'], "APPLY\n");
+		$this->assertContains($iCode, [0, 1]); // A non-root account must still remediate ownership.
+		$this->assertStringContainsString('[PLAN] classify', $sOutput);
+		$this->assertStringContainsString('Files reconciled', $sOutput);
+		$this->assertStringNotContainsString('WITNESS', $sOutput);
+		$this->assertSame('https://example.com/icon.png', (new SensitiveConfigStore($this->sYamlPath))->GetRawValues()['app_icon_url']);
+		$this->assertNotContains('app_icon_url', (new ClassicConfigFile(file_get_contents($this->sConfigFile)))->GetKeys());
+		$sLocal = file_get_contents(SensitiveParameters::GetDefaultLocalFilePath());
+		$this->assertStringContainsString("+app_icon_url\n", $sLocal);
+		$this->assertStringContainsString("-db_core_transactions_enabled\n", $sLocal);
+		$this->assertNotSame([], glob(SensitiveParameters::GetDefaultLocalFilePath().'.backup-*'));
+		foreach (glob(SensitiveParameters::GetDefaultLocalFilePath().'.backup-*') ?: [] as $sBackup) {
+			unlink($sBackup);
+		}
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testAddAndRemoveCannotBeCombinedWithCheckNorContradict(): void
+	{
+		$sLocalBefore = file_get_contents(SensitiveParameters::GetDefaultLocalFilePath());
+		[$iCode] = $this->RunCli(['--check', '--add=app_icon_url']);
+		$this->assertSame(2, $iCode);
+		[$iCode] = $this->RunCli(['--add=app_icon_url', '--remove=app_icon_url']);
+		$this->assertSame(2, $iCode);
+		[$iCode] = $this->RunCli(['--add=bad name']);
+		$this->assertSame(2, $iCode);
+		$this->assertSame($sLocalBefore, file_get_contents(SensitiveParameters::GetDefaultLocalFilePath()));
 	}
 
 	/** @since 3.2.5 N°10293 */

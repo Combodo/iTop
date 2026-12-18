@@ -226,6 +226,57 @@ final class SensitiveParameters
 	}
 
 	/**
+	 * Content of the .local file once parameters are added to, or removed from, the sensitive parameters.
+	 * The file stays minimal: an addition cancels the matching removal and is only written when the parameter is not in the baseline,
+	 * a removal cancels the matching addition and is only written when the parameter is in the baseline. Other lines are kept as is.
+	 *
+	 * @param string|null $sLocalContent current content of the .local file (null = no file)
+	 * @param string[] $aAdded parameters to classify as sensitive
+	 * @param string[] $aRemoved parameters to declassify
+	 *
+	 * @return string new content of the .local file
+	 * @throws \ConfigException if an identifier is invalid or both added and removed
+	 */
+	public function BuildLocalContent(?string $sLocalContent, array $aAdded, array $aRemoved): string
+	{
+		foreach (array_merge($aAdded, $aRemoved) as $sId) {
+			if (!preg_match(self::ID_PATTERN, $sId)) {
+				throw new ConfigException('Invalid parameter identifier', ['key' => $sId]);
+			}
+		}
+		$aBoth = array_intersect($aAdded, $aRemoved);
+		if ($aBoth !== []) {
+			throw new ConfigException('A parameter cannot be both added and removed', ['key' => implode(', ', $aBoth)]);
+		}
+
+		$aTouched = array_merge($aAdded, $aRemoved);
+		$aLines = [];
+		foreach (preg_split('/\R/', (string)$sLocalContent) as $sLine) {
+			$sTrimmed = trim($sLine);
+			$sId = ($sTrimmed !== '' && ($sTrimmed[0] === '+' || $sTrimmed[0] === '-')) ? substr($sTrimmed, 1) : $sTrimmed;
+			if (in_array($sId, $aTouched, true)) {
+				continue;
+			}
+			$aLines[] = $sLine;
+		}
+		while ($aLines !== [] && trim(end($aLines)) === '') {
+			array_pop($aLines);
+		}
+		foreach ($aAdded as $sId) {
+			if (!in_array($sId, $this->aBaseline, true)) {
+				$aLines[] = '+'.$sId;
+			}
+		}
+		foreach ($aRemoved as $sId) {
+			if (in_array($sId, $this->aBaseline, true)) {
+				$aLines[] = '-'.$sId;
+			}
+		}
+
+		return ($aLines === []) ? '' : implode("\n", $aLines)."\n";
+	}
+
+	/**
 	 * Read the baseline listed by a previous setup in the materialized file, to detect its evolution.
 	 *
 	 * @param string|null $sPath materialized file, data/sensitive.parameters.env by default

@@ -11,20 +11,24 @@ if (PHP_SAPI !== 'cli') {
  * @license     http://opensource.org/licenses/AGPL-3.0
  *
  * N°10293 - Consistency check and explicit filesystem reconciliation.
- * Usage: php setup/validate-sensitive-config.php [--check|--fix] [--env=<env>] [--help]
+ * Usage: php setup/validate-sensitive-config.php [--check|--fix] [--add=<parameters>] [--remove=<parameters>] [--env=<env>] [--help]
  * Exit codes: 0 = no error, 1 = at least one error, 2 = invalid usage
  */
 
 use Combodo\iTop\Core\Config\Sensitive\SensitiveConfigDiagnostic;
 use Combodo\iTop\Core\Config\Sensitive\SensitiveConfigReconciler;
 use Combodo\iTop\Core\Config\Sensitive\SensitiveConfigStore;
+use Combodo\iTop\Core\Config\Sensitive\SensitiveParameters;
 
 require_once __DIR__.'/../approot.inc.php';
 require_once APPROOT.'core/config.class.inc.php';
 
-const USAGE = "Usage: php setup/validate-sensitive-config.php [--check|--fix] [--env=<env>] [--web-user=<user>] [--help]\n"
+const USAGE = "Usage: php setup/validate-sensitive-config.php [--check|--fix] [--add=<parameters>] [--remove=<parameters>] [--env=<env>] [--web-user=<user>] [--help]\n"
 	."  --check      Read-only consistency check (default)\n"
 	."  --fix        Reconcile files after a plan, timestamped backups and explicit APPLY confirmation\n"
+	."  --add=<parameters>     Classify parameters as sensitive (comma separated, repeatable): writes +<parameter> in data/sensitive.parameters.env.local,\n"
+	."                         then reconciles the files like --fix\n"
+	."  --remove=<parameters>  Declassify parameters (comma separated, repeatable): writes -<parameter> in the same file, then reconciles like --fix\n"
 	."  --env=<env>  iTop environment (default: production)\n"
 	."  --web-user=<user>  Web server identity for file permissions (default: www-data or IIS_IUSRS)\n"
 	."  --help       Display this help\n"
@@ -36,6 +40,8 @@ const USAGE = "Usage: php setup/validate-sensitive-config.php [--check|--fix] [-
 
 $sEnv = 'production';
 $sMode = null;
+$aAdded = [];
+$aRemoved = [];
 $sWebUser = PHP_OS_FAMILY === 'Windows' ? 'IIS_IUSRS' : 'www-data';
 foreach (array_slice($argv, 1) as $sArg) {
 	if ($sArg === '--help' || $sArg === '-h') {
@@ -47,6 +53,24 @@ foreach (array_slice($argv, 1) as $sArg) {
 			exit(2);
 		}
 		$sMode = $sArg;
+	} elseif (str_starts_with($sArg, '--add=') || str_starts_with($sArg, '--remove=')) {
+		$bAdd = str_starts_with($sArg, '--add=');
+		$aIds = array_filter(array_map('trim', explode(',', substr($sArg, strpos($sArg, '=') + 1))), static fn ($sId) => $sId !== '');
+		foreach ($aIds as $sId) {
+			if (!preg_match(SensitiveParameters::ID_PATTERN, $sId)) {
+				fwrite(STDERR, "Invalid parameter name: ".preg_replace('/[^\w=\-.\/]/', '?', $sId)."\n");
+				exit(2);
+			}
+		}
+		if ($aIds === []) {
+			fwrite(STDERR, "No parameter given to ".($bAdd ? '--add' : '--remove')."\n");
+			exit(2);
+		}
+		if ($bAdd) {
+			$aAdded = array_merge($aAdded, $aIds);
+		} else {
+			$aRemoved = array_merge($aRemoved, $aIds);
+		}
 	} elseif (str_starts_with($sArg, '--env=')) {
 		$sEnv = substr($sArg, strlen('--env='));
 	} elseif (str_starts_with($sArg, '--web-user=')) {
@@ -55,6 +79,20 @@ foreach (array_slice($argv, 1) as $sArg) {
 		fwrite(STDERR, "Unknown option: ".preg_replace('/[^\w=\-.\/]/', '?', $sArg)."\n".USAGE);
 		exit(2);
 	}
+}
+$aAdded = array_values(array_unique($aAdded));
+$aRemoved = array_values(array_unique($aRemoved));
+if (array_intersect($aAdded, $aRemoved) !== []) {
+	fwrite(STDERR, "A parameter cannot be both added and removed.\n");
+	exit(2);
+}
+if (($aAdded !== [] || $aRemoved !== [])) {
+	if ($sMode === '--check') {
+		fwrite(STDERR, "--add and --remove modify files: they cannot be used with --check.\n");
+		exit(2);
+	}
+	// Changing the classification always goes with the reconciliation of the files
+	$sMode = '--fix';
 }
 if (!preg_match('/^[A-Za-z0-9_\-]+$/D', $sEnv) || !preg_match('/^[A-Za-z0-9_.\\\\ -]+\$?$/D', $sWebUser)) {
 	fwrite(STDERR, "Invalid environment name or web server identity\n");
@@ -72,7 +110,17 @@ try {
 	}
 
 	if ($sMode === '--fix') {
-		$oReconciler = new SensitiveConfigReconciler($sConfigFile, $oStore);
+		$oReconciler = new SensitiveConfigReconciler($sConfigFile, $oStore, $aAdded, $aRemoved);
+		if ($oReconciler->HasClassificationChanges()) {
+			foreach ($aAdded as $sId) {
+				echo '[PLAN] classify '.$sId." as sensitive in the classification overrides\n";
+			}
+			foreach ($aRemoved as $sId) {
+				echo '[PLAN] declassify '.$sId." in the classification overrides\n";
+			}
+		} elseif ($aAdded !== [] || $aRemoved !== []) {
+			echo "[INFO] The classification overrides already match the request.\n";
+		}
 		foreach ($oReconciler->GetPlan() as $aStep) {
 			echo "[PLAN] {$aStep['action']} {$aStep['key']} -> {$aStep['target']}\n";
 		}
@@ -87,7 +135,7 @@ try {
 			exit(1);
 		}
 		echo "[PLAN] Normalize YAML and apply read-only file permissions.\n";
-		echo "[PLAN] Create private timestamped backups before replacing either file; classification files remain unchanged.\n";
+		echo "[PLAN] Create private timestamped backups before replacing either file".($oReconciler->HasClassificationChanges() ? ' or the classification overrides' : '; classification files remain unchanged').".\n";
 		echo "Type APPLY to confirm: ";
 		$sConfirmation = fgets(STDIN);
 		if ($sConfirmation === false || trim($sConfirmation) !== 'APPLY') {

@@ -80,6 +80,19 @@ Never edit it. To redefine the location or the list of sensitive parameters, use
 `data/sensitive.parameters.env.local`: `ITOP_SENSITIVE_CONFIG_PATH=<absolute path>`,
 `+<parameter>` to add a parameter, `-<parameter>` to remove one.
 
+The tool can maintain the `+` / `-` lines for you, and keeps the configuration files consistent
+with the new classification in the same run:
+
+```
+php setup/validate-sensitive-config.php --add=my_param,my-module.my_setting --remove=other_param
+```
+
+`--add` and `--remove` (comma separated lists, repeatable) imply `--fix`: the plan shows the
+classification changes and the parameters to move, and nothing is written before `APPLY`.
+The `.local` file stays minimal (an addition cancels a matching `-` line and is only written for a
+parameter that is not already in the baseline, and the other way round for a removal), its other
+lines are kept, and with `--backup` a timestamped backup is created before it is modified.
+
 `--fix` displays a plan and requires typing `APPLY`. It moves sensitive parameters
 from PHP to YAML and non-sensitive parameters in the opposite direction according
 to the effective classification. Identical duplicates are removed from the wrong
@@ -119,7 +132,7 @@ Before replacing either file, the tool creates timestamped `.backup-*` files nex
 to the originals, with private permissions. Those files contain the original
 values and must be protected or moved to a system-controlled backup location.
 They are excluded from iTop application backups. `data/sensitive.parameters.env`
-and its `.local` overrides are never modified by `--fix`.
+and its `.local` overrides are never modified by `--fix` alone (only `--add` / `--remove` change the latter).
 
 YAML is normalized without resolving placeholders. Run with sufficient OS
 privileges to apply file ownership and read-only permissions; otherwise the tool

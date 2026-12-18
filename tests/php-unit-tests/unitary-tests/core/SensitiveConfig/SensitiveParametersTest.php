@@ -192,4 +192,26 @@ class SensitiveParametersTest extends ItopTestCase
 		$this->assertSame(['my.custom'], $oParameters->GetAdded());
 	}
 
+	/** @since 3.2.5 N°10293 */
+	public function testBuildLocalContentKeepsTheFileMinimal(): void
+	{
+		$oParameters = new SensitiveParameters(['db_pwd'], "# comment\nITOP_SENSITIVE_ADMIN_EMAIL=a@example.com\n-db_pwd\n+old_param\n");
+		$sContent = $oParameters->BuildLocalContent(
+			"# comment\nITOP_SENSITIVE_ADMIN_EMAIL=a@example.com\n-db_pwd\n+old_param\n",
+			['db_pwd', 'new_param'],
+			['old_param', 'other_param']
+		);
+		// db_pwd is in the baseline: the removal is cancelled and nothing is added; other_param is not in the baseline: nothing to write
+		$this->assertSame("# comment\nITOP_SENSITIVE_ADMIN_EMAIL=a@example.com\n+new_param\n", $sContent);
+		$this->assertSame('-db_pwd'."\n", $oParameters->BuildLocalContent(null, [], ['db_pwd']));
+		$this->assertSame('', $oParameters->BuildLocalContent("+x\n", [], ['x']));
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testBuildLocalContentRejectsInvalidRequests(): void
+	{
+		$oParameters = new SensitiveParameters([]);
+		$this->expectException(\ConfigException::class);
+		$oParameters->BuildLocalContent(null, ['bad name'], []);
+	}
 }

@@ -32,11 +32,18 @@ final class SensitiveConfigReconciler
 	private string $sOriginalClassic;
 	private ?string $sOriginalYaml;
 	private ?string $sOriginalLocal;
+	/** Content of the .local file once the requested additions and removals are applied, null if there is none to apply */
+	private ?string $sNewLocal = null;
 
-	/** @since 3.2.4 N°10293 */
+	/**
+	 * @param string[] $aAddedParameters parameters to classify as sensitive, written in the .local file when the plan is applied
+	 * @param string[] $aRemovedParameters parameters to declassify, written in the .local file when the plan is applied
+	 */
 	public function __construct(
 		private readonly string $sConfigFile,
-		private readonly SensitiveConfigStore $oStore
+		private readonly SensitiveConfigStore $oStore,
+		array $aAddedParameters = [],
+		array $aRemovedParameters = []
 	) {
 		$this->sOriginalClassic = self::ReadFile($sConfigFile);
 		$this->sOriginalYaml = is_file($oStore->GetPath()) ? self::ReadFile($oStore->GetPath()) : null;
@@ -45,6 +52,13 @@ final class SensitiveConfigReconciler
 		$this->aYamlValues = $oStore->GetRawValues();
 		$oDefaults = new Config(null, false);
 		$oParameters = new SensitiveParameters($oDefaults->GetCoreSensitiveKeys(), $this->sOriginalLocal);
+		$sLocalContent = $this->sOriginalLocal;
+		if ($aAddedParameters !== [] || $aRemovedParameters !== []) {
+			$sLocalContent = $oParameters->BuildLocalContent($this->sOriginalLocal, $aAddedParameters, $aRemovedParameters);
+			// The plan is computed with the classification requested by the administrator
+			$oParameters = new SensitiveParameters($oDefaults->GetCoreSensitiveKeys(), $sLocalContent);
+			$this->sNewLocal = ($sLocalContent === (string)$this->sOriginalLocal) ? null : $sLocalContent;
+		}
 		if ($oParameters->GetInvalidLines() !== []) {
 			$this->aErrors[] = 'Invalid classification override lines require manual correction';
 		}
@@ -124,6 +138,14 @@ final class SensitiveConfigReconciler
 	public function GetPlan(): array
 	{
 		return $this->aPlan;
+	}
+
+	/**
+	 * @return bool true if applying the plan modifies the classification overrides (.local file)
+	 */
+	public function HasClassificationChanges(): bool
+	{
+		return $this->sNewLocal !== null;
 	}
 
 	/** @return array<string, array{classic: string, yaml: string}> */
@@ -209,11 +231,26 @@ final class SensitiveConfigReconciler
 
 		$aBackups = [];
 		$sSuffix = '.backup-'.gmdate('Ymd-His').'-'.bin2hex(random_bytes(4));
-		foreach ([$this->sConfigFile => $this->sOriginalClassic, $sYamlPath => $this->sOriginalYaml] as $sPath => $sContent) {
+		$sLocalPath = $this->oStore->GetLocalFilePath();
+		$aToBackup = [$this->sConfigFile => $this->sOriginalClassic, $sYamlPath => $this->sOriginalYaml];
+		if ($this->sNewLocal !== null) {
+			$aToBackup[$sLocalPath] = $this->sOriginalLocal;
+		}
+		foreach ($aToBackup as $sPath => $sContent) {
 			if ($sContent !== null) {
 				$sBackup = $sPath.$sSuffix;
 				self::WritePrivateFile($sBackup, $sContent);
 				$aBackups[] = $sBackup;
+			}
+		}
+		if ($this->sNewLocal !== null) {
+			// First, so that an interruption leaves parameters to move rather than parameters stored in the wrong place. Written in place to keep the ownership and permissions
+			$bNew = !is_file($sLocalPath);
+			if (@file_put_contents($sLocalPath, $this->sNewLocal, LOCK_EX) === false) {
+				throw new ConfigException('Could not write the classification overrides file', ['file' => $sLocalPath]);
+			}
+			if ($bNew) {
+				@chmod($sLocalPath, 0644);
 			}
 		}
 		if ($sIntermediateClassic !== null) {
