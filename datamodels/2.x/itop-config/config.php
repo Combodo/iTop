@@ -177,11 +177,8 @@ try {
 		if (count($aDeclassifiedKeys) > 0) {
 			$oP->AddUiBlock(AlertUIBlockFactory::MakeForWarning('', Dict::Format('config-sensitive-declassified-in-store', FormatSensitiveKeys($aDeclassifiedKeys), utils::EscapeHtml(utils::GetCurrentEnvironment()))));
 		}
+		// Still in the file: shown in the editor and kept when saving, so that no value is lost before they are moved
 		$aShadowedKeys = $oCurrentConfig->GetShadowedSensitiveKeys();
-		if (count($aShadowedKeys) > 0) {
-			// Never display the values: show the file as it will be written
-			$sConfig = $oCurrentConfig->RenderFileContent();
-		}
 	}
 	$sOriginalConfig = $sConfig;
 
@@ -205,12 +202,11 @@ try {
 				throw new Exception(Dict::S('config-error-file-changed'), CONFIG_ERROR);
 			}
 
-			if (($sConfig === $sOriginalConfig) && (count($aShadowedKeys) === 0)) {
+			if ($sConfig === $sOriginalConfig) {
 				throw new Exception(Dict::S('config-no-change'), CONFIG_INFO);
 			}
 			TestConfig($sConfig, $oP); // throws exceptions
 
-			@chmod($sConfigFile, 0770); // Allow overwriting the file
 			$sTmpFile = tempnam(SetupUtils::GetTmpDir(), 'itop-cfg-');
 			// Don't write the file as-is since it would allow to inject any kind of PHP code.
 			// Instead, write the interpreted version of the file
@@ -237,23 +233,27 @@ try {
 				@unlink($sTmpFile);
 			}
 			if ($bReadsProtectedEnv) {
-				@chmod($sConfigFile, 0440);
 				IssueLog::Warning('Config editor: attempt to read protected environment variables refused', LogChannels::SECURITY, [
 					'user' => UserRights::GetUserId() ? UserRights::GetUser() : '',
 				]);
 				throw new Exception(Dict::S('config-sensitive-env-refused'), CONFIG_ERROR);
 			}
-			$aSubmittedSensitiveKeys = $oTempConfig->GetShadowedSensitiveKeys();
+			// Sensitive parameters already in the file are kept, but none can be added here
+			$aSubmittedSensitiveKeys = array_values(array_diff($oTempConfig->GetShadowedSensitiveKeys(), $aShadowedKeys));
 			if (count($aSubmittedSensitiveKeys) > 0) {
-				@chmod($sConfigFile, 0440);
 				IssueLog::Warning('Config editor: attempt to write sensitive parameters refused', LogChannels::SECURITY, [
 					'user' => UserRights::GetUserId() ? UserRights::GetUser() : '',
 					'keys' => $aSubmittedSensitiveKeys,
 				]);
 				throw new Exception(Dict::Format('config-sensitive-write-refused', FormatSensitiveKeys($aSubmittedSensitiveKeys)), CONFIG_ERROR);
 			}
-			$oTempConfig->WriteToFile($sConfigFile);
-			@chmod($sConfigFile, 0440); // Read-only
+			$oTempConfig->PreserveShadowedSensitiveKeys($aShadowedKeys);
+			@chmod($sConfigFile, 0770); // Allow overwriting the file
+			try {
+				$oTempConfig->WriteToFile($sConfigFile);
+			} finally {
+				@chmod($sConfigFile, 0440); // Read-only, even when the write fails
+			}
 
 			// N°10293: with the sensitive store, db_pwd is not in the config file
 			if ($bSensitiveStoreExists || DBPasswordInNewConfigIsOk($sConfig)) {
@@ -270,7 +270,9 @@ try {
 			$sConfigChecksum = md5($sConfigContent);
 			$sConfig = str_replace("\r\n", "\n", $sConfigContent);
 			$sOriginalConfig = $sConfig;
-			$aShadowedKeys = [];
+			if ($bSensitiveStoreExists) {
+				$aShadowedKeys = (new Config($sConfigFile, true, $oSensitiveStore))->GetShadowedSensitiveKeys();
+			}
 		}
 	} catch (Exception $e) {
 		// N°10293: remind that sensitive parameters are set elsewhere, without disclosing the location
@@ -366,7 +368,54 @@ var EditorUtils = (function() {
 	    $('#submit_button').prop('disabled', isSameContent || !hasNoError);
 	};
 	
+	// N°10293: warning icon on the lines of the sensitive parameters that are still in the file
+	var highlightSensitiveLines = function(editor, aKeys) {
+		var oSession = editor.getSession();
+		var Range = ace.require('ace/range').Range;
+		var aDecorated = [];
+		var aMarkers = [];
+		var refresh = function() {
+			aDecorated.forEach(function(iRow) {
+				oSession.removeGutterDecoration(iRow, 'cfg-sensitive-line');
+			});
+			aMarkers.forEach(function(iMarker) {
+				oSession.removeMarker(iMarker);
+			});
+			aDecorated = [];
+			aMarkers = [];
+			var sSection = '';
+			var sModule = '';
+			oSession.getDocument().getAllLines().forEach(function(sLine, iRow) {
+				var aMatch;
+				if ((aMatch = /^\$(MySettings|MyModuleSettings|MyModules)\b/.exec(sLine)) !== null) {
+					sSection = aMatch[1];
+					sModule = '';
+					return;
+				}
+				var sId = null;
+				if (sSection === 'MySettings') {
+					aMatch = /^\s*['"]([^'"]+)['"]\s*=>/.exec(sLine);
+					sId = aMatch ? aMatch[1] : null;
+				} else if (sSection === 'MyModuleSettings') {
+					if ((aMatch = /^\t['"]([^'"]+)['"]\s*=>\s*array/.exec(sLine)) !== null) {
+						sModule = aMatch[1];
+					} else if ((aMatch = /^\t\t['"]([^'"]+)['"]\s*=>/.exec(sLine)) !== null) {
+						sId = sModule + '.' + aMatch[1];
+					}
+				}
+				if (sId !== null && aKeys.indexOf(sId) !== -1) {
+					oSession.addGutterDecoration(iRow, 'cfg-sensitive-line');
+					aDecorated.push(iRow);
+					aMarkers.push(oSession.addMarker(new Range(iRow, 0, iRow, 1), 'cfg-sensitive-marker', 'fullLine'));
+				}
+			});
+		};
+		refresh();
+		oSession.on('change', refresh);
+	};
+
 	return {
+		highlightSensitiveLines : highlightSensitiveLines,
 		STORAGE_RANGE_KEY: STORAGE_RANGE_KEY,
 		STORAGE_LINE_KEY : STORAGE_LINE_KEY,
 		saveEditorDisplay : saveEditorDisplay,
@@ -428,6 +477,33 @@ EditorUtils.restoreEditorDisplay(editor);
 editor.focus();
 JS
 	);
+	if (count($aShadowedKeys) > 0) {
+		$oP->add_style(
+			<<<'CSS'
+.ace_gutter-cell.cfg-sensitive-line {
+	color: #b45309;
+	font-weight: bold;
+}
+.ace_gutter-cell.cfg-sensitive-line::before {
+	content: "\f071";
+	font-family: "Font Awesome 5 Free";
+	font-weight: 900;
+	position: absolute;
+	left: 3px;
+}
+.cfg-sensitive-marker {
+	position: absolute;
+	background: rgba(245, 158, 11, 0.18);
+}
+CSS
+		);
+		$sShadowedKeysJson = json_encode($aShadowedKeys, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
+		$oP->add_ready_script(
+			<<<JS
+EditorUtils.highlightSensitiveLines(editor, $sShadowedKeysJson);
+JS
+		);
+	}
 
 	$sConfirmCancel = addslashes(Dict::S('config-confirm-cancel'));
 	$oP->add_script(

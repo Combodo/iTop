@@ -225,6 +225,61 @@ class ConfigSensitiveTest extends ItopTestCase
 		$this->assertStringNotContainsString("'authent-ldap'", $oConfig->RenderFileContent());
 	}
 
+	/** @since 3.2.5 N°10293 */
+	public function testPreservedShadowedKeysAreWrittenBackUntilTheyAreMoved(): void
+	{
+		// db_pwd and the LDAP password are absent from the store: the file is their only source
+		$oStore = $this->CreateStore("db_host: yaml_host\nencryption_key: yaml_key\n");
+		$oConfig = new Config($this->WriteConfigFile(self::FILE_SETTINGS, self::FILE_MODULE_SETTINGS), true, $oStore);
+		$this->assertContains('db_pwd', $oConfig->GetShadowedSensitiveKeys());
+
+		$oConfig->PreserveShadowedSensitiveKeys(['db_pwd', 'authent-ldap.default_pwd', 'not_in_the_file']);
+		$sTarget = $this->sFixtureDir.'/preserved.php';
+		$oConfig->WriteToFile($sTarget);
+		$sContent = file_get_contents($sTarget);
+
+		$this->assertStringContainsString("'db_pwd' => 'file_pwd'", $sContent);
+		$this->assertStringContainsString("'default_pwd' => 'file_ldap'", $sContent);
+		$this->assertStringContainsString("'host' => 'ldap.example.com'", $sContent);
+		$this->assertStringNotContainsString('file_key', $sContent, 'Not preserved');
+		$this->assertStringNotContainsString("'not_in_the_file'", $sContent);
+		$this->assertStringNotContainsString('yaml_', $sContent, 'Values of the store never leave it');
+
+		$oReloaded = new Config($sTarget, true, $oStore);
+		$this->assertSame(['authent-ldap.default_pwd', 'db_pwd'], $oReloaded->GetShadowedSensitiveKeys());
+		$this->assertSame('file_pwd', $oReloaded->Get('db_pwd'), 'Still read from the config file');
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testPreservedCoreKeyIsWrittenLikeAnyOtherParameterWithItsDescription(): void
+	{
+		$oStore = $this->CreateStore("encryption_key: yaml_key\n");
+		$oConfig = new Config($this->WriteConfigFile(['db_core_transactions_enabled' => false, 'max_display_limit' => 20]), true, $oStore);
+		$oConfig->PreserveShadowedSensitiveKeys(['db_core_transactions_enabled']);
+		$sContent = $oConfig->RenderFileContent();
+
+		$this->assertMatchesRegularExpression("/\n\t\/\/ db_core_transactions_enabled: [^\n]+\n\t\/\/\tdefault: [^\n]+\n\t'db_core_transactions_enabled' => false,\n/", $sContent);
+		$this->assertStringNotContainsString('still defined here', $sContent);
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testPreservedModuleKeyOfAModuleWithoutOtherSettings(): void
+	{
+		$oStore = $this->CreateStore(self::STORE_YAML);
+		$oConfig = new Config($this->WriteConfigFile(['max_display_limit' => 20], ['authent-ldap' => ['default_pwd' => 'file_ldap']]), true, $oStore);
+		$this->assertSame(['authent-ldap.default_pwd'], $oConfig->GetShadowedSensitiveKeys());
+		$oConfig->PreserveShadowedSensitiveKeys($oConfig->GetShadowedSensitiveKeys());
+		$this->assertStringContainsString("'default_pwd' => 'file_ldap'", $oConfig->RenderFileContent());
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testShadowedKeysAreDroppedWhenNotPreserved(): void
+	{
+		$oConfig = $this->LoadConfig();
+		$oConfig->PreserveShadowedSensitiveKeys([]);
+		$this->assertStringNotContainsString('file_pwd', $oConfig->RenderFileContent());
+	}
+
 	public function testToArrayHasNoSensitiveKey(): void
 	{
 		$aArray = $this->LoadConfig(self::STORE_YAML."my_custom_module.api_key: k\n", "+my_custom_module.api_key\n")->ToArray();
@@ -294,13 +349,16 @@ class ConfigSensitiveTest extends ItopTestCase
 	public function testAdoptSensitiveConfigStoreKeepsInTheConfigFileWhatIsAbsentFromTheStore(): void
 	{
 		$oConfig = new Config();
-		$oConfig->Set('email_transport_smtp.password', 'wizard_smtp');
+		$oConfig->Set('db_host', 'wizard_host');
 
 		$oConfig->AdoptSensitiveConfigStore($this->CreateStore("db_pwd: yaml_pwd\nencryption_key: yaml_key\n"));
 
-		$this->assertSame('wizard_smtp', $oConfig->Get('email_transport_smtp.password'));
-		$this->assertContains('email_transport_smtp.password', $oConfig->GetSensitiveKeysReadFromConfigFile());
+		$this->assertSame('wizard_host', $oConfig->Get('db_host'));
+		$this->assertContains('db_host', $oConfig->GetSensitiveKeysReadFromConfigFile());
+		$this->assertNotContains('db_user', $oConfig->GetSensitiveKeysReadFromConfigFile(), 'Default value: nothing to keep');
+		$oConfig->PreserveShadowedSensitiveKeys($oConfig->GetSensitiveKeysReadFromConfigFile());
 		$sContent = $oConfig->RenderFileContent();
+		$this->assertStringContainsString("'db_host' => 'wizard_host'", $sContent);
 		$this->assertStringNotContainsString('yaml_pwd', $sContent);
 	}
 

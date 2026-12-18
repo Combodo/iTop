@@ -351,6 +351,8 @@ class RunTimeEnvironment
 			foreach ($oParameters->GetRemoved() as $sId) {
 				SetupLog::Warning("Sensitive parameter declassified through ".SensitiveParameters::LOCAL_FILE_NAME.": $sId");
 			}
+			// Parameters that could not be moved to the sensitive store (e.g. read-only file) must not be lost
+			$oConfig->PreserveShadowedSensitiveKeys($oConfig->GetSensitiveKeysReadFromConfigFile());
 		} else {
 			$oParameters = SensitiveParameters::FromLocalFile($oConfig->GetCoreSensitiveKeys(), $oSensitiveStore->GetLocalFilePath());
 		}

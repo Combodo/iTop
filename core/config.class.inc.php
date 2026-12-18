@@ -119,6 +119,8 @@ class Config
 	private array $aShadowedSensitiveKeys = [];
 	/** @var array<string, mixed> values of the sensitive keys found in the config file, only used to write them back on request */
 	private array $aShadowedSensitiveValues = [];
+	/** @var string[] sensitive keys of the config file that {@see RenderFileContent()} must keep in the config file */
+	private array $aPreservedSensitiveKeys = [];
 
 	/**
 	 * New way to store the settings !
@@ -2571,6 +2573,20 @@ class Config
 	}
 
 	/**
+	 * Keep sensitive keys that are still in the loaded config file when {@see RenderFileContent()} / {@see WriteToFile()}
+	 * rewrites it, so that no value is lost before the system administrator moved them to the sensitive store.
+	 * Only keys that were really present in the loaded file can be kept.
+	 *
+	 * @param string[] $aKeys
+	 *
+	 * @since 3.2.5 N°10293
+	 */
+	public function PreserveShadowedSensitiveKeys(array $aKeys): void
+	{
+		$this->aPreservedSensitiveKeys = array_values(array_intersect($aKeys, $this->aShadowedSensitiveKeys));
+	}
+
+	/**
 	 * @return string[] sensitive keys absent from the sensitive store and still read from the loaded config file
 	 * @since 3.2.5 N°10293
 	 */
@@ -3222,10 +3238,22 @@ class Config
 
 		// N°10293: sensitive values are never written to the config file
 		$aSensitiveModuleSettings = [];
+		// Sensitive values still in the config file, kept on request (they are not in the sensitive store yet)
+		$aKeptModuleSettings = [];
 		foreach ($this->GetSensitiveKeys() as $sId) {
 			$aKind = $this->GetSensitiveIdKind($sId);
+			$bKept = in_array($sId, $this->aPreservedSensitiveKeys, true);
 			if ($aKind[0] === 'module') {
 				$aSensitiveModuleSettings[$aKind[1]][$aKind[2]] = true;
+				if ($bKept) {
+					$aKeptModuleSettings[$aKind[1]][$aKind[2]] = $this->aShadowedSensitiveValues[$sId];
+				}
+				continue;
+			}
+			if ($bKept && in_array($aKind[0], ['core', 'legacy'], true)) {
+				// Written like any other parameter, with its description
+				$aConfigSettings[$sId]['value'] = $this->aShadowedSensitiveValues[$sId];
+				$aConfigSettings[$sId]['show_in_conf_sample'] = true;
 				continue;
 			}
 			if ($aKind[0] === 'core') {
@@ -3273,8 +3301,10 @@ class Config
 		$sOut .= "\n";
 		$sOut .= "/**\n *\n * Modules specific settings\n *\n */\n";
 		$sOut .= "\$MyModuleSettings = array(\n";
-		foreach ($this->m_aModuleSettings as $sModule => $aProperties) {
-			$aProperties = array_diff_key($aProperties, $aSensitiveModuleSettings[$sModule] ?? []);
+		$aModuleNames = array_unique(array_merge(array_keys($this->m_aModuleSettings), array_keys($aKeptModuleSettings)));
+		foreach ($aModuleNames as $sModule) {
+			$aProperties = array_diff_key($this->m_aModuleSettings[$sModule] ?? [], $aSensitiveModuleSettings[$sModule] ?? []);
+			$aProperties = array_replace($aProperties, $aKeptModuleSettings[$sModule] ?? []);
 			if (count($aProperties) === 0 && isset($aSensitiveModuleSettings[$sModule])) {
 				continue;
 			}
