@@ -23,6 +23,11 @@ requires the web server user to be able to update the file (owner or root, writa
 directory). Otherwise, for instance with a root-owned file, the setup displays a warning with the
 command below and leaves them in the configuration file, where they are still read.
 
+During an upgrade of an instance whose sensitive configuration file is in use, the setup
+does not ask, display nor send to the browser the application URL (`app_root_url`) and the
+path of Graphviz (`graphviz_path`) when they are sensitive: it reads them from the sensitive
+configuration file. An installation still asks for them, to initialize the file.
+
 An installation can also find a sensitive configuration file that already exists (provisioned by the
 system administrator, or kept from a previous installation). The file is then the reference:
 its values replace the ones generated or entered in the setup (for instance the encryption key, which is

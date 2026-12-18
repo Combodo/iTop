@@ -1936,6 +1936,67 @@ JS
 	}
 
 	/**
+	 * Read only: the sensitive configuration file is written when the setup is confirmed, see {@see MoveSensitiveParametersToStore()}.
+	 * A parameter that is not in the sensitive configuration file yet (classified as sensitive by a newer version) is read from the configuration file.
+	 *
+	 * @since 3.2.5 N°10293
+	 */
+	protected static function LoadInstanceConfigWithSensitiveConfig(): Config
+	{
+		try {
+			$oStore = SensitiveConfigStore::ForEnvironment('production');
+		} catch (ConfigException $e) {
+			// Invalid location in the local file, to be replaced by this setup: the parameters are read from the configuration file
+			$oStore = new SensitiveConfigStore(APPCONF.'production/.no-sensitive-configuration.yml');
+		}
+
+		return new Config(APPCONF.'production/'.ITOP_CONFIG_FILE, true, $oStore);
+	}
+
+	/**
+	 * Wizard parameters (not the database ones) that are not asked, displayed nor sent to the browser when the parameter of the configuration is
+	 * sensitive, during an upgrade of this instance: wizard parameter => configuration parameter.
+	 *
+	 * @since 3.2.5 N°10293
+	 */
+	public const WIZARD_SENSITIVE_PARAMETERS = [
+		'application_url' => 'app_root_url',
+		'graphviz_path' => 'graphviz_path',
+	];
+
+	/**
+	 * @param string $sConfigKey configuration parameter, one of {@see WIZARD_SENSITIVE_PARAMETERS}
+	 * @param string $sPreviousVersionDir directory of the instance to upgrade
+	 *
+	 * @return bool true if the parameter is sensitive and the instance to upgrade is this one
+	 * @since 3.2.5 N°10293
+	 */
+	public static function IsParameterManagedBySensitiveConfig(string $sConfigKey, string $sPreviousVersionDir): bool
+	{
+		return in_array($sConfigKey, static::WIZARD_SENSITIVE_PARAMETERS, true)
+			&& static::IsDBManagedBySensitiveConfig($sPreviousVersionDir)
+			&& in_array($sConfigKey, static::GetSensitiveParameterNames(), true);
+	}
+
+	/**
+	 * Read a parameter of this instance on the server side, see {@see IsParameterManagedBySensitiveConfig()}. Never send the result to the browser.
+	 *
+	 * @param string $sConfigKey
+	 *
+	 * @return mixed
+	 * @throws \ConfigException if this is not an upgrade of this instance
+	 * @since 3.2.5 N°10293
+	 */
+	public static function GetParameterFromSensitiveConfig(string $sConfigKey): mixed
+	{
+		if (!static::IsDBManagedBySensitiveConfig(APPROOT)) {
+			throw new ConfigException('The parameters are not managed in the sensitive configuration file');
+		}
+
+		return static::LoadInstanceConfigWithSensitiveConfig()->Get($sConfigKey);
+	}
+
+	/**
 	 * The sensitive parameters, such as the database ones, are managed by the system administrator: during an upgrade of this instance
 	 * they are read on the server only (from the sensitive configuration file, or from the configuration file until it is created by this setup),
 	 * and never sent to the browser.
@@ -1986,7 +2047,7 @@ JS
 		if (!static::IsDBManagedBySensitiveConfig(APPROOT)) {
 			throw new ConfigException('The database parameters are not managed in the sensitive configuration file');
 		}
-		$oConfig = new Config(APPCONF.'production/'.ITOP_CONFIG_FILE, true, SensitiveConfigStore::ForEnvironment('production'));
+		$oConfig = static::LoadInstanceConfigWithSensitiveConfig();
 
 		return [
 			'db_server' => (string)$oConfig->Get('db_host'),

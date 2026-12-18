@@ -31,10 +31,17 @@ abstract class Parameters
 	public function GetParamForConfigArray()
 	{
 		$aDBParams = $this->Get('database');
+		$aSensitiveValues = [];
 		if (!empty($aDBParams[self::DB_FROM_SENSITIVE_CONFIG])) {
 			// N°10293: never sent by the browser, see SetupUtils::IsDBManagedBySensitiveConfig()
 			require_once APPROOT.'setup/setuputils.class.inc.php';
 			$aSensitiveDBParams = SetupUtils::GetDBParametersFromSensitiveConfig();
+			foreach (['application_path' => 'application_url', 'graphviz_path' => 'graphviz_path'] as $sParamKey => $sWizardParam) {
+				$sConfigKey = SetupUtils::WIZARD_SENSITIVE_PARAMETERS[$sWizardParam];
+				if (SetupUtils::IsParameterManagedBySensitiveConfig($sConfigKey, APPROOT)) {
+					$aSensitiveValues[$sParamKey] = SetupUtils::GetParameterFromSensitiveConfig($sConfigKey);
+				}
+			}
 			$aDBParams = [
 				'server' => $aSensitiveDBParams['db_server'],
 				'user' => $aSensitiveDBParams['db_user'],
@@ -61,7 +68,7 @@ abstract class Parameters
 			'source_dir' => $this->Get('source_dir', ''),
 		];
 
-		return $aParamValues;
+		return $aSensitiveValues + $aParamValues;
 	}
 
 	public function Set($sCode, $value)

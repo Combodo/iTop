@@ -137,6 +137,23 @@ class WizardController
 	}
 
 	/**
+	 * N°10293: a sensitive parameter such as the application URL or the path of Graphviz is neither asked nor stored in the wizard's context
+	 * during an upgrade of this instance: the installer reads it on the server side.
+	 *
+	 * @param string $sParamCode wizard parameter, one of {@see SetupUtils::WIZARD_SENSITIVE_PARAMETERS}
+	 *
+	 * @since 3.2.5 N°10293
+	 */
+	public function IsParameterManagedBySensitiveConfig(string $sParamCode): bool
+	{
+		$sConfigKey = SetupUtils::WIZARD_SENSITIVE_PARAMETERS[$sParamCode] ?? null;
+
+		return ($sConfigKey !== null)
+			&& ($this->GetParameter(Parameters::DB_FROM_SENSITIVE_CONFIG, '') === '1')
+			&& SetupUtils::IsParameterManagedBySensitiveConfig($sConfigKey, $this->GetParameter('previous_version_dir', ''));
+	}
+
+	/**
 	 * Stores a "persistent" parameter in the wizard's context
 	 *
 	 * @param string $sParamCode The code identifying this parameter

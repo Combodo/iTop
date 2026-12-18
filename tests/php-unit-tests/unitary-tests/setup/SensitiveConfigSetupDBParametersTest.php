@@ -10,6 +10,7 @@ namespace Combodo\iTop\Test\UnitTest\Setup;
 use Combodo\iTop\Test\UnitTest\ItopTestCase;
 use Config;
 use Dict;
+use Combodo\iTop\Core\Config\Sensitive\SensitiveParameters;
 use Parameters;
 use PHPParameters;
 use SetupPage;
@@ -94,10 +95,44 @@ class SensitiveConfigSetupDBParametersTest extends ItopTestCase
 	}
 
 	/** @since 3.2.5 N°10293 */
+	public function testReadingTheParametersDoesNotWriteTheSensitiveConfigurationFile(): void
+	{
+		$this->ActivateSensitiveProductionStore();
+		$sStore = $this->GetSensitiveProductionStorePath();
+		$sContent = file_get_contents($sStore);
+		$oSetupUtils = new class () extends SetupUtils {
+			public static array $aMoves = [];
+
+			public static function MoveSensitiveParametersToStore(string $sEnvironment = 'production'): array
+			{
+				static::$aMoves[] = $sEnvironment;
+
+				return [];
+			}
+		};
+		$sClass = get_class($oSetupUtils);
+
+		$sClass::GetDBParametersFromSensitiveConfig();
+		$sClass::GetParameterFromSensitiveConfig('db_host');
+
+		$this->assertSame([], $sClass::$aMoves, 'The sensitive configuration file is only written when the setup is confirmed');
+		$this->assertSame($sContent, file_get_contents($sStore));
+	}
+
+	/** @since 3.2.5 N°10293 */
 	public function testGetDBParametersFromSensitiveConfigReadsTheConfigurationFileWithoutStore(): void
 	{
 		$aDBParams = SetupUtils::GetDBParametersFromSensitiveConfig();
 		$this->assertSame($this->GetClassicDBPassword(), $aDBParams['db_pwd']);
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testGetDBParametersFromSensitiveConfigReadsTheConfigurationFileWhenTheLocationIsInvalid(): void
+	{
+		$sClassicPwd = $this->GetClassicDBPassword();
+		$this->SetInstanceSensitiveConfigPath('relative/path');
+
+		$this->assertSame($sClassicPwd, SetupUtils::GetDBParametersFromSensitiveConfig()['db_pwd']);
 	}
 
 	/** @since 3.2.5 N°10293 */
@@ -361,5 +396,31 @@ class SensitiveConfigSetupDBParametersTest extends ItopTestCase
 
 		$oWizard->SetParameter('install_mode', 'upgrade');
 		$this->assertSame('listed_database', $oWizard->GetParamForConfigArray()['db_name']);
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testSensitiveParametersOfTheUpgradeAreNeitherDisplayedNorStored(): void
+	{
+		$this->ActivateSensitiveProductionStore();
+		$sLocalFile = SensitiveParameters::GetDefaultLocalFilePath();
+		$sLocalContent = preg_replace('/^[+-]?graphviz_path\s*$\n?/m', '', file_get_contents($sLocalFile));
+		file_put_contents($sLocalFile, $sLocalContent."-graphviz_path\n");
+		$oWizard = $this->MakeUpgradeWizard(true);
+		$oWizard->SetParameter('graphviz_path', '/browser/dot');
+
+		$sHtml = $this->DisplayStep(new WizStepUpgradeMiscParams($oWizard, ''));
+		$this->assertStringContainsString('id="graphviz_path"', $sHtml, 'Not sensitive: asked as usual');
+		$this->assertFalse($oWizard->IsParameterManagedBySensitiveConfig('graphviz_path'));
+
+		file_put_contents($sLocalFile, $sLocalContent."+graphviz_path\n");
+		$this->assertTrue($oWizard->IsParameterManagedBySensitiveConfig('graphviz_path'));
+		$this->assertFalse($oWizard->IsParameterManagedBySensitiveConfig('db_name'), 'Not one of the parameters handled by this mechanism');
+		$this->assertFalse($this->MakeUpgradeWizard(false)->IsParameterManagedBySensitiveConfig('graphviz_path'), 'The marker is required');
+		$sHtml = $this->DisplayStep(new WizStepUpgradeMiscParams($oWizard, ''));
+		$this->assertStringNotContainsString('id="graphviz_path"', $sHtml);
+		$this->assertStringNotContainsString('<legend>Path to Graphviz', $sHtml);
+
+		(new WizStepUpgradeMiscParams($oWizard, ''))->ProcessParams();
+		$this->assertSame('', $oWizard->GetParameter('graphviz_path'), 'Never kept in the context sent to the browser');
 	}
 }
