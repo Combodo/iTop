@@ -39,7 +39,7 @@ class SensitiveConfigProvider extends AbstractWelcomePopupExtension
 		}
 
 		try {
-			$bIsActive = SensitiveConfigStore::ForEnvironment(utils::GetCurrentEnvironment())->IsActive();
+			$bStoreExists = SensitiveConfigStore::ForEnvironment(utils::GetCurrentEnvironment())->Exists();
 		} catch (ConfigException $e) {
 			// Invalid location of the sensitive configuration: nothing reliable to tell the user
 			ExceptionLog::LogException($e);
@@ -48,7 +48,7 @@ class SensitiveConfigProvider extends AbstractWelcomePopupExtension
 
 		$sConfigEditorUrl = utils::EscapeHtml(utils::GetAbsoluteUrlModulePage('itop-config', 'config.php'));
 		$sIllustrationUrl = utils::GetAbsoluteUrlAppRoot().'images/illustrations/undraw_active_support.svg';
-		if ($bIsActive) {
+		if ($bStoreExists) {
 			// Names only, never values
 			$aKeys = MetaModel::GetConfig()->GetSensitiveKeys();
 			$sKeys = implode('<br>', array_map(static fn (string $sKey): string => utils::EscapeHtml($sKey), $aKeys));

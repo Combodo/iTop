@@ -90,8 +90,10 @@ final class SensitiveConfigStore
 			return null;
 		}
 		$sConfDir = realpath(APPCONF);
-		$sFileDir = realpath(dirname($sConfigFile));
-		if ($sConfDir === false || $sFileDir === false || dirname($sFileDir) !== $sConfDir) {
+		$sFileDir = dirname($sConfigFile);
+		// The environment directory itself may be a symbolic link (volume mounted in a container): only its parent is resolved
+		$sParentDir = realpath(dirname($sFileDir));
+		if ($sConfDir === false || $sParentDir !== $sConfDir || !is_dir($sFileDir)) {
 			return null;
 		}
 		$sEnv = basename($sFileDir);
@@ -108,9 +110,9 @@ final class SensitiveConfigStore
 	}
 
 	/**
-	 * Opt-in: the feature is active only when the file exists
+	 * Opt-in: the feature is used only when the file exists
 	 */
-	public function IsActive(): bool
+	public function Exists(): bool
 	{
 		return is_file($this->sPath);
 	}
@@ -245,12 +247,94 @@ final class SensitiveConfigStore
 			}
 			throw new ConfigException('Could not write the sensitive configuration file', ['file' => $this->sPath]);
 		}
-		if (file_exists($this->sPath) || !@rename($sTmpFile, $this->sPath)) {
+		// link() fails when the target exists, whereas rename() would silently replace a file created in the meantime
+		$bCreated = @link($sTmpFile, $this->sPath);
+		if (!$bCreated && !file_exists($this->sPath)) {
+			// File system without hard links
+			$bCreated = @rename($sTmpFile, $this->sPath);
+		}
+		if (is_file($sTmpFile)) {
 			@unlink($sTmpFile);
+		}
+		if (!$bCreated) {
 			throw new ConfigException('Could not write the sensitive configuration file', ['file' => $this->sPath]);
 		}
 		$this->aRawValues = null;
 		$this->aResolvedValues = null;
+	}
+
+	/**
+	 * Whether {@see AddMissing()} can update the file: it exists, and the process can replace it while keeping its owner and group.
+	 * Reads permissions only, never the file content.
+	 */
+	public function CanBeUpdated(): bool
+	{
+		clearstatcache();
+		if (!is_file($this->sPath) || !is_readable($this->sPath) || !is_writable(dirname($this->sPath))) {
+			return false;
+		}
+		if (PHP_OS_FAMILY === 'Windows' || !function_exists('posix_geteuid')) {
+			return false;
+		}
+		$aStat = stat($this->sPath);
+		if ($aStat === false) {
+			return false;
+		}
+		$iEuid = posix_geteuid();
+		if ($iEuid === 0) {
+			return true;
+		}
+
+		return ($aStat['uid'] === $iEuid) && in_array($aStat['gid'], array_merge([posix_getegid()], posix_getgroups()), true);
+	}
+
+	/**
+	 * Append the parameters that are not in the file yet (setup). Existing entries, comments and placeholders are kept as is,
+	 * and the file keeps its owner and group, and is read-only (0440).
+	 *
+	 * @param array<string, mixed> $aValues identifier => value
+	 *
+	 * @return string[] identifiers added
+	 * @throws \ConfigException if the file does not exist or cannot be replaced
+	 */
+	public function AddMissing(array $aValues): array
+	{
+		if (!is_file($this->sPath)) {
+			throw new ConfigException('The sensitive configuration file does not exist', ['file' => $this->sPath]);
+		}
+		$aMissing = array_diff_key($aValues, $this->GetRawValues());
+		if ($aMissing === []) {
+			return [];
+		}
+		if (!$this->CanBeUpdated()) {
+			throw new ConfigException('Could not update the sensitive configuration file', ['file' => $this->sPath]);
+		}
+		$sContent = @file_get_contents($this->sPath);
+		if ($sContent === false) {
+			throw new ConfigException('Could not read the sensitive configuration file', ['file' => $this->sPath]);
+		}
+
+		ksort($aMissing);
+		$sContent = rtrim($sContent, "\r\n")."\n\n# Added by the setup, see the documentation about the sensitive parameters.\n"
+			.Yaml::dump($aMissing, 4, 2, Yaml::DUMP_EXCEPTION_ON_INVALID_TYPE | Yaml::DUMP_MULTI_LINE_LITERAL_BLOCK);
+
+		$aStat = stat($this->sPath);
+		$sTmpFile = @tempnam(dirname($this->sPath), '.'.self::FILE_NAME.'.');
+		if ($sTmpFile === false
+			|| @file_put_contents($sTmpFile, $sContent, LOCK_EX) === false
+			|| ($aStat === false)
+			|| !@chown($sTmpFile, $aStat['uid']) || !@chgrp($sTmpFile, $aStat['gid'])
+			|| !@chmod($sTmpFile, 0440)
+			|| !@rename($sTmpFile, $this->sPath)) {
+			if (is_string($sTmpFile) && is_file($sTmpFile)) {
+				@unlink($sTmpFile);
+			}
+			throw new ConfigException('Could not update the sensitive configuration file', ['file' => $this->sPath]);
+		}
+		$this->aRawValues = null;
+		$this->aResolvedValues = null;
+
+		return array_keys($aMissing);
 	}
 
 	/**

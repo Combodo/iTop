@@ -111,7 +111,7 @@ class Config
 	/** @var \Combodo\iTop\Core\Config\Sensitive\SensitiveConfigStore|null store bound to this config (N°10293) */
 	private ?SensitiveConfigStore $oSensitiveStore = null;
 	/** @var bool whether the bound store exists (opt-in) */
-	private bool $bSensitiveStoreActive = false;
+	private bool $bSensitiveStoreExists = false;
 	private ?SensitiveParameters $oSensitiveParameters = null;
 	/** @var bool write guard on sensitive keys (disabled while loading the file) */
 	private bool $bSensitiveGuardEnabled = false;
@@ -2270,7 +2270,7 @@ class Config
 		$this->m_iPasswordHashAlgo = isset($MySettings['password_hash_algo']) ? $MySettings['password_hash_algo'] : $this->m_iPasswordHashAlgo;
 		$this->m_sAppSecret = isset($MySettings['application.secret']) ? trim($MySettings['application.secret']) : $this->m_sAppSecret;
 
-		if ($this->bSensitiveStoreActive) {
+		if ($this->bSensitiveStoreExists) {
 			$this->ApplySensitiveStore($MySettings, $MyModuleSettings ?? []);
 		}
 	}
@@ -2382,8 +2382,8 @@ class Config
 	private function DoBindSensitiveConfigStore(SensitiveConfigStore $oStore): void
 	{
 		$this->oSensitiveStore = $oStore;
-		$this->bSensitiveStoreActive = $oStore->IsActive();
-		if ($this->bSensitiveStoreActive) {
+		$this->bSensitiveStoreExists = $oStore->Exists();
+		if ($this->bSensitiveStoreExists) {
 			// Validate the store right away (fail closed) and read the local overrides
 			$oStore->GetValues();
 			$this->oSensitiveParameters = SensitiveParameters::FromLocalFile($this->GetCoreSensitiveKeys(), $oStore->GetLocalFilePath());
@@ -2394,7 +2394,7 @@ class Config
 
 	/**
 	 * Late binding (e.g. setup writing a config built from scratch): values are NOT applied,
-	 * but the write guard becomes active and {@see WriteToFile()} checks the values against the store.
+	 * but the write guard is enabled and {@see WriteToFile()} checks the values against the store.
 	 *
 	 * @throws \ConfigException
 	 * @since 3.2.5 N°10293
@@ -2412,9 +2412,9 @@ class Config
 	}
 
 	/** @since 3.2.5 N°10293 */
-	public function IsSensitiveStoreActive(): bool
+	public function DoesSensitiveStoreExist(): bool
 	{
-		return $this->bSensitiveStoreActive;
+		return $this->bSensitiveStoreExists;
 	}
 
 	/**
@@ -2429,21 +2429,21 @@ class Config
 	/**
 	 * @param string $sId core key, legacy key or "<module>.<property>"
 	 *
-	 * @return bool true if the store is active and the parameter belongs to the effective sensitive set
+	 * @return bool true if the store exists and the parameter belongs to the effective sensitive set
 	 * @since 3.2.5 N°10293
 	 */
 	public function IsSensitive(string $sId): bool
 	{
-		return $this->bSensitiveStoreActive && $this->oSensitiveParameters->IsSensitive($sId);
+		return $this->bSensitiveStoreExists && $this->oSensitiveParameters->IsSensitive($sId);
 	}
 
 	/**
-	 * @return string[] effective sensitive set (names only), empty when the store is inactive
+	 * @return string[] effective sensitive set (names only), empty when the store does not exist
 	 * @since 3.2.5 N°10293
 	 */
 	public function GetSensitiveKeys(): array
 	{
-		return $this->bSensitiveStoreActive ? $this->oSensitiveParameters->GetEffective() : [];
+		return $this->bSensitiveStoreExists ? $this->oSensitiveParameters->GetEffective() : [];
 	}
 
 	/** @since 3.2.5 N°10293 */
@@ -2467,7 +2467,7 @@ class Config
 	 */
 	public function GetDeclassifiedKeysInSensitiveStore(): array
 	{
-		return $this->bSensitiveStoreActive
+		return $this->bSensitiveStoreExists
 			? array_values(array_intersect($this->oSensitiveParameters->GetRemoved(), $this->oSensitiveStore->GetKeys()))
 			: [];
 	}

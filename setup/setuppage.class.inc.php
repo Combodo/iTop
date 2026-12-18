@@ -18,13 +18,10 @@
  * You should have received a copy of the GNU Affero General Public License
  */
 
-use Combodo\iTop\Application\UI\Base\Component\Alert\AlertUIBlockFactory;
 use Combodo\iTop\Application\UI\Base\Component\Title\Title;
 use Combodo\iTop\Application\UI\Base\Component\Title\TitleUIBlockFactory;
 use Combodo\iTop\Application\UI\Base\Layout\UIContentBlockUIBlockFactory;
 use Combodo\iTop\Application\WebPage\NiceWebPage;
-use Combodo\iTop\Core\Config\Sensitive\SensitiveConfigStore;
-use Combodo\iTop\Core\Config\Sensitive\SensitiveParameters;
 
 require_once(APPROOT.'setup/modulediscovery.class.inc.php');
 require_once(APPROOT.'setup/runtimeenv.class.inc.php');
@@ -86,39 +83,6 @@ class SetupPage extends NiceWebPage
 	{
 		$this->add("<p class=\"info ibo-is-html-content\">$sText</p>\n");
 		SetupLog::Info($sTextForLog ?? $sText);
-	}
-
-	/**
-	 * Inform both new and existing installations without reading or changing configuration values.
-	 *
-	 * @since 3.2.4 N°10293
-	 */
-	public function AddSensitiveConfigInformation(string $sInstallMode, string $sEnvironment = 'production'): void
-	{
-		SetupUtils::LoadSetupDictionaryEntries();
-
-		try {
-			$oStore = SensitiveConfigStore::ForEnvironment($sEnvironment);
-		} catch (ConfigException $e) {
-			// Invalid location in the local file: inform instead of blocking the wizard (the message holds names only, never values)
-			$this->AddUiBlock(AlertUIBlockFactory::MakeForWarning(Dict::S('Setup:SensitiveConfig:Title'), Dict::Format('Setup:SensitiveConfig:Check:InvalidLocation', utils::EscapeHtml($e->getMessage()))));
-			return;
-		}
-		$oDefaults = new Config(null, false);
-		$oParameters = SensitiveParameters::FromLocalFile($oDefaults->GetCoreSensitiveKeys(), $oStore->GetLocalFilePath());
-		$sStatusCode = $oStore->IsActive() ? 'Setup:SensitiveConfig:Active'
-			: ($sInstallMode === 'install' ? 'Setup:SensitiveConfig:NewInstallation' : 'Setup:SensitiveConfig:OptIn');
-		$sContent = '<p>'.Dict::S($sStatusCode).'</p>';
-		$sContent .= '<p>'.Dict::S('Setup:SensitiveConfig:Responsibility').'</p>';
-		$sContent .= '<p>'.Dict::Format('Setup:SensitiveConfig:Parameters', utils::EscapeHtml(implode(', ', $oParameters->GetEffective()))).'</p>';
-		$sContent .= '<p>'.Dict::Format('Setup:SensitiveConfig:Path', utils::EscapeHtml($oStore->GetPath())).'</p>';
-		if (!$oStore->IsActive() && $sInstallMode !== 'install') {
-			$sContent .= '<p>'.Dict::Format('Setup:SensitiveConfig:Activation', utils::EscapeHtml($sEnvironment)).'</p>';
-		}
-		$oAlert = AlertUIBlockFactory::MakeForInformation(Dict::S('Setup:SensitiveConfig:Title'), $sContent)
-			->SetIsCollapsible(true)
-			->SetOpenedByDefault(false);
-		$this->AddUiBlock($oAlert);
 	}
 
 	public function ok($sText, $sTextForLog = null)

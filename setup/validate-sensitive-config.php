@@ -64,7 +64,12 @@ if (!preg_match('/^[A-Za-z0-9_\-]+$/D', $sEnv) || !preg_match('/^[A-Za-z0-9_.\\\
 try {
 	$sConfigFile = APPCONF.$sEnv.'/config-itop.php';
 	$oStore = SensitiveConfigStore::ForEnvironment($sEnv);
-	echo "[INFO] STATUS: environment=$sEnv, store=".$oStore->GetPath().', active='.($oStore->IsActive() ? 'yes' : 'no')."\n";
+	echo ($oStore->Exists() ? '[INFO]' : '[ERROR]')." STATUS: environment=$sEnv, store=".$oStore->GetPath().($oStore->Exists() ? '' : ', missing file')."\n";
+
+	if (!$oStore->Exists()) {
+		// The file is created by the setup: nothing can be checked nor reconciled without it
+		exit(1);
+	}
 
 	if ($sMode === '--fix') {
 		$oReconciler = new SensitiveConfigReconciler($sConfigFile, $oStore);
@@ -83,9 +88,6 @@ try {
 		}
 		echo "[PLAN] Normalize YAML and apply read-only file permissions.\n";
 		echo "[PLAN] Create private timestamped backups before replacing either file; classification files remain unchanged.\n";
-		if (!$oStore->IsActive()) {
-			echo "[PLAN] Create the sensitive store and explicitly activate separate configuration.\n";
-		}
 		echo "Type APPLY to confirm: ";
 		$sConfirmation = fgets(STDIN);
 		if ($sConfirmation === false || trim($sConfirmation) !== 'APPLY') {
@@ -106,6 +108,10 @@ try {
 	$oDiagnostic = new SensitiveConfigDiagnostic($sConfigFile, $oStore);
 	$aFindings = $oDiagnostic->Run();
 	foreach ($aFindings as $aFinding) {
+		if ($aFinding['code'] === 'E_STORE_MISSING') {
+			// Already reported by the STATUS line
+			continue;
+		}
 		$sKey = ($aFinding['key'] === '') ? '' : ' '.$aFinding['key'];
 		echo "[{$aFinding['severity']}] {$aFinding['code']}$sKey: {$aFinding['message']}\n";
 	}

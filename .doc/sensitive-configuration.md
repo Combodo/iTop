@@ -1,11 +1,9 @@
 # Sensitive configuration reconciliation
 
-Setup displays an information notice before execution and on the completion
-screen for every installation or upgrade. It lists the effective sensitive
-classification (names only), the environment-specific YAML path and the system
-administrator's responsibility once the mode is enabled. Existing installations
-without YAML are encouraged to switch explicitly with `--fix`; displaying the
-notice never activates the mode or changes configuration files.
+The sensitive configuration file is created by the setup (installation or upgrade),
+which also displays an information notice before execution and on the completion
+screen. It lists the effective sensitive classification (names only), the
+environment-specific YAML path and the system administrator's responsibility.
 
 The system administrator can check an environment without changing any files:
 
@@ -13,8 +11,28 @@ The system administrator can check an environment without changing any files:
 sudo -u www-data php setup/validate-sensitive-config.php --check --env=production
 ```
 
-For an existing installation, separate configuration is activated only on request.
-Prepare the destination directory and run the filesystem-only reconciliation tool:
+When the sensitive configuration file is missing, both `--check` and `--fix` stop
+after an `[ERROR] STATUS ... missing file` line: run the setup to create it. They
+must be run on the machine (or in the container) that holds the file.
+
+When the user confirms the setup (the wizard itself never writes the sensitive
+configuration file), parameters that became sensitive (for instance after an upgrade)
+and that are only defined in the configuration file are automatically added to the
+existing sensitive configuration file, without changing its other content. This
+requires the web server user to be able to update the file (owner or root, writable
+directory). Otherwise, for instance with a root-owned file, the setup displays a warning with the
+command below and leaves them in the configuration file, where they are still read.
+
+The reconciliation tool is needed to handle other cases: when the list of sensitive
+parameters is overridden in `data/sensitive.parameters.env.local`, when a parameter
+is defined in both files, or when the setup cannot update the file. It moves sensitive
+parameters that are still in the configuration file into the sensitive configuration
+file (filesystem only):
+
+```sh
+sudo php setup/validate-sensitive-config.php --fix --env=production --web-user=www-data
+```
+
 
 ```sh
 sudo mkdir -p /etc/itop/production

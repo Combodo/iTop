@@ -328,7 +328,7 @@ class RunTimeEnvironment
 
 	/**
 	 * Use an existing sensitive store without initializing a missing file.
-	 * Whether the store is active or not, regenerate data/sensitive.parameters.env (sensitive parameters and store location).
+	 * Whether the store exists or not, regenerate data/sensitive.parameters.env (sensitive parameters and store location).
 	 * To be called before writing the config file.
 	 *
 	 * @throws \ConfigException
@@ -338,8 +338,8 @@ class RunTimeEnvironment
 	{
 		$sEnv = preg_replace('/-build$/', '', $this->sFinalEnv);
 		$oSensitiveStore = SensitiveConfigStore::ForEnvironment($sEnv);
-		if ($oSensitiveStore->IsActive()) {
-			if (!$oConfig->IsSensitiveStoreActive()) {
+		if ($oSensitiveStore->Exists()) {
+			if (!$oConfig->DoesSensitiveStoreExist()) {
 				$oConfig->BindSensitiveConfigStore($oSensitiveStore);
 			}
 			$oParameters = $oConfig->GetSensitiveParameters();
@@ -355,28 +355,32 @@ class RunTimeEnvironment
 	}
 
 	/**
-	 * Initialize a missing sensitive store before writing a new installation's configuration.
-	 * Existing installations and environment rebuilds must not call this method.
+	 * Initialize a missing sensitive store before writing the configuration (new installation or upgrade).
+	 * Environment rebuilds must not call this method.
 	 *
+	 * @return bool True when the store has been created by this call
 	 * @throws \ConfigException
 	 * @since 3.2.5 N°10293
 	 */
-	public function InitializeSensitiveConfigStoreForInstallation(Config $oConfig): void
+	public function EnsureSensitiveConfigStore(Config $oConfig): bool
 	{
 		$sEnv = preg_replace('/-build$/', '', $this->sFinalEnv);
 		$oSensitiveStore = SensitiveConfigStore::ForEnvironment($sEnv);
-		if (!$oSensitiveStore->IsActive()) {
-			$this->InitializeSensitiveConfigStore($oConfig, $oSensitiveStore);
-			if (!$oSensitiveStore->IsActive()) {
-				throw new ConfigException('Could not initialize the sensitive configuration file for the new installation');
-			}
+		if ($oSensitiveStore->Exists()) {
+			return false;
 		}
+		$this->InitializeSensitiveConfigStore($oConfig, $oSensitiveStore);
+		if (!$oSensitiveStore->Exists()) {
+			throw new ConfigException('Could not initialize the sensitive configuration file');
+		}
+
+		return true;
 	}
 
 	/**
 	 * Explicitly create the sensitive store with the current values of the sensitive parameters.
-	 * Automatically called only for new installations, never for upgrades or environment rebuilds.
-	 * On failure, the store remains inactive and a warning is logged; the caller decides whether to abort.
+	 * Automatically called only by the setup, never for environment rebuilds.
+	 * On failure, the store is not created and a warning is logged; the caller decides whether to abort.
 	 *
 	 * @since 3.2.5 N°10293
 	 */

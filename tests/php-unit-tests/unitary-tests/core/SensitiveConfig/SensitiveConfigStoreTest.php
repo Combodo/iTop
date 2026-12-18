@@ -32,7 +32,34 @@ class SensitiveConfigStoreTest extends ItopTestCase
 
 	public function testDefaultPath(): void
 	{
-		$this->assertSame(APPCONF.'production/'.SensitiveConfigStore::FILE_NAME, SensitiveConfigStore::ForEnvironment('production')->GetPath());
+		// Explicit missing local file: the instance's own local file must not influence the result
+		$this->assertSame(APPCONF.'production/'.SensitiveConfigStore::FILE_NAME, SensitiveConfigStore::ForEnvironment('production', $this->sFixtureDir.'/missing.local')->GetPath());
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testAddMissingKeepsTheExistingContentAndAddsOnlyTheMissingParameters(): void
+	{
+		$sFile = $this->WriteFile('add/'.SensitiveConfigStore::FILE_NAME, "# my comment\ndb_pwd: '%env(MY_PWD)%'\n");
+		$oStore = new SensitiveConfigStore($sFile);
+		$this->assertTrue($oStore->CanBeUpdated());
+
+		$this->assertSame(['db_host', 'db_user'], $oStore->AddMissing(['db_user' => 'u', 'db_host' => 'h', 'db_pwd' => 'IGNORED']));
+
+		$sContent = file_get_contents($sFile);
+		$this->assertStringContainsString("# my comment\ndb_pwd: '%env(MY_PWD)%'\n", $sContent);
+		$this->assertSame(['db_pwd' => '%env(MY_PWD)%', 'db_host' => 'h', 'db_user' => 'u'], (new SensitiveConfigStore($sFile))->GetRawValues());
+		$this->assertSame('0440', substr(sprintf('%o', fileperms($sFile)), -4));
+		$this->assertSame([], $oStore->AddMissing(['db_host' => 'other']));
+		$this->assertSame([SensitiveConfigStore::FILE_NAME], array_values(array_diff(scandir(dirname($sFile)), ['.', '..'])), 'No temporary file left');
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testAddMissingRequiresAnExistingFile(): void
+	{
+		$oStore = new SensitiveConfigStore($this->sFixtureDir.'/missing/'.SensitiveConfigStore::FILE_NAME);
+		$this->assertFalse($oStore->CanBeUpdated());
+		$this->expectException(ConfigException::class);
+		$oStore->AddMissing(['db_host' => 'h']);
 	}
 
 	/** @since 3.2.5 N°10293 */
@@ -97,17 +124,31 @@ class SensitiveConfigStoreTest extends ItopTestCase
 		$this->assertNull(SensitiveConfigStore::GetEnvironmentFromConfigFile(null));
 	}
 
-	public function testInactiveWhenAbsent(): void
+	public function testEnvironmentFromConfigFileWhenTheEnvironmentDirectoryIsASymbolicLink(): void
+	{
+		$sTargetDir = $this->sFixtureDir.'/mounted-conf';
+		mkdir($sTargetDir);
+		$sLink = APPCONF.'sensitivelink';
+		symlink($sTargetDir, $sLink);
+		try {
+			$this->assertSame('sensitivelink', SensitiveConfigStore::GetEnvironmentFromConfigFile($sLink.'/config-itop.php'));
+		} finally {
+			unlink($sLink);
+			rmdir($sTargetDir);
+		}
+	}
+
+	public function testDoesNotExistWhenAbsent(): void
 	{
 		$oStore = $this->CreateStore(null);
-		$this->assertFalse($oStore->IsActive());
+		$this->assertFalse($oStore->Exists());
 		$this->assertSame([], $oStore->GetValues());
 	}
 
 	public function testValuesAreRead(): void
 	{
 		$oStore = $this->CreateStore("db_pwd: 'S3cr3t!'\nauthent-ldap.default_pwd: ldap\nlist_key: [a, b]\n");
-		$this->assertTrue($oStore->IsActive());
+		$this->assertTrue($oStore->Exists());
 		$this->assertSame('S3cr3t!', $oStore->Get('db_pwd'));
 		$this->assertSame(['a', 'b'], $oStore->Get('list_key'));
 		$this->assertTrue($oStore->Has('authent-ldap.default_pwd'));
@@ -117,7 +158,7 @@ class SensitiveConfigStoreTest extends ItopTestCase
 	public function testEmptyFileIsAnEmptyMapping(): void
 	{
 		$oStore = $this->CreateStore('');
-		$this->assertTrue($oStore->IsActive());
+		$this->assertTrue($oStore->Exists());
 		$this->assertSame([], $oStore->GetValues());
 	}
 
@@ -176,11 +217,11 @@ class SensitiveConfigStoreTest extends ItopTestCase
 	public function testInitializeCreatesReadOnlyStore(): void
 	{
 		$oStore = $this->CreateStore(null);
-		$this->assertFalse($oStore->IsActive());
+		$this->assertFalse($oStore->Exists());
 
 		$oStore->Initialize(['encryption_key' => 'k3y', 'db_pwd' => '%env(ITOP_DB_PWD)%', 'authent-ldap.default_pwd' => "multi\nline"]);
 
-		$this->assertTrue($oStore->IsActive());
+		$this->assertTrue($oStore->Exists());
 		$this->assertSame(['authent-ldap.default_pwd', 'db_pwd', 'encryption_key'], $oStore->GetKeys());
 		$this->assertSame('%env(ITOP_DB_PWD)%', $oStore->Get('db_pwd'));
 		$this->assertSame("multi\nline", $oStore->Get('authent-ldap.default_pwd'));
@@ -195,7 +236,7 @@ class SensitiveConfigStoreTest extends ItopTestCase
 	{
 		$oStore = $this->CreateStore(null);
 		$oStore->Initialize([]);
-		$this->assertTrue($oStore->IsActive());
+		$this->assertTrue($oStore->Exists());
 		$this->assertSame([], $oStore->GetKeys());
 	}
 
@@ -215,7 +256,7 @@ class SensitiveConfigStoreTest extends ItopTestCase
 	{
 		$oStore = new SensitiveConfigStore($this->sFixtureDir.'/root/production/'.SensitiveConfigStore::FILE_NAME);
 		$oStore->Initialize(['db_pwd' => 'pwd']);
-		$this->assertTrue($oStore->IsActive());
+		$this->assertTrue($oStore->Exists());
 	}
 
 	/** @since 3.2.5 N°10293 */

@@ -18,6 +18,7 @@
 //   along with iTop. If not, see <http://www.gnu.org/licenses/>
 
 require_once(APPROOT.'setup/parameters.class.inc.php');
+require_once(APPROOT.'setup/setuputils.class.inc.php');
 require_once(APPROOT.'setup/xmldataloader.class.inc.php');
 require_once(APPROOT.'setup/backup.class.inc.php');
 
@@ -986,8 +987,14 @@ class ApplicationInstaller
 		$aParamValues['selected_modules'] = implode(',', $aSelectedModuleCodes);
 		$sMode = $aParamValues['mode'];
 
+		$sSensitiveEnvironment = ($sTargetEnvironment === '') ? 'production' : $sTargetEnvironment;
 		$bPreserveModuleSettings = false;
 		if ($sMode == 'upgrade') {
+			// N°10293: the setup is confirmed, add the parameters classified as sensitive by a newer version to the existing sensitive configuration file
+			$sInstanceConfigFile = realpath(APPCONF.$sSensitiveEnvironment.'/'.ITOP_CONFIG_FILE);
+			if (($sInstanceConfigFile !== false) && ($sInstanceConfigFile === realpath((string)$sPreviousConfigFile))) {
+				SetupUtils::MoveSensitiveParametersToStore($sSensitiveEnvironment);
+			}
 			try {
 				$oOldConfig = new Config($sPreviousConfigFile);
 				$oConfig = clone($oOldConfig);
@@ -1034,9 +1041,9 @@ class ApplicationInstaller
 		@mkdir($sConfigDir);
 		@chmod($sConfigDir, 0770); // RWX for owner and group, nothing for others
 
-		// New installations initialize the store; upgrades only use an existing one.
-		if ($sMode === 'install') {
-			$oProductionEnv->InitializeSensitiveConfigStoreForInstallation($oConfig);
+		// N°10293: the sensitive configuration file is created for a new installation and for an upgrade that does not have it yet
+		if (SetupUtils::IsSensitiveConfigStoreMissing($sSensitiveEnvironment)) {
+			$oProductionEnv->EnsureSensitiveConfigStore($oConfig);
 		}
 		$oProductionEnv->PrepareSensitiveConfigStore($oConfig);
 

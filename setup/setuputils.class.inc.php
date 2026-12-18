@@ -19,6 +19,7 @@
 use Combodo\iTop\Application\Helper\Session;
 use Combodo\iTop\Application\WebPage\CLIPage;
 use Combodo\iTop\Application\WebPage\WebPage;
+use Combodo\iTop\Core\Config\Sensitive\SensitiveConfigDiagnostic;
 use Combodo\iTop\Core\Config\Sensitive\SensitiveConfigStore;
 
 /**
@@ -1851,13 +1852,14 @@ JS
 	}
 
 	/**
-	 * With separate administration of sensitive configuration, the database parameters of an upgrade are managed by the system administrator:
-	 * they are read on the server only, from the configuration of this instance, and never sent to the browser.
+	 * The sensitive parameters, such as the database ones, are managed by the system administrator: during an upgrade of this instance
+	 * they are read on the server only (from the sensitive configuration file, or from the configuration file until it is created by this setup),
+	 * and never sent to the browser.
 	 *
 	 * @param string $sPreviousVersionDir directory of the instance to upgrade
 	 *
-	 * @return bool true if the instance to upgrade is this one and its sensitive configuration file exists
-	 * @since 3.2.4 N°10293
+	 * @return bool true if the instance to upgrade is this one
+	 * @since 3.2.5 N°10293
 	 */
 	public static function IsDBManagedBySensitiveConfig(string $sPreviousVersionDir): bool
 	{
@@ -1869,14 +1871,21 @@ JS
 		if (($sPreviousVersionRealDir === false) || ($sPreviousVersionRealDir !== realpath(APPROOT))) {
 			return false;
 		}
-		if (!is_file(APPCONF.'production/'.ITOP_CONFIG_FILE)) {
-			return false;
-		}
+
+		return is_file(APPCONF.'production/'.ITOP_CONFIG_FILE);
+	}
+
+	/**
+	 * @return bool true if the sensitive configuration file of the environment does not exist yet (or its location is invalid): this setup has to create it
+	 * @since 3.2.5 N°10293
+	 */
+	public static function IsSensitiveConfigStoreMissing(string $sEnvironment = 'production'): bool
+	{
 		try {
-			return SensitiveConfigStore::ForEnvironment('production')->IsActive();
+			return !SensitiveConfigStore::ForEnvironment($sEnvironment)->Exists();
 		} catch (ConfigException $e) {
-			// Invalid location of the sensitive configuration: the classic behavior applies
-			return false;
+			// Invalid location in the local file: the setup will replace it by the location chosen by the user
+			return true;
 		}
 	}
 
@@ -1885,8 +1894,8 @@ JS
 	 * Never send the result to the browser.
 	 *
 	 * @return array{db_server: string, db_user: string, db_pwd: string, db_name: string, db_prefix: string, db_tls_enabled: bool, db_tls_ca: string}
-	 * @throws \ConfigException if the sensitive configuration is not active or cannot be read
-	 * @since 3.2.4 N°10293
+	 * @throws \ConfigException if this is not an upgrade of this instance, or if the configuration cannot be read
+	 * @since 3.2.5 N°10293
 	 */
 	public static function GetDBParametersFromSensitiveConfig(): array
 	{
@@ -1907,8 +1916,9 @@ JS
 	}
 
 	/**
-	 * Check that the setup can create the sensitive configuration file of the environment, when it does not exist yet.
-	 * Never reads the configuration values.
+	 * Prerequisites on the sensitive configuration: nothing is reported unless the setup cannot work.
+	 * The sensitive configuration file is created by the setup, so a missing file is only an error when the sensitive parameters
+	 * are not in the configuration file either (the file was removed, or never existed). Never reads the values.
 	 *
 	 * @return \CheckResult[]
 	 * @since 3.2.5 N°10293
@@ -1922,15 +1932,101 @@ JS
 			// The message holds names only, never values
 			return [new CheckResult(CheckResult::WARNING, Dict::Format('Setup:SensitiveConfig:Check:InvalidLocation', utils::EscapeHtml($e->getMessage())))];
 		}
-		$sPath = utils::EscapeHtml($oStore->GetPath());
-		if ($oStore->IsActive()) {
-			return [new CheckResult(CheckResult::INFO, Dict::Format('Setup:SensitiveConfig:Check:Exists', $sPath))];
+		$sConfigFile = APPCONF.$sEnvironment.'/'.ITOP_CONFIG_FILE;
+		if (!is_file($sConfigFile)) {
+			// New installation: the file is created by the setup
+			return [];
 		}
-		if ($oStore->CanBeInitialized()) {
-			return [new CheckResult(CheckResult::INFO, Dict::Format('Setup:SensitiveConfig:Check:Writable', $sPath))];
+		if ($oStore->Exists()) {
+			return static::CheckSensitiveConfigStoreIsComplete($oStore, $sConfigFile);
 		}
 
-		return [new CheckResult(CheckResult::WARNING, Dict::Format('Setup:SensitiveConfig:Check:NotWritable', $sPath, utils::EscapeHtml($sEnvironment)))];
+		try {
+			$aMissing = (new SensitiveConfigDiagnostic($sConfigFile, $oStore))->GetMissingMandatoryParameters();
+		} catch (ConfigException $e) {
+			// Configuration that cannot be analyzed without being executed: the setup will report any problem
+			return [];
+		}
+		if ($aMissing === []) {
+			return [];
+		}
+
+		return [new CheckResult(CheckResult::ERROR, Dict::Format(
+			'Setup:SensitiveConfig:Check:Missing',
+			utils::EscapeHtml($oStore->GetPath()),
+			utils::EscapeHtml(implode(', ', $aMissing))
+		))];
+	}
+
+	/**
+	 * Sensitive parameters that are only in the configuration file are still read from it once the sensitive configuration file exists
+	 * (for instance parameters classified as sensitive by a newer version): add them to the sensitive configuration file.
+	 * The values are removed from the configuration file when the setup writes it. Nothing is done when the file cannot be updated
+	 * by the web server: see {@see CheckSensitiveConfigStore()}.
+	 * Writes the sensitive configuration file: only to be called once the user has confirmed the setup.
+	 *
+	 * @return string[] names of the parameters added to the sensitive configuration file
+	 * @since 3.2.5 N°10293
+	 */
+	public static function MoveSensitiveParametersToStore(string $sEnvironment = 'production'): array
+	{
+		$sConfigFile = APPCONF.$sEnvironment.'/'.ITOP_CONFIG_FILE;
+		try {
+			$oStore = SensitiveConfigStore::ForEnvironment($sEnvironment);
+			if (!is_file($sConfigFile) || !$oStore->Exists()) {
+				return [];
+			}
+			$aMisplaced = (new SensitiveConfigDiagnostic($sConfigFile, $oStore))->GetMisplacedParameters();
+			if (($aMisplaced === []) || !$oStore->CanBeUpdated()) {
+				return [];
+			}
+			// A store that does not exist: the values of the configuration file are loaded as they are
+			$oConfig = new Config($sConfigFile, true, new SensitiveConfigStore(APPCONF.$sEnvironment.'/.no-sensitive-configuration.yml'));
+			$aAdded = $oStore->AddMissing($oConfig->GetSensitiveValuesForStore($aMisplaced));
+			// Names only, never values
+			SetupLog::Info('Sensitive parameters added to the sensitive configuration file: '.$oStore->GetPath(), null, ['keys' => $aAdded]);
+
+			return $aAdded;
+		} catch (ConfigException $e) {
+			SetupLog::Warning('Sensitive parameters could not be added to the sensitive configuration file: '.$e->getMessage());
+
+			return [];
+		}
+	}
+
+	/**
+	 * A sensitive parameter that is only in the configuration file is still read from it, with a warning in the logs, once the
+	 * sensitive configuration file exists (for instance a parameter classified as sensitive by a newer version). The setup adds
+	 * them to the file when the web server can update it, otherwise they stay in the configuration file.
+	 *
+	 * @return \CheckResult[]
+	 * @since 3.2.5 N°10293
+	 */
+	protected static function CheckSensitiveConfigStoreIsComplete(SensitiveConfigStore $oStore, string $sConfigFile): array
+	{
+		try {
+			$aMisplaced = (new SensitiveConfigDiagnostic($sConfigFile, $oStore))->GetMisplacedParameters();
+		} catch (ConfigException $e) {
+			// Configuration that cannot be analyzed without being executed: the setup will report any problem
+			return [];
+		}
+		if ($aMisplaced === []) {
+			return [];
+		}
+
+		if ($oStore->CanBeUpdated()) {
+			return [new CheckResult(CheckResult::INFO, Dict::Format(
+				'Setup:SensitiveConfig:Check:WillBeAdded',
+				utils::EscapeHtml($oStore->GetPath()),
+				utils::EscapeHtml(implode(', ', $aMisplaced))
+			))];
+		}
+
+		return [new CheckResult(CheckResult::WARNING, Dict::Format(
+			'Setup:SensitiveConfig:Check:Incomplete',
+			utils::EscapeHtml(implode(', ', $aMisplaced)),
+			utils::EscapeHtml('php setup/validate-sensitive-config.php --fix --env=production')
+		))];
 	}
 
 	/**

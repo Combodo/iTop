@@ -62,7 +62,7 @@ class ConfigSensitiveTest extends ItopTestCase
 	public function testNoStoreKeepsCurrentBehavior(): void
 	{
 		$oConfig = $this->LoadConfig(null);
-		$this->assertFalse($oConfig->IsSensitiveStoreActive());
+		$this->assertFalse($oConfig->DoesSensitiveStoreExist());
 		$this->assertSame('file_pwd', $oConfig->Get('db_pwd'));
 		$this->assertSame('file_key', $oConfig->GetEncryptionKey());
 		$this->assertSame('file_ldap', $oConfig->GetModuleSetting('authent-ldap', 'default_pwd'));
@@ -98,7 +98,7 @@ class ConfigSensitiveTest extends ItopTestCase
 	public function testStrictResolution(): void
 	{
 		$oConfig = $this->LoadConfig();
-		$this->assertTrue($oConfig->IsSensitiveStoreActive());
+		$this->assertTrue($oConfig->DoesSensitiveStoreExist());
 		$this->assertSame('yaml_pwd', $oConfig->Get('db_pwd'));
 		$this->assertSame('yaml_key', $oConfig->GetEncryptionKey());
 		$this->assertSame('yaml_ldap', $oConfig->GetModuleSetting('authent-ldap', 'default_pwd'));

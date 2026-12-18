@@ -8,7 +8,7 @@
 namespace Combodo\iTop\Test\UnitTest\Setup;
 
 use Combodo\iTop\Test\UnitTest\ItopTestCase;
-use ConfigException;
+use Config;
 use Parameters;
 use PHPParameters;
 use SetupPage;
@@ -66,9 +66,8 @@ class SensitiveConfigSetupDBParametersTest extends ItopTestCase
 	}
 
 	/** @since 3.2.5 N°10293 */
-	public function testDBIsManagedBySensitiveConfigOnlyForThisInstanceWithAnActiveStore(): void
+	public function testDBIsManagedBySensitiveConfigOnlyForThisInstance(): void
 	{
-		$this->assertFalse(SetupUtils::IsDBManagedBySensitiveConfig(APPROOT), 'No sensitive configuration file');
 		$this->ActivateSensitiveProductionStore();
 		$this->assertTrue(SetupUtils::IsDBManagedBySensitiveConfig(APPROOT));
 		$this->assertTrue(SetupUtils::IsDBManagedBySensitiveConfig(APPROOT.'setup/..'));
@@ -77,10 +76,9 @@ class SensitiveConfigSetupDBParametersTest extends ItopTestCase
 	}
 
 	/** @since 3.2.5 N°10293 */
-	public function testDBIsNotManagedBySensitiveConfigWithAnInvalidLocation(): void
+	private function GetClassicDBPassword(): string
 	{
-		$this->SetInstanceSensitiveConfigPath('relative/path');
-		$this->assertFalse(SetupUtils::IsDBManagedBySensitiveConfig(APPROOT));
+		return (string)(new Config(APPCONF.'production/'.ITOP_CONFIG_FILE))->Get('db_pwd');
 	}
 
 	/** @since 3.2.5 N°10293 */
@@ -93,10 +91,10 @@ class SensitiveConfigSetupDBParametersTest extends ItopTestCase
 	}
 
 	/** @since 3.2.5 N°10293 */
-	public function testGetDBParametersFromSensitiveConfigRequiresAnActiveStore(): void
+	public function testGetDBParametersFromSensitiveConfigReadsTheConfigurationFileWithoutStore(): void
 	{
-		$this->expectException(ConfigException::class);
-		SetupUtils::GetDBParametersFromSensitiveConfig();
+		$aDBParams = SetupUtils::GetDBParametersFromSensitiveConfig();
+		$this->assertSame($this->GetClassicDBPassword(), $aDBParams['db_pwd']);
 	}
 
 	/** @since 3.2.5 N°10293 */
@@ -109,11 +107,11 @@ class SensitiveConfigSetupDBParametersTest extends ItopTestCase
 	}
 
 	/** @since 3.2.5 N°10293 */
-	public function testWizardMarkerAloneDoesNotChangeTheDBParameters(): void
+	public function testWizardMarkerReadsTheDBParametersOnTheServerSideWithoutStore(): void
 	{
 		$oWizard = $this->MakeUpgradeWizard(true);
-		$this->assertFalse($oWizard->IsDBManagedBySensitiveConfig(), 'The store is not active');
-		$this->assertSame('BROWSER_PWD', $oWizard->GetParamForConfigArray()['db_pwd']);
+		$this->assertTrue($oWizard->IsDBManagedBySensitiveConfig());
+		$this->assertSame($this->GetClassicDBPassword(), $oWizard->GetParamForConfigArray()['db_pwd']);
 	}
 
 	/** @since 3.2.5 N°10293 */
@@ -135,12 +133,11 @@ class SensitiveConfigSetupDBParametersTest extends ItopTestCase
 	}
 
 	/** @since 3.2.5 N°10293 */
-	public function testInstallerMarkerRequiresAnActiveStore(): void
+	public function testInstallerMarkerReadsTheConfigurationFileWithoutStore(): void
 	{
 		$oParams = new PHPParameters();
 		$oParams->LoadFromHash(['mode' => 'upgrade', 'database' => [Parameters::DB_FROM_SENSITIVE_CONFIG => true]]);
-		$this->expectException(ConfigException::class);
-		$oParams->GetParamForConfigArray();
+		$this->assertSame($this->GetClassicDBPassword(), $oParams->GetParamForConfigArray()['db_pwd']);
 	}
 
 	/** @since 3.2.5 N°10293 */

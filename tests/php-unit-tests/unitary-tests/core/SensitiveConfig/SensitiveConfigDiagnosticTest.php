@@ -54,11 +54,11 @@ class SensitiveConfigDiagnosticTest extends ItopTestCase
 		return array_map(fn ($a) => $a['action'].' '.$a['key'], $oDiagnostic->GetPlan());
 	}
 
-	public function testInactiveStore(): void
+	public function testMissingStore(): void
 	{
 		$oDiagnostic = $this->Diagnose(['db_pwd' => 'p', 'db_user' => 'u'], [], null);
-		$this->assertSame(['SENSITIVE_STORE_INACTIVE', 'PLAINTEXT_SENSITIVE db_pwd'], $this->Codes($oDiagnostic));
-		$this->assertFalse(SensitiveConfigDiagnostic::HasErrors($oDiagnostic->Run()));
+		$this->assertSame(['E_STORE_MISSING', 'PLAINTEXT_SENSITIVE db_pwd'], $this->Codes($oDiagnostic));
+		$this->assertTrue(SensitiveConfigDiagnostic::HasErrors($oDiagnostic->Run()));
 	}
 
 	public function testConsistentStore(): void
@@ -195,7 +195,7 @@ class SensitiveConfigDiagnosticTest extends ItopTestCase
 		}
 		$sOutput = implode("\n", $aOutput);
 		// Note: the CLI reads the instance-wide data/sensitive.parameters.env.local, so only baseline-independent findings are asserted
-		$this->assertStringContainsString('active=yes', $sOutput);
+		$this->assertStringContainsString('[INFO] STATUS: environment=sensitivetest', $sOutput);
 		$this->assertStringContainsString('[WARNING] W_DUPLICATE db_pwd', $sOutput);
 		$this->assertStringContainsString('[WARNING] W_PERMS_WRITABLE', $sOutput);
 		$this->assertStringContainsString('[PLAN] CONFLICT db_pwd', $sOutput);

@@ -160,9 +160,9 @@ try {
 
 	// N°10293: sensitive parameters are managed by the system administrator, outside of this editor
 	$oSensitiveStore = SensitiveConfigStore::ForEnvironment(utils::GetCurrentEnvironment());
-	$bSensitiveStoreActive = $oSensitiveStore->IsActive();
+	$bSensitiveStoreExists = $oSensitiveStore->Exists();
 	$aShadowedKeys = [];
-	if ($bSensitiveStoreActive) {
+	if ($bSensitiveStoreExists) {
 		$oCurrentConfig = new Config($sConfigFile, true, $oSensitiveStore);
 		$oP->AddUiBlock(
 			AlertUIBlockFactory::MakeForInformation(
@@ -226,13 +226,13 @@ try {
 			file_put_contents($sTmpFile, $sConfig);
 			try {
 				$bReadsProtectedEnv = false;
-				if ($bSensitiveStoreActive) {
+				if ($bSensitiveStoreExists) {
 					// N°10293: never let the editor read the variables carrying secrets (checked before any placeholder resolution)
 					$oEnvValidator = new iTopConfigSensitiveEnvValidator($oSensitiveStore->GetPlaceholderVariableNames());
 					$bReadsProtectedEnv = $oEnvValidator->Check($sConfig, $sTmpFile);
 				}
 				// N°10293: the temporary file is explicitly bound to the sensitive store of the current environment
-				$oTempConfig = $bReadsProtectedEnv ? null : new Config($sTmpFile, true, $bSensitiveStoreActive ? $oSensitiveStore : null);
+				$oTempConfig = $bReadsProtectedEnv ? null : new Config($sTmpFile, true, $bSensitiveStoreExists ? $oSensitiveStore : null);
 			} finally {
 				@unlink($sTmpFile);
 			}
@@ -256,7 +256,7 @@ try {
 			@chmod($sConfigFile, 0440); // Read-only
 
 			// N°10293: with the sensitive store, db_pwd is not in the config file
-			if ($bSensitiveStoreActive || DBPasswordInNewConfigIsOk($sConfig)) {
+			if ($bSensitiveStoreExists || DBPasswordInNewConfigIsOk($sConfig)) {
 				$oAlert = AlertUIBlockFactory::MakeForSuccess('', Dict::S('config-saved'));
 			} else {
 				$oAlert = AlertUIBlockFactory::MakeForInformation('', Dict::S('config-saved-warning-db-password'));
@@ -274,7 +274,7 @@ try {
 		}
 	} catch (Exception $e) {
 		// N°10293: remind that sensitive parameters are set elsewhere, without disclosing the location
-		$oAlert = GetAlertFromException($e, $bSensitiveStoreActive ? '<br>'.Dict::S('config-sensitive-separate-file') : '');
+		$oAlert = GetAlertFromException($e, $bSensitiveStoreExists ? '<br>'.Dict::S('config-sensitive-separate-file') : '');
 		$oP->AddUiBlock($oAlert);
 	}
 

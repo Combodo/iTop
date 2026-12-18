@@ -100,7 +100,7 @@ class WizStepWelcome extends WizardStep
 EOF
 		);
 		$oPage->add('<h1>'.ITOP_APPLICATION.' Installation Wizard</h1>');
-		// N°10293: warn when the sensitive configuration file cannot be created
+		// N°10293: error when the sensitive parameters are neither in the sensitive configuration file nor in the configuration file
 		$aResults = array_merge(SetupUtils::CheckPhpAndExtensions(), SetupUtils::CheckSensitiveConfigStore());
 		$this->bCanMoveForward = true;
 		$aInfo = [];
@@ -487,7 +487,6 @@ class WizStepDetectedInfo extends WizardStep
 	 */
 	public function Display(WebPage $oPage)
 	{
-		$oPage->AddSensitiveConfigInformation('upgrade');
 		$oPage->add_style(
 			<<<EOF
 #changes_summary {
@@ -2124,7 +2123,6 @@ class WizStepSummary extends WizardStep
 		$aInstallParams = $this->BuildConfig();
 
 		$sMode = $aInstallParams['mode'];
-		$oPage->AddSensitiveConfigInformation($sMode, $aInstallParams['target_env']);
 
 		$bDBFromSensitiveConfig = !empty($aInstallParams['database'][Parameters::DB_FROM_SENSITIVE_CONFIG]);
 		$sDestination = ITOP_APPLICATION.(($sMode == 'install') ? ' version '.ITOP_VERSION.' is about to be installed ' : ' is about to be upgraded ');
@@ -2429,10 +2427,6 @@ class WizStepDone extends WizardStep
 	/** @since 3.2.4 N°10293 Remind about sensitive configuration after a new installation (upgrades are informed on the upgrade information screen) */
 	public function Display(WebPage $oPage)
 	{
-		// Only for a new installation: an explicit install mode, without going through the upgrade information screen
-		if (($this->oWizard->GetParameter('install_mode', '') === 'install') && ($this->oWizard->GetParameter('mode', '') !== 'upgrade')) {
-			$oPage->AddSensitiveConfigInformation('install');
-		}
 		// Check if there are some manual steps required:
 		$aManualSteps = [];
 		$aAvailableModules = SetupUtils::AnalyzeInstallation($this->oWizard);

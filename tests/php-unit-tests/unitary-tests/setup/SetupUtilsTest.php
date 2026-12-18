@@ -4,8 +4,10 @@ namespace Combodo\iTop\Test\UnitTest\Setup;
 
 use CheckResult;
 use Combodo\iTop\Core\Config\Sensitive\SensitiveConfigStore;
+use Combodo\iTop\Core\Config\Sensitive\SensitiveParameters;
 use Combodo\iTop\Test\UnitTest\Core\SensitiveConfig\SensitiveConfigLocalFileTrait;
 use Combodo\iTop\Test\UnitTest\ItopTestCase;
+use Config;
 use Dict;
 use ReflectionProperty;
 use SetupUtils;
@@ -188,49 +190,28 @@ class SetupUtilsTest extends ItopTestCase
 	}
 
 	/** @since 3.2.5 N°10293 */
-	public function testCheckSensitiveConfigStoreIsInfoWhenTheFileCanBeCreated(): void
+	public function testCheckSensitiveConfigStoreHasNoMessageWhenTheFileCanBeCreated(): void
 	{
 		$this->RunWithSensitiveConfigRoot(function (string $sRoot): void {
 			$this->SetInstanceSensitiveConfigPath($sRoot);
-			$aResults = SetupUtils::CheckSensitiveConfigStore();
-			$this->assertCount(1, $aResults);
-			$this->assertSame(CheckResult::INFO, $aResults[0]->iSeverity);
-			$this->assertStringContainsString($sRoot.'/production/'.SensitiveConfigStore::FILE_NAME, $aResults[0]->sLabel);
-			$this->assertStringContainsString('can be created', $aResults[0]->sLabel);
+			$this->assertSame([], SetupUtils::CheckSensitiveConfigStore('test_env'));
 			$this->assertSame(['.', '..'], scandir($sRoot), 'The check never creates anything');
 		});
 	}
 
 	/** @since 3.2.5 N°10293 */
-	public function testCheckSensitiveConfigStoreIsInfoWhenTheFileExists(): void
+	public function testCheckSensitiveConfigStoreHasNoMessageWhenTheFileExists(): void
 	{
 		$this->RunWithSensitiveConfigRoot(function (string $sRoot): void {
 			$this->SetInstanceSensitiveConfigPath($sRoot);
 			mkdir($sRoot.'/production', 0700);
-			file_put_contents($sRoot.'/production/'.SensitiveConfigStore::FILE_NAME, "db_pwd: WITNESS_SECRET\n");
-			$aResults = SetupUtils::CheckSensitiveConfigStore();
-			$this->assertSame(CheckResult::INFO, $aResults[0]->iSeverity);
-			$this->assertStringContainsString('exists', $aResults[0]->sLabel);
-			$this->assertStringNotContainsString('WITNESS', $aResults[0]->sLabel);
-		});
-	}
-
-	/** @since 3.2.4 N°10293 */
-	public function testCheckSensitiveConfigStoreIsWarningWhenTheFileCannotBeWritten(): void
-	{
-		$this->RunWithSensitiveConfigRoot(function (string $sRoot): void {
-			$this->SetInstanceSensitiveConfigPath($sRoot);
-			chmod($sRoot, 0500);
-			if (is_writable($sRoot)) {
-				// Permissions are not enforced (root, Windows): nothing to warn about
-				$this->assertSame(CheckResult::INFO, SetupUtils::CheckSensitiveConfigStore()[0]->iSeverity);
-				return;
+			// A complete file: every sensitive parameter is in it, whatever the configuration file of the instance contains
+			$sYaml = "db_pwd: WITNESS_SECRET\n";
+			foreach (SensitiveParameters::FromLocalFile((new Config(null, false))->GetCoreSensitiveKeys())->GetEffective() as $sId) {
+				$sYaml .= ($sId === 'db_pwd') ? '' : $sId.": x\n";
 			}
-			$aResults = SetupUtils::CheckSensitiveConfigStore('test_env');
-			$this->assertCount(1, $aResults);
-			$this->assertSame(CheckResult::WARNING, $aResults[0]->iSeverity);
-			$this->assertStringContainsString($sRoot.'/test_env/'.SensitiveConfigStore::FILE_NAME, $aResults[0]->sLabel);
-			$this->assertStringContainsString('--fix --env=test_env', $aResults[0]->sLabel);
+			file_put_contents($sRoot.'/production/'.SensitiveConfigStore::FILE_NAME, $sYaml);
+			$this->assertSame([], SetupUtils::CheckSensitiveConfigStore());
 		});
 	}
 

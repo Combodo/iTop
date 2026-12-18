@@ -54,8 +54,8 @@ final class SensitiveConfigDiagnostic
 		[$aFileSettings, $aFileModuleSettings] = $this->ReadConfigFile();
 		$this->oDefaults = $oDefaults = new Config(null, false);
 
-		if (!$this->oStore->IsActive()) {
-			$this->Add(self::SEVERITY_INFO, 'SENSITIVE_STORE_INACTIVE', '', 'Sensitive store not found, feature inactive: '.$this->oStore->GetPath());
+		if (!$this->oStore->Exists()) {
+			$this->Add(self::SEVERITY_ERROR, 'E_STORE_MISSING', '', 'Sensitive configuration file missing: '.$this->oStore->GetPath());
 			$oParameters = new SensitiveParameters($oDefaults->GetCoreSensitiveKeys());
 			foreach ($oParameters->GetBaseline() as $sId) {
 				if ($this->IsInFile($sId, $aFileSettings, $aFileModuleSettings)) {
@@ -121,6 +121,59 @@ final class SensitiveConfigDiagnostic
 		}
 
 		return $this->aFindings;
+	}
+
+	/**
+	 * Mandatory sensitive parameters (without usable default) defined neither in the config file nor in the sensitive store.
+	 * Names only, never values.
+	 *
+	 * @return string[]
+	 * @throws \ConfigException if the config file or the sensitive store cannot be read
+	 */
+	public function GetMissingMandatoryParameters(): array
+	{
+		[$aFileSettings, $aFileModuleSettings] = $this->ReadConfigFile();
+		$this->oDefaults = $oDefaults = new Config(null, false);
+		$oParameters = SensitiveParameters::FromLocalFile($oDefaults->GetCoreSensitiveKeys(), $this->sLocalFile ?? $this->oStore->GetLocalFilePath());
+		$aStoreRaw = $this->oStore->GetRawValues();
+
+		$aMissing = [];
+		foreach ($oParameters->GetEffective() as $sId) {
+			$bMandatory = in_array($sId, SensitiveParameters::LEGACY_BASELINE, true)
+				|| ($oDefaults->IsProperty($sId) && $oDefaults->GetDefault($sId) === null);
+			if ($bMandatory && !array_key_exists($sId, $aStoreRaw) && !$this->IsInFile($sId, $aFileSettings, $aFileModuleSettings)) {
+				$aMissing[] = $sId;
+			}
+		}
+
+		return $aMissing;
+	}
+
+	/**
+	 * Effective sensitive parameters only defined in the config file while the sensitive store exists: they are still read from
+	 * the config file, but must be moved to the sensitive store. Names only, never values.
+	 *
+	 * @return string[]
+	 * @throws \ConfigException if the config file or the sensitive store cannot be read
+	 */
+	public function GetMisplacedParameters(): array
+	{
+		if (!$this->oStore->Exists()) {
+			return [];
+		}
+		[$aFileSettings, $aFileModuleSettings] = $this->ReadConfigFile();
+		$this->oDefaults = $oDefaults = new Config(null, false);
+		$oParameters = SensitiveParameters::FromLocalFile($oDefaults->GetCoreSensitiveKeys(), $this->sLocalFile ?? $this->oStore->GetLocalFilePath());
+		$aStoreRaw = $this->oStore->GetRawValues();
+
+		$aMisplaced = [];
+		foreach ($oParameters->GetEffective() as $sId) {
+			if (!array_key_exists($sId, $aStoreRaw) && $this->IsInFile($sId, $aFileSettings, $aFileModuleSettings)) {
+				$aMisplaced[] = $sId;
+			}
+		}
+
+		return $aMisplaced;
 	}
 
 	/**
