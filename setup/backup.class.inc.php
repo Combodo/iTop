@@ -311,7 +311,7 @@ class DBBackup
 	/**
 	 * N°10293: the sensitive store and reconciliation backups must never be archived
 	 *
-	 * @since 3.2.4 N°10293
+	 * @since 3.2.5 N°10293
 	 */
 	protected function IsSensitiveConfigFile(string $sPath): bool
 	{

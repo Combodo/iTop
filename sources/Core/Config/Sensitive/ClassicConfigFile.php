@@ -27,22 +27,20 @@ use PhpParser\PrettyPrinter\Standard;
 /**
  * Edit literal configuration arrays without executing PHP.
  *
- * @since 3.2.4 N°10293
+ * @since 3.2.5 N°10293
  */
 final class ClassicConfigFile
 {
-	/** @var Node[] @since 3.2.4 N°10293 */
+	/** @var Node[] */
 	private array $aNodes;
-	/** @var Node[] @since 3.2.4 N°10293 */
+	/** @var Node[] */
 	private array $aOriginalNodes;
-	/** @var array @since 3.2.4 N°10293 */
+	/** @var array */
 	private array $aTokens;
-	/** @var array<string, Expr\Array_> @since 3.2.4 N°10293 */
+	/** @var array<string, Expr\Array_> */
 	private array $aArrays = [];
-	/** @since 3.2.4 N°10293 */
 	private Config $oDefaults;
 
-	/** @since 3.2.4 N°10293 */
 	public function __construct(string $sContent)
 	{
 		$this->oDefaults = new Config(null, false);
@@ -88,7 +86,7 @@ final class ClassicConfigFile
 		$this->GetItems();
 	}
 
-	/** @return array<string, Expr\ArrayItem> @since 3.2.4 N°10293 */
+	/** @return array<string, Expr\ArrayItem> */
 	private function GetItems(): array
 	{
 		$aItems = [];
@@ -110,7 +108,7 @@ final class ClassicConfigFile
 		return $aItems;
 	}
 
-	/** @param array<string, Expr\ArrayItem> $aItems @since 3.2.4 N°10293 */
+	/** @param array<string, Expr\ArrayItem> $aItems */
 	private function AddItem(array &$aItems, ?Expr\ArrayItem $oItem, string $sPrefix = ''): void
 	{
 		if ($oItem === null || !$oItem->key instanceof String_ || $oItem->byRef || $oItem->unpack) {
@@ -123,13 +121,12 @@ final class ClassicConfigFile
 		$aItems[$sId] = $oItem;
 	}
 
-	/** @return string[] @since 3.2.4 N°10293 */
+	/** @return string[] */
 	public function GetKeys(): array
 	{
 		return array_keys($this->GetItems());
 	}
 
-	/** @since 3.2.4 N°10293 */
 	public function Get(string $sId): mixed
 	{
 		try {
@@ -139,7 +136,6 @@ final class ClassicConfigFile
 		}
 	}
 
-	/** @since 3.2.4 N°10293 */
 	public function Remove(string $sId): void
 	{
 		[$sArray, $sModule, $sProperty] = $this->SplitId($sId);

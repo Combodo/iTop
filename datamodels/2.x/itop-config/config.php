@@ -83,7 +83,7 @@ function CheckAsyncTasksRetryConfig(Config $oTempConfig, iTopWebPage $oP)
  * @param string $sErrorComplement HTML appended to error messages
  *
  * @return \Combodo\iTop\Application\UI\Base\Component\Alert\Alert
- * @since 3.2.4 N°10293 $sErrorComplement
+ * @since 3.2.5 N°10293 $sErrorComplement
  */
 function GetAlertFromException(Exception $e, string $sErrorComplement = ''): Alert
 {
@@ -105,7 +105,7 @@ function GetAlertFromException(Exception $e, string $sErrorComplement = ''): Ale
 /**
  * @param string[] $aKeys parameter names (never values)
  *
- * @since 3.2.4 N°10293
+ * @since 3.2.5 N°10293
  */
 function FormatSensitiveKeys(array $aKeys): string
 {
@@ -116,7 +116,7 @@ function FormatSensitiveKeys(array $aKeys): string
  * @param string[] $aKeys parameter names (never values)
  *
  * @return string one parameter per line
- * @since 3.2.4 N°10293
+ * @since 3.2.5 N°10293
  */
 function FormatSensitiveKeysAsLines(array $aKeys): string
 {

@@ -1841,7 +1841,7 @@ JS
 	/**
 	 * Setup has no compiled dictionaries on a new installation and its interface is in English: load the setup entries directly.
 	 *
-	 * @since 3.2.4 N°10293
+	 * @since 3.2.5 N°10293
 	 */
 	public static function LoadSetupDictionaryEntries(): void
 	{
@@ -1911,7 +1911,7 @@ JS
 	 * Never reads the configuration values.
 	 *
 	 * @return \CheckResult[]
-	 * @since 3.2.4 N°10293
+	 * @since 3.2.5 N°10293
 	 */
 	public static function CheckSensitiveConfigStore(string $sEnvironment = 'production'): array
 	{

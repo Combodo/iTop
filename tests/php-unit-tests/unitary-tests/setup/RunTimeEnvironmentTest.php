@@ -21,22 +21,22 @@ use Combodo\iTop\Test\UnitTest\Core\SensitiveConfig\SensitiveConfigLocalFileTrai
 
 require_once dirname(__DIR__).'/core/SensitiveConfig/SensitiveConfigLocalFileTrait.php';
 
-/** @since 3.2.4 N°10293 */
+/** @since 3.2.5 N°10293 */
 class RunTimeEnvironmentTest extends TestCase
 {
 	use SensitiveConfigLocalFileTrait;
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	private string $sRoot;
 	/**
 	 * @var array{0: ?FileLog, 1: ?Config}
-	 * @since 3.2.4 N°10293
+	 * @since 3.2.5 N°10293
 	 */
 	private array $aPreviousLogState;
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	private FileLog $oFileLog;
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	protected function setUp(): void
 	{
 		parent::setUp();
@@ -59,7 +59,7 @@ class RunTimeEnvironmentTest extends TestCase
 		SetupLog::MockStaticObjects($this->oFileLog, $oLogConfig);
 	}
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	protected function tearDown(): void
 	{
 		SetupLog::MockStaticObjects(...$this->aPreviousLogState);
@@ -81,7 +81,7 @@ class RunTimeEnvironmentTest extends TestCase
 
 	/**
 	 * @dataProvider GetInactiveStoreEnvironments
-	 * @since 3.2.4 N°10293
+	 * @since 3.2.5 N°10293
 	 */
 	public function testPrepareSensitiveConfigStoreWithoutFile(string $sEnvironment, bool $bAutoCommit): void
 	{
@@ -104,14 +104,14 @@ class RunTimeEnvironmentTest extends TestCase
 		$this->assertStringContainsString("\ndb_pwd\n", $sGenerated);
 	}
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	public function testInitializeSensitiveConfigStoreForInstallation(): void
 	{
 		$this->oFileLog->expects($this->once())->method('Info');
 		$this->oFileLog->expects($this->never())->method('Warning');
 		$oConfig = $this->CreateConfig();
 		$oEnvironment = new class ('production') extends RunTimeEnvironment {
-			/** @since 3.2.4 N°10293 */
+			/** @since 3.2.5 N°10293 */
 			protected function InitializeSensitiveConfigStore(Config $oConfig, SensitiveConfigStore $oStore): void
 			{
 				// Isolate classification overrides from the installed instance.
@@ -135,7 +135,7 @@ class RunTimeEnvironmentTest extends TestCase
 		$this->assertStringContainsString("'host' => 'ldap.example.com'", $sContent);
 	}
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	public function testInitializeSensitiveConfigStoreForInstallationPreservesExistingFile(): void
 	{
 		$this->oFileLog->expects($this->never())->method('Info');
@@ -150,7 +150,7 @@ class RunTimeEnvironmentTest extends TestCase
 		$this->assertSame($sContent, file_get_contents($sPath));
 	}
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	public function testInitializeSensitiveConfigStoreForInstallationFailureIsBlocking(): void
 	{
 		$this->oFileLog->expects($this->never())->method('Info');
@@ -162,7 +162,7 @@ class RunTimeEnvironmentTest extends TestCase
 		(new RunTimeEnvironment('production'))->InitializeSensitiveConfigStoreForInstallation($this->CreateConfig());
 	}
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	private function CreateConfig(): Config
 	{
 		$oConfig = new Config(null, false);
@@ -175,7 +175,7 @@ class RunTimeEnvironmentTest extends TestCase
 		return $oConfig;
 	}
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	public static function GetInactiveStoreEnvironments(): array
 	{
 		return [

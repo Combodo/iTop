@@ -15,12 +15,12 @@ use PHPUnit\Framework\TestCase;
 
 require_once __DIR__.'/SensitiveConfigTestTrait.php';
 
-/** @since 3.2.4 N°10293 */
+/** @since 3.2.5 N°10293 */
 class SensitiveConfigReconcilerTest extends TestCase
 {
 	use SensitiveConfigTestTrait;
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	protected function setUp(): void
 	{
 		parent::setUp();
@@ -29,14 +29,14 @@ class SensitiveConfigReconcilerTest extends TestCase
 		$this->CreateFixtureDir();
 	}
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	protected function tearDown(): void
 	{
 		$this->RemoveFixtureDir();
 		parent::tearDown();
 	}
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	public function testApplyMovesAndDeduplicatesInBothDirections(): void
 	{
 		$sConfig = $this->WriteConfigFile([
@@ -71,7 +71,7 @@ class SensitiveConfigReconcilerTest extends TestCase
 		}
 	}
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	public function testConflictsBlockEveryWrite(): void
 	{
 		$sConfig = $this->WriteConfigFile(['db_pwd' => 'WITNESS_CLASSIC', 'encryption_key' => 'k']);
@@ -82,7 +82,7 @@ class SensitiveConfigReconcilerTest extends TestCase
 		$this->AssertApplyRefusedWithoutChanges($oReconciler, $sConfig, $oStore);
 	}
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	public function testMissingAndUnknownParametersBlockEveryWrite(): void
 	{
 		$sConfig = $this->WriteConfigFile([]);
@@ -93,7 +93,7 @@ class SensitiveConfigReconcilerTest extends TestCase
 		$this->AssertApplyRefusedWithoutChanges($oReconciler, $sConfig, $oStore);
 	}
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	public function testDeclassifiedParametersMoveBackToClassicFile(): void
 	{
 		$sConfig = $this->WriteConfigFile([]);
@@ -107,7 +107,7 @@ class SensitiveConfigReconcilerTest extends TestCase
 		$this->assertSame($sLocal, file_get_contents($oStore->GetLocalFilePath()));
 	}
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	public function testExplicitMigrationCreatesMissingStore(): void
 	{
 		$sConfig = $this->WriteConfigFile(['db_pwd' => 'p', 'encryption_key' => 'k']);
@@ -118,7 +118,7 @@ class SensitiveConfigReconcilerTest extends TestCase
 		$this->assertSame([], (new ClassicConfigFile(file_get_contents($sConfig)))->GetKeys());
 	}
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	public function testNonSensitiveExpressionsAndCommentsArePreservedWithoutExecution(): void
 	{
 		$sMarker = $this->sFixtureDir.'/must-not-exist';
@@ -130,7 +130,7 @@ class SensitiveConfigReconcilerTest extends TestCase
 		$this->assertStringContainsString("'db_host' => file_put_contents(".var_export($sMarker, true).", 'marker')", file_get_contents($sConfig));
 	}
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	public function testComputedSensitiveValueIsRefusedWithoutExecution(): void
 	{
 		$sMarker = $this->sFixtureDir.'/must-not-exist';
@@ -142,7 +142,7 @@ class SensitiveConfigReconcilerTest extends TestCase
 		$this->assertFileDoesNotExist($sMarker);
 	}
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	public function testArrayMutationRequiresManualReconciliation(): void
 	{
 		$sConfig = "<?php\n\$MySettings = ['db_pwd' => 'first'];\n\$MySettings['db_pwd'] = 'second';\n";
@@ -153,7 +153,7 @@ class SensitiveConfigReconcilerTest extends TestCase
 
 	/**
 	 * @dataProvider GetChangedInputs
-	 * @since 3.2.4 N°10293
+	 * @since 3.2.5 N°10293
 	 */
 	public function testChangedInputsPreventApplication(string $sInput): void
 	{
@@ -169,13 +169,13 @@ class SensitiveConfigReconcilerTest extends TestCase
 		$this->AssertApplyRefusedWithoutChanges($oReconciler, $sConfig, $oStore);
 	}
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	public static function GetChangedInputs(): array
 	{
 		return [['classic'], ['yaml'], ['local']];
 	}
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	public function testIncorrectTypeBlocksEveryWrite(): void
 	{
 		$sConfig = $this->WriteConfigFile(['encryption_key' => 'k']);
@@ -185,7 +185,7 @@ class SensitiveConfigReconcilerTest extends TestCase
 		$this->AssertApplyRefusedWithoutChanges($oReconciler, $sConfig, $oStore);
 	}
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	public function testModuleParametersWithIdenticalNamesAreHandledSeparately(): void
 	{
 		$sConfig = $this->WriteConfigFile(['db_pwd' => 'p', 'encryption_key' => 'k'], [
@@ -199,7 +199,7 @@ class SensitiveConfigReconcilerTest extends TestCase
 		$this->assertSame('second', $aValues['second-module.token']);
 	}
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	public function testMovedCoreValuesKeepTheirExistingNormalization(): void
 	{
 		$sConfig = $this->WriteConfigFile(['db_pwd' => '  p  ', 'encryption_key' => '  k  ', 'access_mode' => ' 1 '], [
@@ -214,7 +214,7 @@ class SensitiveConfigReconcilerTest extends TestCase
 		$this->assertSame('  module_pwd  ', $aValues['authent-ldap.default_pwd']);
 	}
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	public function testUnsupportedSensitiveLegacyParametersAreNotMoved(): void
 	{
 		$sConfig = $this->WriteConfigFile(['db_pwd' => 'p', 'encryption_key' => 'k', 'max_display_limit' => 42]);
@@ -222,7 +222,7 @@ class SensitiveConfigReconcilerTest extends TestCase
 		$this->assertContains('Parameter cannot be routed to the sensitive store: max_display_limit', (new SensitiveConfigReconciler($sConfig, $oStore))->GetErrors());
 	}
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	public function testMovingYamlToPhpCannotSilentlyTrimValues(): void
 	{
 		$sConfig = $this->WriteConfigFile(['encryption_key' => 'k']);
@@ -230,7 +230,7 @@ class SensitiveConfigReconcilerTest extends TestCase
 		$this->assertContains('Moving this parameter to PHP would trim its value; manual correction required: db_pwd', (new SensitiveConfigReconciler($sConfig, $oStore))->GetErrors());
 	}
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	public function testExplicitConfirmationIsMandatory(): void
 	{
 		$sConfig = $this->WriteConfigFile(['db_pwd' => 'p', 'encryption_key' => 'k']);
@@ -239,7 +239,7 @@ class SensitiveConfigReconcilerTest extends TestCase
 		(new SensitiveConfigReconciler($sConfig, $oStore))->Apply('');
 	}
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	public function testInvalidYamlIsReportedWithoutItsValues(): void
 	{
 		$sConfig = $this->WriteConfigFile([]);
@@ -253,7 +253,7 @@ class SensitiveConfigReconcilerTest extends TestCase
 		}
 	}
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	private function AssertApplyRefusedWithoutChanges(SensitiveConfigReconciler $oReconciler, string $sConfig, SensitiveConfigStore $oStore): void
 	{
 		$sClassic = file_get_contents($sConfig);

@@ -18,18 +18,18 @@ require_once dirname(__DIR__).'/core/SensitiveConfig/SensitiveConfigLocalFileTra
  * N°10293: temporary sensitive store of the production environment of this instance, outside of the iTop directories.
  * The .local file and the dictionaries loaded by the setup are restored afterwards.
  *
- * @since 3.2.4 N°10293
+ * @since 3.2.5 N°10293
  */
 trait SensitiveConfigProductionStoreTrait
 {
 	use SensitiveConfigLocalFileTrait;
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	private string $sSensitiveRoot = '';
-	/** @var array<string, mixed> @since 3.2.4 N°10293 */
+	/** @var array<string, mixed> @since 3.2.5 N°10293 */
 	private array $aSensitiveDictState = [];
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	protected function SetUpSensitiveProductionRoot(): void
 	{
 		foreach (['m_aData', 'm_aLanguages', 'm_sDefaultLanguage', 'm_sCurrentLanguage'] as $sProperty) {
@@ -42,7 +42,7 @@ trait SensitiveConfigProductionStoreTrait
 		$this->SetInstanceSensitiveConfigPath($this->sSensitiveRoot);
 	}
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	protected function TearDownSensitiveProductionRoot(): void
 	{
 		$this->RestoreInstanceLocalFile();
@@ -59,7 +59,7 @@ trait SensitiveConfigProductionStoreTrait
 		rmdir($this->sSensitiveRoot);
 	}
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	protected function GetSensitiveProductionStorePath(): string
 	{
 		return $this->sSensitiveRoot.'/production/'.SensitiveConfigStore::FILE_NAME;
@@ -68,7 +68,7 @@ trait SensitiveConfigProductionStoreTrait
 	/**
 	 * Activate the mode with witness values, never the real ones
 	 *
-	 * @since 3.2.4 N°10293
+	 * @since 3.2.5 N°10293
 	 */
 	protected function ActivateSensitiveProductionStore(): void
 	{

@@ -17,21 +17,21 @@ use Combodo\iTop\Test\UnitTest\Core\SensitiveConfig\SensitiveConfigLocalFileTrai
 
 require_once dirname(__DIR__).'/core/SensitiveConfig/SensitiveConfigLocalFileTrait.php';
 
-/** @since 3.2.4 N°10293 */
+/** @since 3.2.5 N°10293 */
 class SensitiveConfigCliTest extends TestCase
 {
 	use SensitiveConfigLocalFileTrait;
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	private string $sEnvironment;
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	private string $sRoot;
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	private string $sConfigFile;
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	private string $sYamlPath;
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	protected function setUp(): void
 	{
 		parent::setUp();
@@ -48,7 +48,7 @@ class SensitiveConfigCliTest extends TestCase
 		$this->SetInstanceSensitiveConfigPath($this->sRoot);
 	}
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	protected function tearDown(): void
 	{
 		$this->RestoreInstanceLocalFile();
@@ -64,7 +64,7 @@ class SensitiveConfigCliTest extends TestCase
 		parent::tearDown();
 	}
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	public function testFixAppliesOnlyAfterConfirmation(): void
 	{
 		[$iCode, $sOutput] = $this->RunCli(['--fix'], "APPLY\n");
@@ -78,7 +78,7 @@ class SensitiveConfigCliTest extends TestCase
 		$this->assertCount(1, glob($this->sYamlPath.'.backup-*'));
 	}
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	public function testCancellationLeavesFilesUnchanged(): void
 	{
 		$sBefore = file_get_contents($this->sConfigFile);
@@ -90,7 +90,7 @@ class SensitiveConfigCliTest extends TestCase
 		$this->assertSame([], glob($this->sConfigFile.'.backup-*'));
 	}
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	public function testConflictsCannotBeAutomaticallyResolved(): void
 	{
 		file_put_contents($this->sYamlPath, "db_pwd: WITNESS_YAML\n");
@@ -104,7 +104,7 @@ class SensitiveConfigCliTest extends TestCase
 		$this->assertSame("db_pwd: WITNESS_YAML\n", file_get_contents($this->sYamlPath));
 	}
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	public function testCheckRemainsReadOnlyAndModesAreExclusive(): void
 	{
 		$sBefore = file_get_contents($this->sConfigFile);
@@ -116,7 +116,7 @@ class SensitiveConfigCliTest extends TestCase
 		$this->assertSame(2, $iCode);
 	}
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	public function testCheckReturnsNonZeroForAConflictWithoutMissingValues(): void
 	{
 		file_put_contents($this->sYamlPath, "db_pwd: WITNESS_YAML\nencryption_key: WITNESS_KEY\n");
@@ -125,7 +125,7 @@ class SensitiveConfigCliTest extends TestCase
 		$this->assertStringContainsString('[PLAN] CONFLICT db_pwd', $sOutput);
 	}
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	public function testReconciliationBackupsAreExcludedFromApplicationBackups(): void
 	{
 		require_once APPROOT.'setup/backup.class.inc.php';
@@ -137,7 +137,7 @@ class SensitiveConfigCliTest extends TestCase
 		}
 	}
 
-	/** @return array{int, string} @since 3.2.4 N°10293 */
+	/** @return array{int, string} @since 3.2.5 N°10293 */
 	private function RunCli(array $aOptions, string $sInput = ''): array
 	{
 		$aEnvironment = getenv();

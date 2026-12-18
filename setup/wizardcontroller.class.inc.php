@@ -92,7 +92,7 @@ class WizardController
 	 * @return array Allow to update config using {@see Config::UpdateFromParams()}
 	 *
 	 * @since 3.1.0 N°2013
-	 * @since 3.2.4 N°10293 Database parameters managed by the system administrator are read on the server side
+	 * @since 3.2.5 N°10293 Database parameters managed by the system administrator are read on the server side
 	 */
 	public function GetParamForConfigArray(): array
 	{
@@ -119,7 +119,7 @@ class WizardController
 	 * They are never stored in the wizard's context, which is sent to the browser: only this marker is.
 	 * The marker is checked again on the server side, it cannot activate the mode on its own.
 	 *
-	 * @since 3.2.4 N°10293
+	 * @since 3.2.5 N°10293
 	 */
 	public function IsDBManagedBySensitiveConfig(): bool
 	{

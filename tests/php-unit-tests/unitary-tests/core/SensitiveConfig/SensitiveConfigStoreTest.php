@@ -35,7 +35,7 @@ class SensitiveConfigStoreTest extends ItopTestCase
 		$this->assertSame(APPCONF.'production/'.SensitiveConfigStore::FILE_NAME, SensitiveConfigStore::ForEnvironment('production')->GetPath());
 	}
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	public function testPathFromLocalFile(): void
 	{
 		$sLocalFile = $this->WriteFile('paths.local', "+my.custom\nITOP_SENSITIVE_CONFIG_PATH=/tmp/x/\n");
@@ -44,7 +44,7 @@ class SensitiveConfigStoreTest extends ItopTestCase
 		$this->assertSame($sLocalFile, $oStore->GetLocalFilePath());
 	}
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	public function testDefaultPathWhenNotSetInLocalFile(): void
 	{
 		$sLocalFile = $this->WriteFile('paths.local', "+my.custom\n");
@@ -52,7 +52,7 @@ class SensitiveConfigStoreTest extends ItopTestCase
 		$this->assertSame(APPCONF.'test/'.SensitiveConfigStore::FILE_NAME, SensitiveConfigStore::ForEnvironment('test', $this->sFixtureDir.'/missing.local')->GetPath());
 	}
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	public function testEnvironmentVariablesAreIgnored(): void
 	{
 		$sLocalFile = $this->WriteFile('paths.local', '');
@@ -66,7 +66,7 @@ class SensitiveConfigStoreTest extends ItopTestCase
 		}
 	}
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	public function testRelativePathIsRefused(): void
 	{
 		$sLocalFile = $this->WriteFile('paths.local', "ITOP_SENSITIVE_CONFIG_PATH=etc/itop\n");
@@ -218,13 +218,13 @@ class SensitiveConfigStoreTest extends ItopTestCase
 		$this->assertTrue($oStore->IsActive());
 	}
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	public function testCanBeInitializedInWritableDirectory(): void
 	{
 		$this->assertTrue($this->CreateStore(null)->CanBeInitialized());
 	}
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	public function testCanBeInitializedWhenParentDirectoriesMustBeCreated(): void
 	{
 		$oStore = new SensitiveConfigStore($this->sFixtureDir.'/root/production/'.SensitiveConfigStore::FILE_NAME);
@@ -232,13 +232,13 @@ class SensitiveConfigStoreTest extends ItopTestCase
 		$this->assertSame(['.', '..'], scandir($this->sFixtureDir), 'The check never creates directories');
 	}
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	public function testCannotBeInitializedWhenTheFileExists(): void
 	{
 		$this->assertFalse($this->CreateStore("db_pwd: pwd\n")->CanBeInitialized());
 	}
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	public function testCannotBeInitializedInReadOnlyDirectory(): void
 	{
 		$sDir = $this->sFixtureDir.'/readonly';

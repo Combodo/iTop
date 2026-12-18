@@ -23,13 +23,13 @@ require_once __DIR__.'/SensitiveConfigProductionStoreTrait.php';
  * N°10293: with separate administration of sensitive configuration, the database parameters of an upgrade
  * are read on the server side and never sent to the browser.
  *
- * @since 3.2.4 N°10293
+ * @since 3.2.5 N°10293
  */
 class SensitiveConfigSetupDBParametersTest extends ItopTestCase
 {
 	use SensitiveConfigProductionStoreTrait;
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	protected function setUp(): void
 	{
 		parent::setUp();
@@ -40,14 +40,14 @@ class SensitiveConfigSetupDBParametersTest extends ItopTestCase
 		$this->SetUpSensitiveProductionRoot();
 	}
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	protected function tearDown(): void
 	{
 		$this->TearDownSensitiveProductionRoot();
 		parent::tearDown();
 	}
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	private function MakeUpgradeWizard(bool $bWithMarker): WizardController
 	{
 		$oWizard = new WizardController(WizStepInstallOrUpgrade::class);
@@ -65,7 +65,7 @@ class SensitiveConfigSetupDBParametersTest extends ItopTestCase
 		return $oWizard;
 	}
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	public function testDBIsManagedBySensitiveConfigOnlyForThisInstanceWithAnActiveStore(): void
 	{
 		$this->assertFalse(SetupUtils::IsDBManagedBySensitiveConfig(APPROOT), 'No sensitive configuration file');
@@ -76,14 +76,14 @@ class SensitiveConfigSetupDBParametersTest extends ItopTestCase
 		$this->assertFalse(SetupUtils::IsDBManagedBySensitiveConfig(''));
 	}
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	public function testDBIsNotManagedBySensitiveConfigWithAnInvalidLocation(): void
 	{
 		$this->SetInstanceSensitiveConfigPath('relative/path');
 		$this->assertFalse(SetupUtils::IsDBManagedBySensitiveConfig(APPROOT));
 	}
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	public function testGetDBParametersFromSensitiveConfigReadsTheStore(): void
 	{
 		$this->ActivateSensitiveProductionStore();
@@ -92,14 +92,14 @@ class SensitiveConfigSetupDBParametersTest extends ItopTestCase
 		$this->assertSame(['db_server', 'db_user', 'db_pwd', 'db_name', 'db_prefix', 'db_tls_enabled', 'db_tls_ca'], array_keys($aDBParams));
 	}
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	public function testGetDBParametersFromSensitiveConfigRequiresAnActiveStore(): void
 	{
 		$this->expectException(ConfigException::class);
 		SetupUtils::GetDBParametersFromSensitiveConfig();
 	}
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	public function testWizardReadsDBParametersOnTheServerSide(): void
 	{
 		$this->ActivateSensitiveProductionStore();
@@ -108,7 +108,7 @@ class SensitiveConfigSetupDBParametersTest extends ItopTestCase
 		$this->assertSame('WITNESS_DB_PWD', $oWizard->GetParamForConfigArray()['db_pwd']);
 	}
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	public function testWizardMarkerAloneDoesNotChangeTheDBParameters(): void
 	{
 		$oWizard = $this->MakeUpgradeWizard(true);
@@ -116,7 +116,7 @@ class SensitiveConfigSetupDBParametersTest extends ItopTestCase
 		$this->assertSame('BROWSER_PWD', $oWizard->GetParamForConfigArray()['db_pwd']);
 	}
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	public function testWizardWithoutMarkerKeepsTheClassicBehavior(): void
 	{
 		$this->ActivateSensitiveProductionStore();
@@ -125,7 +125,7 @@ class SensitiveConfigSetupDBParametersTest extends ItopTestCase
 		$this->assertSame('BROWSER_PWD', $oWizard->GetParamForConfigArray()['db_pwd']);
 	}
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	public function testInstallerReadsDBParametersOnTheServerSideWhenMarked(): void
 	{
 		$this->ActivateSensitiveProductionStore();
@@ -134,7 +134,7 @@ class SensitiveConfigSetupDBParametersTest extends ItopTestCase
 		$this->assertSame('WITNESS_DB_PWD', $oParams->GetParamForConfigArray()['db_pwd']);
 	}
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	public function testInstallerMarkerRequiresAnActiveStore(): void
 	{
 		$oParams = new PHPParameters();
@@ -143,7 +143,7 @@ class SensitiveConfigSetupDBParametersTest extends ItopTestCase
 		$oParams->GetParamForConfigArray();
 	}
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	public function testInstallerWithoutMarkerKeepsTheGivenDBParameters(): void
 	{
 		$this->ActivateSensitiveProductionStore();
@@ -152,7 +152,7 @@ class SensitiveConfigSetupDBParametersTest extends ItopTestCase
 		$this->assertSame('GIVEN_PWD', $oParams->GetParamForConfigArray()['db_pwd']);
 	}
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	public function testSummaryNeverSendsTheDBParametersToTheBrowser(): void
 	{
 		$this->ActivateSensitiveProductionStore();
@@ -164,7 +164,7 @@ class SensitiveConfigSetupDBParametersTest extends ItopTestCase
 		$this->assertStringNotContainsString('BROWSER', $sJson);
 	}
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	public function testSummaryKeepsTheDBParametersWithoutSensitiveConfig(): void
 	{
 		$oStep = new WizStepSummary($this->MakeUpgradeWizard(false), '');
@@ -173,7 +173,7 @@ class SensitiveConfigSetupDBParametersTest extends ItopTestCase
 		$this->assertArrayNotHasKey(Parameters::DB_FROM_SENSITIVE_CONFIG, $aInstallParams['database']);
 	}
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	public function testUpgradeChoiceKeepsOnlyTheMarkerInTheWizardContext(): void
 	{
 		$this->ActivateSensitiveProductionStore();
@@ -189,7 +189,7 @@ class SensitiveConfigSetupDBParametersTest extends ItopTestCase
 		$this->assertSame('', $oWizard->GetParameter('db_server'));
 	}
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	public function testUpgradeChoiceDoesNotDisplayTheDBParameters(): void
 	{
 		$this->ActivateSensitiveProductionStore();

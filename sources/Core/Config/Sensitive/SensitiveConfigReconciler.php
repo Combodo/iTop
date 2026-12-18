@@ -14,27 +14,23 @@ use Symfony\Component\Yaml\Yaml;
 /**
  * Filesystem-only reconciliation. Plans expose names and fingerprints, never values.
  *
- * @since 3.2.4 N°10293
+ * @since 3.2.5 N°10293
  */
 final class SensitiveConfigReconciler
 {
-	/** @var array<int, array{action: string, key: string, target: string}> @since 3.2.4 N°10293 */
+	/** @var array<int, array{action: string, key: string, target: string}> */
 	private array $aPlan = [];
-	/** @var array<string, array{classic: string, yaml: string}> @since 3.2.4 N°10293 */
+	/** @var array<string, array{classic: string, yaml: string}> */
 	private array $aConflicts = [];
-	/** @var string[] @since 3.2.4 N°10293 */
+	/** @var string[] */
 	private array $aErrors = [];
-	/** @var array<string, mixed> @since 3.2.4 N°10293 */
+	/** @var array<string, mixed> */
 	private array $aYamlValues;
-	/** @var array<string, mixed> @since 3.2.4 N°10293 */
+	/** @var array<string, mixed> */
 	private array $aClassicValues = [];
-	/** @since 3.2.4 N°10293 */
 	private ClassicConfigFile $oClassic;
-	/** @since 3.2.4 N°10293 */
 	private string $sOriginalClassic;
-	/** @since 3.2.4 N°10293 */
 	private ?string $sOriginalYaml;
-	/** @since 3.2.4 N°10293 */
 	private ?string $sOriginalLocal;
 
 	/** @since 3.2.4 N°10293 */
@@ -124,25 +120,24 @@ final class SensitiveConfigReconciler
 		}
 	}
 
-	/** @return array<int, array{action: string, key: string, target: string}> @since 3.2.4 N°10293 */
+	/** @return array<int, array{action: string, key: string, target: string}> */
 	public function GetPlan(): array
 	{
 		return $this->aPlan;
 	}
 
-	/** @return array<string, array{classic: string, yaml: string}> @since 3.2.4 N°10293 */
+	/** @return array<string, array{classic: string, yaml: string}> */
 	public function GetConflicts(): array
 	{
 		return $this->aConflicts;
 	}
 
-	/** @return string[] @since 3.2.4 N°10293 */
+	/** @return string[] */
 	public function GetErrors(): array
 	{
 		return $this->aErrors;
 	}
 
-	/** @since 3.2.4 N°10293 */
 	private function IsTypeCompatible(Config $oDefaults, string $sId, mixed $value): bool
 	{
 		if (in_array($sId, SensitiveParameters::LEGACY_BASELINE, true)) {
@@ -233,7 +228,6 @@ final class SensitiveConfigReconciler
 		return $aBackups;
 	}
 
-	/** @since 3.2.4 N°10293 */
 	private function AssertUnchanged(): void
 	{
 		if (self::ReadFile($this->sConfigFile) !== $this->sOriginalClassic
@@ -243,7 +237,6 @@ final class SensitiveConfigReconciler
 		}
 	}
 
-	/** @since 3.2.4 N°10293 */
 	private static function ReadFile(string $sPath): string
 	{
 		$sContent = @file_get_contents($sPath);
@@ -254,7 +247,6 @@ final class SensitiveConfigReconciler
 		return $sContent;
 	}
 
-	/** @since 3.2.4 N°10293 */
 	private static function WritePrivateFile(string $sPath, string $sContent): void
 	{
 		$iUmask = umask(0077);
@@ -282,7 +274,6 @@ final class SensitiveConfigReconciler
 		}
 	}
 
-	/** @since 3.2.4 N°10293 */
 	private static function ReplaceFile(string $sPath, string $sContent, bool $bPreserveAcl = true): void
 	{
 		if (is_link($sPath)) {
@@ -328,7 +319,6 @@ final class SensitiveConfigReconciler
 	 * Apply file permissions when allowed, otherwise return exact remediation commands.
 	 *
 	 * @return string[] unresolved permission issues
-	 * @since 3.2.4 N°10293
 	 */
 	public function FixPermissions(string $sWebUser): array
 	{
@@ -373,7 +363,7 @@ final class SensitiveConfigReconciler
 		return [];
 	}
 
-	/** @param string[] $aCommand @since 3.2.4 N°10293 */
+	/** @param string[] $aCommand */
 	private static function RunCommand(array $aCommand): void
 	{
 		$oProcess = proc_open($aCommand, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $aPipes);

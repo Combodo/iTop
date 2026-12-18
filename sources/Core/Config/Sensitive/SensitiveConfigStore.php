@@ -20,7 +20,7 @@ use Symfony\Component\Yaml\Yaml;
  * The file is YAML (no code execution), a flat mapping "identifier => value".
  * Error messages NEVER contain any excerpt of the file content.
  *
- * @since 3.2.4 N°10293
+ * @since 3.2.5 N°10293
  */
 final class SensitiveConfigStore
 {
@@ -52,7 +52,6 @@ final class SensitiveConfigStore
 	 * @param string|null $sLocalFile classification overrides file holding the root directory, null for {@see SensitiveParameters::GetDefaultLocalFilePath()}
 	 *
 	 * @throws \ConfigException if the environment name or the root directory is invalid
-	 * @since 3.2.4 N°10293 $sLocalFile
 	 */
 	public static function ForEnvironment(string $sEnv, ?string $sLocalFile = null): self
 	{
@@ -68,7 +67,6 @@ final class SensitiveConfigStore
 	 *
 	 * @return string root directory, with a trailing slash: {@see SensitiveParameters::CONFIG_PATH_KEY} of the .local file, APPCONF by default
 	 * @throws \ConfigException if the root directory is a relative path
-	 * @since 3.2.4 N°10293 $sLocalFile
 	 */
 	public static function GetRootDir(?string $sLocalFile = null): string
 	{
@@ -192,7 +190,6 @@ final class SensitiveConfigStore
 	 * Reads permissions only, never the file content.
 	 *
 	 * @return bool false if the file already exists or cannot be created by the current process
-	 * @since 3.2.4 N°10293
 	 */
 	public function CanBeInitialized(): bool
 	{
@@ -219,7 +216,6 @@ final class SensitiveConfigStore
 	 * @param array<string, mixed> $aValues identifier => value
 	 *
 	 * @throws \ConfigException if the file already exists or cannot be written
-	 * @since 3.2.4 N°10293
 	 */
 	public function Initialize(array $aValues): void
 	{

@@ -101,7 +101,7 @@ class SensitiveParametersTest extends ItopTestCase
 		$this->assertStringNotContainsString('hand.edit', $sContent);
 	}
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	public function testWriteMaterializedFileWithDefaultLocation(): void
 	{
 		// No .local file: the default location is written as well
@@ -112,7 +112,7 @@ class SensitiveParametersTest extends ItopTestCase
 		$this->assertStringContainsString("\nITOP_SENSITIVE_CONFIG_PATH=".rtrim(APPCONF, '/')."\n# Sensitive configuration file: $sStorePath\n", $sContent);
 	}
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	public function testConfigPathInLocalFile(): void
 	{
 		$this->assertNull((new SensitiveParameters($this->GetCoreKeys(), "+my.custom\n"))->GetConfigPath());

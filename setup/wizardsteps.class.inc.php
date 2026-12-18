@@ -222,7 +222,7 @@ class WizStepInstallOrUpgrade extends WizardStep
 		return ['class' => $sNextStep, 'state' => ''];
 	}
 
-	/** @since 3.2.4 N°10293 Database parameters managed by the system administrator are not displayed */
+	/** @since 3.2.5 N°10293 Database parameters managed by the system administrator are not displayed */
 	public function Display(WebPage $oPage)
 	{
 		$sInstallMode = $this->oWizard->GetParameter('install_mode', '');

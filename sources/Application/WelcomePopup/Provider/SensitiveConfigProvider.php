@@ -20,18 +20,17 @@ use utils;
 /**
  * Inform the users allowed to use the configuration editor about the separate administration of sensitive configuration
  *
- * @since 3.2.4 N°10293
+ * @since 3.2.5 N°10293
  */
 class SensitiveConfigProvider extends AbstractWelcomePopupExtension
 {
 	/** Menu of the configuration editor: its access rights may be customized */
 	public const CONFIG_EDITOR_MENU_ID = 'ConfigEditor';
-	public const MESSAGE_ID_ACTIVE = '324_01_SensitiveConfig_AdminOnly';
-	public const MESSAGE_ID_AVAILABLE = '324_02_SensitiveConfigAvailable_AdminOnly';
+	public const MESSAGE_ID_ACTIVE = '325_01_SensitiveConfig_AdminOnly';
+	public const MESSAGE_ID_AVAILABLE = '325_02_SensitiveConfigAvailable_AdminOnly';
 
 	/**
 	 * @inheritDoc
-	 * @since 3.2.4 N°10293
 	 */
 	public function GetMessages(): array
 	{
@@ -76,7 +75,6 @@ class SensitiveConfigProvider extends AbstractWelcomePopupExtension
 
 	/**
 	 * @return bool true if the current user can access the configuration editor, according to the rights of its menu
-	 * @since 3.2.4 N°10293
 	 */
 	protected function IsConfigEditorAllowed(): bool
 	{

@@ -17,12 +17,12 @@ use PHPUnit\Framework\TestCase;
 
 require_once __DIR__.'/SensitiveConfigTestTrait.php';
 
-/** @since 3.2.4 N°10293 */
+/** @since 3.2.5 N°10293 */
 class ConfigSensitiveEditorTest extends TestCase
 {
 	use SensitiveConfigTestTrait;
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	protected function setUp(): void
 	{
 		parent::setUp();
@@ -31,14 +31,14 @@ class ConfigSensitiveEditorTest extends TestCase
 		$this->CreateFixtureDir();
 	}
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	protected function tearDown(): void
 	{
 		$this->RemoveFixtureDir();
 		parent::tearDown();
 	}
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	public function testGetDeclassifiedKeysInSensitiveStoreIncludesCoreAndModuleNamesOnly(): void
 	{
 		$sConfig = $this->WriteConfigFile(['encryption_key' => 'key']);
@@ -51,7 +51,7 @@ class ConfigSensitiveEditorTest extends TestCase
 		$this->assertStringNotContainsString('WITNESS', implode(', ', $oConfig->GetDeclassifiedKeysInSensitiveStore()));
 	}
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	public function testGetDeclassifiedKeysInSensitiveStoreIsEmptyWithoutYaml(): void
 	{
 		$sConfig = $this->WriteConfigFile(['encryption_key' => 'key']);
@@ -59,7 +59,7 @@ class ConfigSensitiveEditorTest extends TestCase
 		$this->assertSame([], (new Config($sConfig, true, $oStore))->GetDeclassifiedKeysInSensitiveStore());
 	}
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	public function testGetDeclassifiedKeysInSensitiveStoreIsEmptyForClassifiedOrAbsentKeys(): void
 	{
 		$sConfig = $this->WriteConfigFile(['encryption_key' => 'key']);
@@ -67,7 +67,7 @@ class ConfigSensitiveEditorTest extends TestCase
 		$this->assertSame([], (new Config($sConfig, true, $oStore))->GetDeclassifiedKeysInSensitiveStore());
 	}
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	public function testReconciliationClearsDeclassifiedNamesAndMakesModuleSettingVisible(): void
 	{
 		$sConfig = $this->WriteConfigFile(['encryption_key' => 'key', 'db_pwd' => 'pwd']);
@@ -84,7 +84,7 @@ class ConfigSensitiveEditorTest extends TestCase
 		$this->assertStringContainsString("'default_pwd' => 'WITNESS_LDAP'", $oConfig->RenderFileContent());
 	}
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	public function testWarningTranslationsContainNamesAndEnvironmentSpecificAction(): void
 	{
 		$oParser = (new ParserFactory())->create(ParserFactory::PREFER_PHP7);

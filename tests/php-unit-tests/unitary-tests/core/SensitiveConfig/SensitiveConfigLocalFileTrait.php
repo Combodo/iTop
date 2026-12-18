@@ -14,14 +14,14 @@ use Combodo\iTop\Core\Config\Sensitive\SensitiveParameters;
  * Tests running the real code paths (setup, CLI) temporarily set it there; the .local file and
  * the generated file (rewritten by the setup) are restored afterwards.
  *
- * @since 3.2.4 N°10293
+ * @since 3.2.5 N°10293
  */
 trait SensitiveConfigLocalFileTrait
 {
 	/** @var array<string, string|false> original content of the instance-wide files, false when absent */
 	private array $aOriginalInstanceSensitiveFiles = [];
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	protected function SetInstanceSensitiveConfigPath(string $sRoot): void
 	{
 		$sFile = SensitiveParameters::GetDefaultLocalFilePath();
@@ -34,7 +34,7 @@ trait SensitiveConfigLocalFileTrait
 		file_put_contents($sFile, ($sKept === '' ? '' : $sKept."\n").SensitiveParameters::CONFIG_PATH_KEY.'='.$sRoot."\n");
 	}
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	protected function RestoreInstanceLocalFile(): void
 	{
 		foreach ($this->aOriginalInstanceSensitiveFiles as $sPath => $sContent) {

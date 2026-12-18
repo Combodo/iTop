@@ -16,7 +16,7 @@ use utils;
  * A removal always wins over an addition.
  * The .local file also holds the root directory of the sensitive store ({@see CONFIG_PATH_KEY}).
  *
- * @since 3.2.4 N°10293
+ * @since 3.2.5 N°10293
  */
 final class SensitiveParameters
 {
@@ -32,7 +32,7 @@ final class SensitiveParameters
 	public const MATERIALIZED_FILE_NAME = 'sensitive.parameters.env';
 	public const ID_PATTERN = '/^[A-Za-z0-9_][A-Za-z0-9_.\-]*$/';
 	public const MATERIALIZED_HEADER = '# GENERATED FILE - DO NOT EDIT - overrides go to '.self::LOCAL_FILE_NAME;
-	/** @since 3.2.4 N°10293 Root directory of the sensitive store, only read from the .local file, as "ITOP_SENSITIVE_CONFIG_PATH=/absolute/path" */
+	/** Root directory of the sensitive store, only read from the .local file, as "ITOP_SENSITIVE_CONFIG_PATH=/absolute/path" */
 	public const CONFIG_PATH_KEY = 'ITOP_SENSITIVE_CONFIG_PATH';
 
 	/** @var string[] */
@@ -43,7 +43,6 @@ final class SensitiveParameters
 	private array $aRemoved = [];
 	/** @var array<int, string> line number => raw line */
 	private array $aInvalidLines = [];
-	/** @since 3.2.4 N°10293 */
 	private ?string $sConfigPath = null;
 
 	/**
@@ -146,7 +145,6 @@ final class SensitiveParameters
 
 	/**
 	 * @return string|null root directory of the sensitive store as written in the .local file, null if not defined there
-	 * @since 3.2.4 N°10293
 	 */
 	public function GetConfigPath(): ?string
 	{
@@ -163,8 +161,6 @@ final class SensitiveParameters
 	 * whether or not it is set in the .local file, then the baseline list of sensitive parameters.
 	 *
 	 * @param string|null $sStorePath sensitive store of the environment being set up (<root>/<environment>/<file>)
-	 *
-	 * @since 3.2.4 N°10293 $sStorePath
 	 */
 	public function WriteMaterializedFile(string $sPath, ?string $sStorePath = null): bool
 	{

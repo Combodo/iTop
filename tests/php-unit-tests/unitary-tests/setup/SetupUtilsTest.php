@@ -159,7 +159,7 @@ class SetupUtilsTest extends ItopTestCase
 	/**
 	 * @param callable(string $sRoot): void $fnTest
 	 *
-	 * @since 3.2.4 N°10293
+	 * @since 3.2.5 N°10293
 	 */
 	private function RunWithSensitiveConfigRoot(callable $fnTest): void
 	{
@@ -187,7 +187,7 @@ class SetupUtilsTest extends ItopTestCase
 		}
 	}
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	public function testCheckSensitiveConfigStoreIsInfoWhenTheFileCanBeCreated(): void
 	{
 		$this->RunWithSensitiveConfigRoot(function (string $sRoot): void {
@@ -201,7 +201,7 @@ class SetupUtilsTest extends ItopTestCase
 		});
 	}
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	public function testCheckSensitiveConfigStoreIsInfoWhenTheFileExists(): void
 	{
 		$this->RunWithSensitiveConfigRoot(function (string $sRoot): void {
@@ -234,7 +234,7 @@ class SetupUtilsTest extends ItopTestCase
 		});
 	}
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	public function testCheckSensitiveConfigStoreIsWarningWhenTheLocationIsInvalid(): void
 	{
 		$this->RunWithSensitiveConfigRoot(function (string $sRoot): void {

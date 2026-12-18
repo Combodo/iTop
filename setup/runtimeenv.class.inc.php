@@ -332,7 +332,7 @@ class RunTimeEnvironment
 	 * To be called before writing the config file.
 	 *
 	 * @throws \ConfigException
-	 * @since 3.2.4 N°10293
+	 * @since 3.2.5 N°10293
 	 */
 	public function PrepareSensitiveConfigStore(Config $oConfig): void
 	{
@@ -359,7 +359,7 @@ class RunTimeEnvironment
 	 * Existing installations and environment rebuilds must not call this method.
 	 *
 	 * @throws \ConfigException
-	 * @since 3.2.4 N°10293
+	 * @since 3.2.5 N°10293
 	 */
 	public function InitializeSensitiveConfigStoreForInstallation(Config $oConfig): void
 	{
@@ -378,7 +378,7 @@ class RunTimeEnvironment
 	 * Automatically called only for new installations, never for upgrades or environment rebuilds.
 	 * On failure, the store remains inactive and a warning is logged; the caller decides whether to abort.
 	 *
-	 * @since 3.2.4 N°10293
+	 * @since 3.2.5 N°10293
 	 */
 	protected function InitializeSensitiveConfigStore(Config $oConfig, SensitiveConfigStore $oSensitiveStore): void
 	{

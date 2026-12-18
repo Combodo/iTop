@@ -1899,6 +1899,8 @@ class Config
 	 * @param bool $bCanOverride whether the written to file value can still be the non evaluated version on must be the literal
 	 *
 	 * @throws \CoreException
+	 * @throws \ConfigException if the parameter is managed in the sensitive configuration file and the value differs
+	 * @since 3.2.5 N°10293 sensitive parameters
 	 */
 	public function Set($sPropCode, $value, $sSourceDesc = 'unknown', $bCanOverride = false)
 	{
@@ -1927,6 +1929,7 @@ class Config
 
 	/**
 	 * @throws \CoreException
+	 * @since 3.2.5 N°10293
 	 */
 	protected static function CastSettingValue(string $sPropCode, string $sType, $value)
 	{
@@ -2064,9 +2067,11 @@ class Config
 	 *
 	 * @param string|null $sConfigFile
 	 * @param bool $bLoadConfig
+	 * @param \Combodo\iTop\Core\Config\Sensitive\SensitiveConfigStore|null $oSensitiveStore sensitive configuration file to use instead of the one of the environment of the config file
 	 *
 	 * @throws \ConfigException
 	 * @throws \CoreException
+	 * @since 3.2.5 N°10293 $oSensitiveStore
 	 */
 	public function __construct($sConfigFile = null, $bLoadConfig = true, ?SensitiveConfigStore $oSensitiveStore = null)
 	{
@@ -2365,6 +2370,7 @@ class Config
 	 * Hook allowing to resolve the sensitive store bound to a config file
 	 *
 	 * @throws \ConfigException
+	 * @since 3.2.5 N°10293
 	 */
 	protected function ResolveSensitiveStoreForFile(?string $sConfigFile): ?SensitiveConfigStore
 	{
@@ -2391,7 +2397,7 @@ class Config
 	 * but the write guard becomes active and {@see WriteToFile()} checks the values against the store.
 	 *
 	 * @throws \ConfigException
-	 * @since 3.2.4 N°10293
+	 * @since 3.2.5 N°10293
 	 */
 	public function BindSensitiveConfigStore(SensitiveConfigStore $oStore): void
 	{
@@ -2399,13 +2405,13 @@ class Config
 		$this->bSensitiveGuardEnabled = true;
 	}
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	public function GetSensitiveConfigStore(): ?SensitiveConfigStore
 	{
 		return $this->oSensitiveStore;
 	}
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	public function IsSensitiveStoreActive(): bool
 	{
 		return $this->bSensitiveStoreActive;
@@ -2413,7 +2419,7 @@ class Config
 
 	/**
 	 * @return string[] keys of $m_aSettings flagged as sensitive in the code
-	 * @since 3.2.4 N°10293
+	 * @since 3.2.5 N°10293
 	 */
 	public function GetCoreSensitiveKeys(): array
 	{
@@ -2424,7 +2430,7 @@ class Config
 	 * @param string $sId core key, legacy key or "<module>.<property>"
 	 *
 	 * @return bool true if the store is active and the parameter belongs to the effective sensitive set
-	 * @since 3.2.4 N°10293
+	 * @since 3.2.5 N°10293
 	 */
 	public function IsSensitive(string $sId): bool
 	{
@@ -2433,14 +2439,14 @@ class Config
 
 	/**
 	 * @return string[] effective sensitive set (names only), empty when the store is inactive
-	 * @since 3.2.4 N°10293
+	 * @since 3.2.5 N°10293
 	 */
 	public function GetSensitiveKeys(): array
 	{
 		return $this->bSensitiveStoreActive ? $this->oSensitiveParameters->GetEffective() : [];
 	}
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	public function GetSensitiveParameters(): ?SensitiveParameters
 	{
 		return $this->oSensitiveParameters;
@@ -2448,7 +2454,7 @@ class Config
 
 	/**
 	 * @return string[] sensitive keys present in the loaded config file (their values were ignored)
-	 * @since 3.2.4 N°10293
+	 * @since 3.2.5 N°10293
 	 */
 	public function GetShadowedSensitiveKeys(): array
 	{
@@ -2457,7 +2463,7 @@ class Config
 
 	/**
 	 * @return string[] names of declassified parameters still present in the sensitive store
-	 * @since 3.2.4 N°10293
+	 * @since 3.2.5 N°10293
 	 */
 	public function GetDeclassifiedKeysInSensitiveStore(): array
 	{
@@ -2476,7 +2482,7 @@ class Config
 	 *
 	 * @return array<string, mixed> identifier => value
 	 * @throws \ConfigException if a value is computed by a PHP expression in the config file: it cannot be moved without evaluating it
-	 * @since 3.2.4 N°10293
+	 * @since 3.2.5 N°10293
 	 */
 	public function GetSensitiveValuesForStore(array $aIds): array
 	{
@@ -2616,6 +2622,10 @@ class Config
 		return $ret;
 	}
 
+	/**
+	 * @throws \ConfigException if the setting is managed in the sensitive configuration file and the value differs
+	 * @since 3.2.5 N°10293 sensitive parameters
+	 */
 	public function SetModuleSetting($sModule, $sProperty, $value)
 	{
 		$sId = $sModule.'.'.$sProperty;
@@ -2883,6 +2893,10 @@ class Config
 		$this->Set('ext_auth_variable', $sExtAuthVariable);
 	}
 
+	/**
+	 * @throws \ConfigException if the key is managed in the sensitive configuration file and differs
+	 * @since 3.2.5 N°10293 sensitive parameters
+	 */
 	public function SetEncryptionKey($sKey)
 	{
 		if ($this->IsSensitiveGuarded('encryption_key')) {
@@ -2922,6 +2936,7 @@ class Config
 	 * Render the configuration as an associative array
 	 *
 	 * @return array
+	 * @since 3.2.5 N°10293 the parameters managed in the sensitive configuration file are not part of the result
 	 */
 	public function ToArray()
 	{
@@ -2974,6 +2989,7 @@ class Config
 	 * By default write to the same file that was specified when constructing the object
 	 *
 	 * @since 3.2.3-2 3.2.4 3.3.0 N°9728
+	 * @since 3.2.5 N°10293 the parameters managed in the sensitive configuration file are not written
 	 *
 	 * @param string $sFileName string Name of the file to write to (emtpy to write to the same file)
 	 *
@@ -3006,7 +3022,7 @@ class Config
 	 * Sensitive parameters (N°10293) are never part of the output.
 	 *
 	 * @throws \ConfigException
-	 * @since 3.2.4 N°10293
+	 * @since 3.2.5 N°10293
 	 */
 	public function RenderFileContent(): string
 	{

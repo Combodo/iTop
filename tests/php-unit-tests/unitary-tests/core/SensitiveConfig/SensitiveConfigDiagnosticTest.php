@@ -162,7 +162,7 @@ class SensitiveConfigDiagnosticTest extends ItopTestCase
 		$this->assertStringNotContainsString('WITNESS', $sOutput);
 	}
 
-	/** @since 3.2.4 N°10293 */
+	/** @since 3.2.5 N°10293 */
 	public function testCliIsReadOnlyAndExitCodes(): void
 	{
 		$sScript = APPROOT.'setup/validate-sensitive-config.php';

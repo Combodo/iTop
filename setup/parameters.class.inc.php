@@ -6,7 +6,7 @@ class InvalidParameterException extends Exception
 
 abstract class Parameters
 {
-	/** @since 3.2.4 N°10293 Marker of the database parameters managed by the system administrator, read on the server side */
+	/** @since 3.2.5 N°10293 Marker of the database parameters managed by the system administrator, read on the server side */
 	public const DB_FROM_SENSITIVE_CONFIG = 'db_from_sensitive_config';
 
 	public $aData = null;
@@ -26,7 +26,7 @@ abstract class Parameters
 
 	/**
 	 * @return array Allow to update config using {@see Config::UpdateFromParams()}
-	 * @since 3.2.4 N°10293 Database parameters managed by the system administrator are read on the server side
+	 * @since 3.2.5 N°10293 Database parameters managed by the system administrator are read on the server side
 	 */
 	public function GetParamForConfigArray()
 	{
