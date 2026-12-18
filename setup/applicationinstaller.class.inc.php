@@ -17,6 +17,8 @@
 //   You should have received a copy of the GNU Affero General Public License
 //   along with iTop. If not, see <http://www.gnu.org/licenses/>
 
+use Combodo\iTop\Core\Config\Sensitive\SensitiveConfigAdminNotifier;
+use Combodo\iTop\Core\Config\Sensitive\SensitiveConfigStore;
 use Combodo\iTop\Core\Config\Sensitive\SensitiveParameters;
 
 require_once(APPROOT.'setup/parameters.class.inc.php');
@@ -966,7 +968,7 @@ class ApplicationInstaller
 	 * @param array $aParamValues parameters array used to create config file using {@see Config::UpdateFromParams}
 	 *
 	 * @param null $sInstallComment
-	 * @param array{path?: string} $aSensitiveConfigParams location of the sensitive configuration file (empty for the default one)
+	 * @param array{path?: string, admin_emails?: string} $aSensitiveConfigParams location of the sensitive configuration file (empty for the default one) and administrator emails
 	 *
 	 * @throws \ConfigException
 	 * @throws \CoreException
@@ -1049,9 +1051,12 @@ class ApplicationInstaller
 		@chmod($sConfigDir, 0770); // RWX for owner and group, nothing for others
 
 		// N°10293: the sensitive configuration file is created for a new installation and for an upgrade that does not have it yet
+		$bStoreCreated = false;
+		$aAdminEmails = [];
 		if (SetupUtils::IsSensitiveConfigStoreMissing($sSensitiveEnvironment)) {
 			$aSensitiveErrors = SetupUtils::ValidateSensitiveConfigParameters(
 				(string)($aSensitiveConfigParams['path'] ?? ''),
+				(string)($aSensitiveConfigParams['admin_emails'] ?? ''),
 				$sSensitiveEnvironment
 			);
 			if ($aSensitiveErrors !== []) {
@@ -1062,10 +1067,11 @@ class ApplicationInstaller
 			if ($sSensitivePath === rtrim(APPCONF, '/\\')) {
 				$sSensitivePath = '';
 			}
-			if ($sSensitivePath !== '') {
-				SensitiveParameters::WriteLocalFile($sSensitivePath);
+			$aAdminEmails = SensitiveParameters::ParseEmailList((string)($aSensitiveConfigParams['admin_emails'] ?? ''))['valid'];
+			if (($sSensitivePath !== '') || ($aAdminEmails !== [])) {
+				SensitiveParameters::WriteLocalFile(($sSensitivePath === '') ? null : $sSensitivePath, array_values($aAdminEmails));
 			}
-			$oProductionEnv->EnsureSensitiveConfigStore($oConfig);
+			$bStoreCreated = $oProductionEnv->EnsureSensitiveConfigStore($oConfig);
 		}
 		$oProductionEnv->PrepareSensitiveConfigStore($oConfig);
 
@@ -1077,6 +1083,38 @@ class ApplicationInstaller
 		// Ready to go !!
 		require_once(APPROOT.'core/dict.class.inc.php');
 		MetaModel::ResetAllCaches();
+
+		if ($bStoreCreated && ($aAdminEmails !== [])) {
+			self::NotifySensitiveConfigAdministrators($oConfig, $sSensitiveEnvironment, $aAdminEmails);
+		}
+	}
+
+	/**
+	 * Send the instructions about the sensitive configuration file to the system administrator.
+	 * A failure is logged and never makes the setup fail.
+	 *
+	 * @param string[] $aAdminEmails
+	 *
+	 * @since 3.2.5 N°10293
+	 */
+	protected static function NotifySensitiveConfigAdministrators(Config $oConfig, string $sEnvironment, array $aAdminEmails): void
+	{
+		try {
+			$oStore = SensitiveConfigStore::ForEnvironment($sEnvironment);
+			$aIssues = SensitiveConfigAdminNotifier::Notify(
+				$aAdminEmails,
+				$oStore->GetPath(),
+				$oStore->GetLocalFilePath(),
+				SensitiveParameters::FromLocalFile($oConfig->GetCoreSensitiveKeys(), $oStore->GetLocalFilePath())->GetEffective()
+			);
+			if ($aIssues === []) {
+				SetupLog::Info('Instructions about the sensitive configuration file sent to the system administrator');
+			} else {
+				SetupLog::Warning('Instructions about the sensitive configuration file could not be sent: '.implode(' ', $aIssues));
+			}
+		} catch (Throwable $e) {
+			SetupLog::Warning('Instructions about the sensitive configuration file could not be sent: '.$e->getMessage());
+		}
 	}
 }
 

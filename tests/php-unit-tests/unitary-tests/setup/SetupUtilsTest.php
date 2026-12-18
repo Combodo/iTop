@@ -231,9 +231,14 @@ class SetupUtilsTest extends ItopTestCase
 	public function testValidateSensitiveConfigParameters(): void
 	{
 		$this->RunWithSensitiveConfigRoot(function (string $sRoot): void {
-			$this->assertSame([], SetupUtils::ValidateSensitiveConfigParameters($sRoot, 'test_env'));
-			$this->assertSame([], SetupUtils::ValidateSensitiveConfigParameters($sRoot.'/not/created/yet', 'test_env'));
-			$this->assertCount(1, SetupUtils::ValidateSensitiveConfigParameters('relative/path', 'test_env'));
+			$this->assertSame([], SetupUtils::ValidateSensitiveConfigParameters($sRoot, 'admin@example.com, root@example.com', 'test_env'));
+			$this->assertSame([], SetupUtils::ValidateSensitiveConfigParameters($sRoot.'/not/created/yet', '', 'test_env'));
+			$this->assertCount(1, SetupUtils::ValidateSensitiveConfigParameters('relative/path', '', 'test_env'));
+
+			$aErrors = SetupUtils::ValidateSensitiveConfigParameters($sRoot, 'admin@example.com, not-an-email', 'test_env');
+			$this->assertCount(1, $aErrors);
+			$this->assertStringContainsString('not-an-email', $aErrors[0]);
+			$this->assertStringNotContainsString('admin@example.com', $aErrors[0]);
 		});
 	}
 
@@ -245,7 +250,7 @@ class SetupUtilsTest extends ItopTestCase
 			if (is_writable($sRoot)) {
 				$this->markTestSkipped('Permissions are not enforced (root, Windows)');
 			}
-			$aErrors = SetupUtils::ValidateSensitiveConfigParameters($sRoot, 'test_env');
+			$aErrors = SetupUtils::ValidateSensitiveConfigParameters($sRoot, '', 'test_env');
 			$this->assertCount(1, $aErrors);
 			$this->assertStringContainsString($sRoot.'/test_env/'.SensitiveConfigStore::FILE_NAME, $aErrors[0]);
 		});

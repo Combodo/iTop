@@ -14,6 +14,8 @@ Dict::Add('TR TR', 'Turkish', 'Türkçe', $aEntries = [
 	'Setup:SensitiveConfig:Path:NotAbsolute' => 'The location of the sensitive parameters file must be an absolute path.~~',
 	'Setup:SensitiveConfig:Path:NotReadable' => 'The sensitive parameters file <b>%1$s</b> exists but cannot be read by the web server user.~~',
 	'Setup:SensitiveConfig:Path:NotWritable' => 'The sensitive parameters file <b>%1$s</b> cannot be created: the web server user has no write access to its directory.~~',
+	'Setup:SensitiveConfig:Email:Label' => 'System administrator email(s) (optional, comma separated):~~',
+	'Setup:SensitiveConfig:Email:Invalid' => 'Invalid email address: %1$s.~~',
 	'Setup:SensitiveConfig:Modal:Title' => 'Sensitive parameters~~',
 	'Setup:SensitiveConfig:Modal:Intro' => 'The values of the following parameters are stored in a separate file managed by the system administrator (module parameters apply only when the module is installed):~~',
 	'Setup:SensitiveConfig:Modal:Documentation' => 'Read the documentation~~',
@@ -23,6 +25,15 @@ Dict::Add('TR TR', 'Turkish', 'Türkçe', $aEntries = [
 	'Setup:SensitiveConfig:Check:WillBeAdded' => 'The following sensitive parameters are only defined in the configuration file: <code>%2$s</code>. The setup will add them to the sensitive parameters file <b>%1$s</b>.~~',
 	'Setup:SensitiveConfig:Check:InvalidLocation' => 'Invalid location of the sensitive configuration file: %1$s.~~',
 	'Setup:SensitiveConfig:DBParameters' => 'The database parameters are read on the server from the existing configuration and will be moved to the sensitive parameters file, which is managed by the system administrator. They are not displayed.~~',
+	'Setup:SensitiveConfig:Mail:Subject' => '%1$s: instructions about the sensitive parameters file~~',
+	'Setup:SensitiveConfig:Mail:Body' => 'Hello,'."\n\n"
+		.'The setup of %1$s has just moved the sensitive parameters of the application (database password, encryption key, ...) to a separate file. This file is under the responsibility of the system administrator.'."\n\n"
+		.'Sensitive parameters file: %2$s'."\n"
+		.'File defining its location: %3$s'."\n"
+		.'Parameters concerned: %4$s'."\n\n"
+		.'Please make sure that this file is backed up and protected, and that the web server user can read it. Suggested commands:'."\n"
+		.'%5$s'."\n\n"
+		.'Documentation: %6$s~~',
 ]);
 
 return $aEntries;

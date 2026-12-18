@@ -127,4 +127,38 @@ class SensitiveParametersTest extends ItopTestCase
 		// Only this key is accepted as an assignment
 		$this->assertSame([1 => 'OTHER_VAR=/etc/itop'], (new SensitiveParameters($this->GetCoreKeys(), "OTHER_VAR=/etc/itop\n"))->GetInvalidLines());
 	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testParseEmailList(): void
+	{
+		$aResult = SensitiveParameters::ParseEmailList("a@example.com, b@example.com;c@example.com\nbad@ a@example.com");
+		$this->assertSame(['a@example.com', 'b@example.com', 'c@example.com'], array_values($aResult['valid']));
+		$this->assertSame(['bad@'], array_values($aResult['invalid']));
+		$this->assertSame(['valid' => [], 'invalid' => []], SensitiveParameters::ParseEmailList('  '));
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testWriteLocalFileKeepsTheOtherLinesAndReplacesItsKeys(): void
+	{
+		$sFile = $this->sFixtureDir.'/sensitive.parameters.env.local';
+		file_put_contents($sFile, "+my.custom\nITOP_SENSITIVE_CONFIG_PATH=/old\nITOP_SENSITIVE_ADMIN_EMAIL=old@example.com\n-db_pwd\n");
+
+		SensitiveParameters::WriteLocalFile('/etc/itop', ['a@example.com', 'b@example.com'], $sFile);
+
+		$oParameters = SensitiveParameters::FromLocalFile($this->GetCoreKeys(), $sFile);
+		$this->assertSame('/etc/itop', $oParameters->GetConfigPath());
+		$this->assertSame(['a@example.com', 'b@example.com'], $oParameters->GetAdminEmails());
+		$this->assertSame(['my.custom'], $oParameters->GetAdded());
+		$this->assertSame(['db_pwd'], $oParameters->GetRemoved());
+		$this->assertSame([], $oParameters->GetInvalidLines());
+		$this->assertStringNotContainsString('/old', file_get_contents($sFile));
+
+		// The default location is not recorded
+		SensitiveParameters::WriteLocalFile(null, [], $sFile);
+		$oParameters = SensitiveParameters::FromLocalFile($this->GetCoreKeys(), $sFile);
+		$this->assertNull($oParameters->GetConfigPath());
+		$this->assertSame([], $oParameters->GetAdminEmails());
+		$this->assertSame(['my.custom'], $oParameters->GetAdded());
+	}
+
 }

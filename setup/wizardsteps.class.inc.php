@@ -1001,7 +1001,8 @@ abstract class AbstractWizStepMiscParams extends WizardStep
 		$this->SaveSensitiveConfigParameters();
 
 		return SetupUtils::ValidateSensitiveConfigParameters(
-			$this->oWizard->GetParameter('sensitive_config_path', '')
+			$this->oWizard->GetParameter('sensitive_config_path', ''),
+			$this->oWizard->GetParameter('sensitive_admin_emails', '')
 		) === [];
 	}
 
@@ -1009,6 +1010,7 @@ abstract class AbstractWizStepMiscParams extends WizardStep
 	final protected function SaveSensitiveConfigParameters(): void
 	{
 		$this->oWizard->SaveParameter('sensitive_config_path', '');
+		$this->oWizard->SaveParameter('sensitive_admin_emails', '');
 	}
 
 	/**
@@ -1024,6 +1026,7 @@ abstract class AbstractWizStepMiscParams extends WizardStep
 		SetupUtils::DisplaySensitiveConfigSection(
 			$oPage,
 			$this->oWizard->GetParameter('sensitive_config_path', ''),
+			$this->oWizard->GetParameter('sensitive_admin_emails', ''),
 			$this->oWizard->IsDBManagedBySensitiveConfig()
 		);
 	}
@@ -2395,6 +2398,7 @@ JS
 			'mysql_bindir' => $this->oWizard->GetParameter('mysql_bindir'),
 			'sensitive_config' => [
 				'path' => $this->oWizard->GetParameter('sensitive_config_path', ''),
+				'admin_emails' => $this->oWizard->GetParameter('sensitive_admin_emails', ''),
 			],
 		];
 

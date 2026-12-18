@@ -9,12 +9,15 @@ namespace Combodo\iTop\Test\UnitTest\Setup;
 
 use Combodo\iTop\Test\UnitTest\ItopTestCase;
 use Config;
+use Dict;
 use Parameters;
 use PHPParameters;
 use SetupPage;
 use SetupUtils;
 use WizardController;
+use WizStepInstallMiscParams;
 use WizStepInstallOrUpgrade;
+use WizStepUpgradeMiscParams;
 use WizStepSummary;
 
 require_once __DIR__.'/SensitiveConfigProductionStoreTrait.php';
@@ -209,5 +212,97 @@ class SensitiveConfigSetupDBParametersTest extends ItopTestCase
 		$this->assertStringNotContainsString('id="db_pwd"', $sHtml);
 		$this->assertStringNotContainsString('id="db_server"', $sHtml);
 		$this->assertStringNotContainsString('WITNESS', $sHtml);
+	}
+
+	/**
+	 * @since 3.2.5 N°10293
+	 * @return string HTML added to the page by the step
+	 */
+	private function DisplayStep(\WizardStep $oStep): string
+	{
+		$sHtml = '';
+		$oPage = $this->getMockBuilder(SetupPage::class)->disableOriginalConstructor()->onlyMethods(['add', 'p', 'AddUiBlock', 'add_ready_script', 'add_script'])->getMock();
+		foreach (['add', 'p', 'add_ready_script'] as $sMethod) {
+			$oPage->method($sMethod)->willReturnCallback(function ($sContent) use (&$sHtml) {
+				$sHtml .= $sContent;
+				return null;
+			});
+		}
+		$oStep->Display($oPage);
+
+		return $sHtml;
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testUpgradeMiscParamsDisplaysTheSensitiveSectionWhenTheFileIsMissing(): void
+	{
+		$sHtml = $this->DisplayStep(new WizStepUpgradeMiscParams($this->MakeUpgradeWizard(true), ''));
+		$this->assertStringContainsString('id="sensitive_config"', $sHtml);
+		$this->assertStringContainsString('name="sensitive_config_path"', $sHtml);
+		$this->assertStringContainsString('name="sensitive_admin_emails"', $sHtml);
+		$this->assertStringContainsString('<dialog id="sensitive_config_modal"', $sHtml);
+		$iSection = strpos($sHtml, 'id="sensitive_config"');
+		$iDBMessage = strpos($sHtml, Dict::S('Setup:SensitiveConfig:DBParameters'));
+		$this->assertNotFalse($iDBMessage, 'The database message is displayed');
+		$this->assertGreaterThan($iSection, $iDBMessage, 'The database message is inside the section');
+		$this->assertLessThan(strpos($sHtml, '</fieldset>', $iSection), $iDBMessage);
+		$this->assertStringContainsString('<code>db_pwd</code>', $sHtml);
+		$this->assertStringNotContainsString('id="db_pwd"', $sHtml);
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testInstallMiscParamsDisplaysTheSensitiveSectionAfterTheSampleData(): void
+	{
+		$oWizard = new WizardController(WizStepInstallOrUpgrade::class);
+		$oWizard->SetParameter('install_mode', 'install');
+		$sHtml = $this->DisplayStep(new WizStepInstallMiscParams($oWizard, ''));
+		$iSampleData = strpos($sHtml, 'name="sample_data"');
+		$iSection = strpos($sHtml, 'id="sensitive_config"');
+		$this->assertNotFalse($iSection);
+		$this->assertGreaterThan($iSampleData, $iSection);
+		$this->assertStringNotContainsString(Dict::S('Setup:SensitiveConfig:DBParameters'), $sHtml, 'Only relevant to an upgrade');
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testMiscParamsDoNotDisplayTheSensitiveSectionOnceTheFileExists(): void
+	{
+		$this->ActivateSensitiveProductionStore();
+		$this->assertStringNotContainsString('id="sensitive_config"', $this->DisplayStep(new WizStepUpgradeMiscParams($this->MakeUpgradeWizard(true), '')));
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testUpgradeChoiceNoLongerDisplaysTheSensitiveSection(): void
+	{
+		$sHtml = '';
+		$oPage = $this->getMockBuilder(SetupPage::class)->disableOriginalConstructor()->onlyMethods(['add', 'p', 'AddUiBlock', 'add_ready_script'])->getMock();
+		foreach (['add', 'p', 'add_ready_script'] as $sMethod) {
+			$oPage->method($sMethod)->willReturnCallback(function ($sContent) use (&$sHtml) {
+				$sHtml .= $sContent;
+				return null;
+			});
+		}
+		(new WizStepInstallOrUpgrade(new WizardController(WizStepInstallOrUpgrade::class), ''))->Display($oPage);
+		$this->assertStringNotContainsString('id="sensitive_config"', $sHtml);
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testMiscParamsBlockAnInvalidSensitiveConfigLocationOnlyWhileTheFileIsMissing(): void
+	{
+		$oWizard = new WizardController(WizStepInstallOrUpgrade::class);
+		$_REQUEST = ['sensitive_config_path' => 'relative/path', 'sensitive_admin_emails' => ''];
+		try {
+			$this->assertFalse((new WizStepInstallMiscParams($oWizard, ''))->ValidateParams());
+			$_REQUEST = ['sensitive_config_path' => '', 'sensitive_admin_emails' => 'not-an-email'];
+			$this->assertFalse((new WizStepUpgradeMiscParams($oWizard, ''))->ValidateParams());
+			$_REQUEST = ['sensitive_config_path' => '', 'sensitive_admin_emails' => 'admin@example.com'];
+			$this->assertTrue((new WizStepInstallMiscParams($oWizard, ''))->ValidateParams());
+			$this->assertSame('admin@example.com', $oWizard->GetParameter('sensitive_admin_emails'));
+
+			$this->ActivateSensitiveProductionStore();
+			$_REQUEST = ['sensitive_config_path' => 'relative/path'];
+			$this->assertTrue((new WizStepInstallMiscParams($oWizard, ''))->ValidateParams(), 'Not checked once the file exists');
+		} finally {
+			$_REQUEST = [];
+		}
 	}
 }
