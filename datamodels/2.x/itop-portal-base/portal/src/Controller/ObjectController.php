@@ -399,7 +399,7 @@ class ObjectController extends BrickController
 	/**
 	 * Creates an cmdbAbstractObject of a class determined by the method encoded in $sEncodedMethodName.
 	 * This method use an origin DBObject in order to determine the created cmdbAbstractObject.
-	 * The factory must be a public static method carrying the PortalObjectFactory attribute and the origin object must be readable in the portal.
+	 * The factory must be a public static method carrying the PortalObjectFactory attribute, the origin object must be readable in the portal and the target object class must be creatable in the portal.
 	 * Factory calls do not require a brick.
 	 *
 	 * @param \Symfony\Component\HttpFoundation\Request $oRequest
@@ -446,10 +446,16 @@ class ObjectController extends BrickController
 			throw new HttpException(Response::HTTP_INTERNAL_SERVER_ERROR, Dict::S('UI:FatalErrorMessage'));
 		}
 
+		$sTargetClass = get_class($oTargetObject);
+		if (!$this->oSecurityHelper->IsActionAllowed(UR_ACTION_CREATE, $sTargetClass)) {
+			IssueLog::Warning(__METHOD__.' : Target class '.$sTargetClass.' is not available for object creation.', LogChannels::SECURITY);
+			throw new HttpException(Response::HTTP_NOT_FOUND, Dict::S('UI:ObjectDoesNotExist'));
+		}
+
 		// Preparing redirection
 		// - Route
 		$aRouteParams = [
-			'sObjectClass' => get_class($oTargetObject),
+			'sObjectClass' => $sTargetClass,
 		];
 
 		return $this->ForwardToRoute('p_object_create', $aRouteParams, $oRequest->query->all());

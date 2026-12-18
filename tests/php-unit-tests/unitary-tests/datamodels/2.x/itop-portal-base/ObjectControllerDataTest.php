@@ -47,10 +47,14 @@ class ObjectControllerDataTest extends ItopDataTestCase
 		$sMethodName = self::class.'::CreateTargetFromOrigin';
 		$oHelper = $this->createMock(SecurityHelper::class);
 		$oHelper->expects($this->once())->method('IsFactoryMethodAllowed')->with($sMethodName)->willReturn(true);
-		$oHelper->expects($this->once())
+		$aCheckedActions = [];
+		$oHelper->expects($this->exactly(2))
 			->method('IsActionAllowed')
-			->with(UR_ACTION_READ, 'Person', $oOriginObject->GetKey())
-			->willReturn(true);
+			->willReturnCallback(static function ($sAction, $sClass, $sId = null) use (&$aCheckedActions) {
+				$aCheckedActions[] = [$sAction, $sClass, $sId];
+
+				return true;
+			});
 		$oScopeHelper = $this->createMock(ScopeValidatorHelper::class);
 		$oScopeHelper->expects($this->once())
 			->method('IsAllDataAllowedForScope')
@@ -68,6 +72,29 @@ class ObjectControllerDataTest extends ItopDataTestCase
 			$oResponse,
 			$oController->CreateFromFactoryAction($oRequest, 'Person', $oOriginObject->GetKey(), base64_encode($sMethodName))
 		);
+		$this->assertSame(
+			[[UR_ACTION_READ, 'Person', $oOriginObject->GetKey()], [UR_ACTION_CREATE, 'UserRequest', null]],
+			$aCheckedActions
+		);
+	}
+
+	public function testCreateFromFactoryActionRequiresTargetCreation(): void
+	{
+		$oOriginObject = $this->CreatePerson(1);
+		$oHelper = $this->createMock(SecurityHelper::class);
+		$oHelper->method('IsFactoryMethodAllowed')->willReturn(true);
+		$oHelper->method('IsActionAllowed')->willReturnCallback(static fn ($sAction) => $sAction === UR_ACTION_READ);
+		$oScopeHelper = $this->createMock(ScopeValidatorHelper::class);
+		$oScopeHelper->method('IsAllDataAllowedForScope')->willReturn(false);
+		$oController = $this->CreateController($oHelper, $oScopeHelper);
+		$oController->expects($this->never())->method('ForwardToRoute');
+
+		try {
+			$oController->CreateFromFactoryAction(new Request(), 'Person', $oOriginObject->GetKey(), base64_encode(self::class.'::CreateTargetFromOrigin'));
+			$this->fail('A factory must not be used to create an object the user is not allowed to create.');
+		} catch (HttpException $oException) {
+			$this->assertSame(Response::HTTP_NOT_FOUND, $oException->getStatusCode());
+		}
 	}
 
 	public static function GetScopeOptionsForOriginOutsideAllowedOrganizations(): array
