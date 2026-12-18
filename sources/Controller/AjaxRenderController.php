@@ -610,16 +610,16 @@ class AjaxRenderController
 			$aFunctions = [];
 			$sFctVar = '_itop_count_';
 			if (isset($aExtraParams['aggregation_function']) && utils::IsNotNullOrEmptyString($aExtraParams['aggregation_function'])) {
-				// Reject an unsupported function even when no attribute is provided (it would otherwise be silently ignored), for example 'median' would fallback on 'count' otherwise
-				$sVerb = FunctionExpression::CheckAggregationFunction($aExtraParams['aggregation_function']);
-				if (utils::IsNotNullOrEmptyString($aExtraParams['aggregation_attribute'])) {
-					// Canonical lowercase name, reused for the result alias and the dictionary labels
-					$sAggregationFunction = strtolower($sVerb);
+				if (utils::IsNotNullOrEmptyString($aExtraParams['aggregation_attribute'] ?? '')) {
 					$sAggregationAttr = $aExtraParams['aggregation_attribute'];
-					$oAttrExpr = Expression::FromOQL('`'.$sAlias.'`.`'.$sAggregationAttr.'`');
-					$oFctExpr = new FunctionExpression($sVerb, [$oAttrExpr]);
+					$oFctExpr = FunctionExpression::FromAggregation($aExtraParams['aggregation_function'], $sAggregationAttr, $sAlias);
+					// Canonical lowercase name, reused for the result alias and the dictionary labels
+					$sAggregationFunction = strtolower($oFctExpr->GetVerb());
 					$sFctVar = '_itop_'.$sAggregationFunction.'_';
 					$aFunctions = [$sFctVar => $oFctExpr];
+				} else {
+					// No attribute to aggregate: still reject an unsupported function so it is not silently ignored ('median' would otherwise fall back to 'count')
+					FunctionExpression::CheckAggregationFunction($aExtraParams['aggregation_function']);
 				}
 			}
 

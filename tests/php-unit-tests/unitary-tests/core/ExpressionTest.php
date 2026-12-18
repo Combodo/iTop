@@ -96,6 +96,39 @@ class ExpressionTest extends ItopDataTestCase
 	}
 
 	/**
+	 * The aggregation factory builds a function expression applying a supported function to a single,
+	 * safely escaped field identifier.
+	 *
+	 * @dataProvider FromAggregationProvider
+	 * @since 3.2.4 3.3.1 3.4.0 N°9742
+	 */
+	public function testFromAggregation($sFunction, $sAttributeCode, $sAlias, $sExpected)
+	{
+		$oExpr = FunctionExpression::FromAggregation($sFunction, $sAttributeCode, $sAlias);
+		$this->assertSame($sExpected, $oExpr->RenderExpression());
+	}
+
+	public function FromAggregationProvider()
+	{
+		return [
+			'sum lowercase'                    => ['sum', 'id', 'UserRequest', 'SUM(`UserRequest`.`id`)'],
+			'max with spaces'                  => [' max ', 'id', 'UserRequest', 'MAX(`UserRequest`.`id`)'],
+			'attribute kept as one identifier' => ['max', 'id` AND SLEEP(1) OR `x', 'UserRequest', 'MAX(`UserRequest`.`id`` AND SLEEP(1) OR ``x`)'],
+		];
+	}
+
+	/**
+	 * The aggregation factory rejects an unsupported function before building anything.
+	 *
+	 * @since 3.2.4 3.3.1 3.4.0 N°9742
+	 */
+	public function testFromAggregationRejectsUnsupportedFunction()
+	{
+		$this->expectException(CoreException::class);
+		FunctionExpression::FromAggregation('median', 'id', 'UserRequest');
+	}
+
+	/**
 	 * @dataProvider ListParametersProvider
 	 * @param $sOQL
 	 * @param $aExpected

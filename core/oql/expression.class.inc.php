@@ -2428,6 +2428,27 @@ class FunctionExpression extends Expression
 		return $sVerb;
 	}
 
+	/**
+	 * Build the "group by" aggregation expression applying a supported function to a single field.
+	 *
+	 * The attribute is wrapped in a {@see FieldExpression} so the whole value is treated as a single field
+	 * identifier, and the function name is validated against {@see FunctionExpression::AGGREGATION_FUNCTIONS}.
+	 *
+	 * @param string $sFunction The function name as provided by the caller (e.g. 'count', 'sum'...)
+	 * @param string $sAttributeCode The code of the field to aggregate
+	 * @param string $sAlias The alias of the class the field belongs to
+	 *
+	 * @return \FunctionExpression
+	 * @throws \CoreException if the function is not a supported aggregation function
+	 * @since 3.2.4 3.3.1 3.4.0 N°9742
+	 */
+	public static function FromAggregation(string $sFunction, string $sAttributeCode, string $sAlias): FunctionExpression
+	{
+		$sVerb = static::CheckAggregationFunction($sFunction);
+
+		return new FunctionExpression($sVerb, [new FieldExpression($sAttributeCode, $sAlias)]);
+	}
+
 	// recursive rendering
 	public function RenderExpression($bForSQL = false, &$aArgs = null, $bRetrofitParams = false)
 	{
