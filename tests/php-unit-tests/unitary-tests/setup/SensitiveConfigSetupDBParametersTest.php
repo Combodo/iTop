@@ -212,6 +212,8 @@ class SensitiveConfigSetupDBParametersTest extends ItopTestCase
 		$this->assertStringNotContainsString('id="db_pwd"', $sHtml);
 		$this->assertStringNotContainsString('id="db_server"', $sHtml);
 		$this->assertStringNotContainsString('WITNESS', $sHtml);
+		$this->assertStringNotContainsString('id="sensitive_config"', $sHtml, 'The section is only displayed until the sensitive parameters file exists');
+		$this->assertStringNotContainsString(Dict::S('Setup:SensitiveConfig:DBParameters'), $sHtml, 'The migration already took place');
 	}
 
 	/**
@@ -304,5 +306,60 @@ class SensitiveConfigSetupDBParametersTest extends ItopTestCase
 		} finally {
 			$_REQUEST = [];
 		}
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testDBParametersConflictingWithAnExistingSensitiveConfigAreReportedByName(): void
+	{
+		$aParameters = ['db_server' => 'localhost', 'db_user' => 'itop', 'db_pwd' => 'other', 'db_name' => 'itop', 'db_prefix' => '', 'db_tls_enabled' => '0'];
+		$this->assertSame([], SetupUtils::GetDBParametersConflictingWithSensitiveConfig($aParameters), 'No file, nothing to compare');
+
+		$this->ActivateSensitiveProductionStore();
+		$this->assertSame(['db_pwd'], SetupUtils::GetDBParametersConflictingWithSensitiveConfig($aParameters), 'Only the parameters present in the file are compared');
+		$aParameters['db_pwd'] = 'WITNESS_DB_PWD';
+		$this->assertSame([], SetupUtils::GetDBParametersConflictingWithSensitiveConfig($aParameters));
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testDBNameAndPrefixAreComparedAsChosenInTheWizard(): void
+	{
+		file_put_contents($this->GetSensitiveProductionStorePath(), "db_name: 'itop'\ndb_subname: 'it_'\n");
+		$aNewDatabase = ['db_name' => '', 'db_new_name' => 'itop', 'create_db' => 'yes', 'db_prefix' => 'it_'];
+		$this->assertSame([], SetupUtils::GetDBParametersConflictingWithSensitiveConfig($aNewDatabase), 'The new database name is the one compared');
+
+		$aExistingDatabase = ['db_name' => 'other', 'db_new_name' => 'itop', 'create_db' => 'no', 'db_prefix' => 'it_'];
+		$this->assertSame(['db_name'], SetupUtils::GetDBParametersConflictingWithSensitiveConfig($aExistingDatabase), 'The new database name is ignored when an existing database is selected');
+
+		$aExistingDatabase['db_name'] = 'itop';
+		$aExistingDatabase['db_prefix'] = '';
+		$this->assertSame(['db_subname'], SetupUtils::GetDBParametersConflictingWithSensitiveConfig($aExistingDatabase));
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testDictionaryEntriesOfTheSensitiveConfigAreFormattable(): void
+	{
+		SetupUtils::LoadSetupDictionaryEntries();
+		$this->assertStringContainsString('db_host, db_user', Dict::Format('Setup:SensitiveConfig:Check:DBConflict', 'db_host, db_user'));
+
+		foreach (glob(APPROOT.'dictionaries/*.dictionary.itop.setup.php') as $sFile) {
+			foreach (file($sFile) as $sLine) {
+				if (str_contains($sLine, "'Setup:SensitiveConfig:")) {
+					$this->assertDoesNotMatchRegularExpression('/%\d+\\\\\$/', $sLine, basename($sFile).': escaped placeholder');
+				}
+			}
+		}
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testConfigParamsUseTheNewDatabaseNameOnlyForAnInstallation(): void
+	{
+		$oWizard = new WizardController(WizStepInstallOrUpgrade::class);
+		$oWizard->SetParameter('db_name', 'listed_database');
+		$oWizard->SetParameter('db_new_name', 'new_database');
+		$oWizard->SetParameter('install_mode', 'install');
+		$this->assertSame('new_database', $oWizard->GetParamForConfigArray()['db_name']);
+
+		$oWizard->SetParameter('install_mode', 'upgrade');
+		$this->assertSame('listed_database', $oWizard->GetParamForConfigArray()['db_name']);
 	}
 }

@@ -92,7 +92,7 @@ class WizardController
 	 * @return array Allow to update config using {@see Config::UpdateFromParams()}
 	 *
 	 * @since 3.1.0 N°2013
-	 * @since 3.2.5 N°10293 Database parameters managed by the system administrator are read on the server side
+	 * @since 3.2.5 N°10293 Database parameters managed by the system administrator are read on the server side, the database to create is used for an installation
 	 */
 	public function GetParamForConfigArray(): array
 	{
@@ -100,12 +100,21 @@ class WizardController
 			return SetupUtils::GetDBParametersFromSensitiveConfig();
 		}
 
+		$sDBName = $this->GetParameter('db_name', '');
+		if ($this->GetParameter('install_mode', 'install') !== 'upgrade') {
+			// Same rule as the installation summary: the name of the database to create wins over the one selected in the list of existing databases
+			$sDBNewName = $this->GetParameter('db_new_name', '');
+			if ($sDBNewName !== '') {
+				$sDBName = $sDBNewName;
+			}
+		}
+
 		/** @noinspection PhpUnnecessaryLocalVariableInspection */
 		$aParamValues = [
 			'db_server'      => $this->GetParameter('db_server', ''),
 			'db_user'        => $this->GetParameter('db_user', ''),
 			'db_pwd'         => $this->GetParameter('db_pwd', ''),
-			'db_name'        => $this->GetParameter('db_name', ''),
+			'db_name'        => $sDBName,
 			'db_prefix'      => $this->GetParameter('db_prefix', ''),
 			'db_tls_enabled' => $this->GetParameter('db_tls_enabled', false),
 			'db_tls_ca'      => $this->GetParameter('db_tls_ca', ''),

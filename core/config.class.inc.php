@@ -2439,6 +2439,69 @@ class Config
 		$this->bSensitiveGuardEnabled = true;
 	}
 
+	/**
+	 * Late binding of an existing store to a configuration that has not been loaded from the config file of its environment (setup of a new
+	 * installation while the sensitive configuration file already exists): the store is the reference, as when the config file is loaded.
+	 * Its values replace the ones of this configuration. A sensitive parameter that is not in the store, and that has a specific value in this
+	 * configuration, is kept in the config file (see {@see PreserveShadowedSensitiveKeys()}), as when it is not moved to the store yet.
+	 *
+	 * @return string[] names of the parameters whose value has been replaced by the one of the store
+	 * @throws \ConfigException
+	 * @throws \CoreException
+	 * @since 3.2.5 N°10293
+	 */
+	public function AdoptSensitiveConfigStore(SensitiveConfigStore $oStore): array
+	{
+		$this->BindSensitiveConfigStore($oStore);
+		if (!$this->bSensitiveStoreExists) {
+			return [];
+		}
+
+		$aReplaced = [];
+		foreach ($this->oSensitiveParameters->GetEffective() as $sId) {
+			$aKind = $this->GetSensitiveIdKind($sId);
+			if (!in_array($aKind[0], ['core', 'legacy', 'module'], true)) {
+				continue;
+			}
+			$bInStore = $oStore->Has($sId);
+			if ($aKind[0] === 'module') {
+				if ($bInStore) {
+					[, $sModule, $sProperty] = $aKind;
+					$value = $this->GetSensitiveEffectiveValue($sId);
+					if (!array_key_exists($sProperty, $this->m_aModuleSettings[$sModule] ?? []) || ($this->m_aModuleSettings[$sModule][$sProperty] !== $value)) {
+						$aReplaced[] = $sId;
+					}
+					$this->m_aModuleSettings[$sModule][$sProperty] = $value;
+				}
+				continue;
+			}
+
+			$bCore = ($aKind[0] === 'core');
+			$current = $bCore ? static::CastSettingValue($sId, $this->m_aSettings[$sId]['type'], $this->m_aSettings[$sId]['value']) : $this->m_sEncryptionKey;
+			if ($bInStore) {
+				$value = $bCore
+					? static::CastSettingValue($sId, $this->m_aSettings[$sId]['type'], $this->GetSensitiveEffectiveValue($sId))
+					: $this->GetSensitiveEffectiveValue($sId);
+				if ($value !== $current) {
+					$aReplaced[] = $sId;
+				}
+				if ($bCore) {
+					$this->m_aSettings[$sId]['value'] = $value;
+					$this->m_aSettings[$sId]['source_of_value'] = $oStore->GetPath();
+					$this->m_aCanOverrideSettings[$sId] = false;
+				} else {
+					$this->m_sEncryptionKey = $value;
+				}
+			} elseif (!$bCore || ($current !== static::CastSettingValue($sId, $this->m_aSettings[$sId]['type'], $this->m_aSettings[$sId]['default']))) {
+				$this->aShadowedSensitiveKeys[] = $sId;
+				$this->aShadowedSensitiveValues[$sId] = $current;
+			}
+		}
+		sort($this->aShadowedSensitiveKeys);
+
+		return $aReplaced;
+	}
+
 	/** @since 3.2.5 N°10293 */
 	public function GetSensitiveConfigStore(): ?SensitiveConfigStore
 	{

@@ -23,6 +23,13 @@ requires the web server user to be able to update the file (owner or root, writa
 directory). Otherwise, for instance with a root-owned file, the setup displays a warning with the
 command below and leaves them in the configuration file, where they are still read.
 
+An installation can also find a sensitive configuration file that already exists (provisioned by the
+system administrator, or kept from a previous installation). The file is then the reference:
+its values replace the ones generated or entered in the setup (for instance the encryption key, which is
+random for a new installation), and the setup never modifies it. The database parameters entered in the
+setup must be the same as the ones of the file, otherwise the setup reports a conflict. A sensitive
+parameter that the file does not contain is written in the configuration file, where it is still read.
+
 The reconciliation tool is needed to handle other cases: when the list of sensitive
 parameters is overridden in `data/sensitive.parameters.env.local`, when a parameter
 is defined in both files, or when the setup cannot update the file. It moves sensitive

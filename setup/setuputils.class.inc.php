@@ -1142,6 +1142,9 @@ function DoCheckDBConnection()
 		'db_user': $("#db_user").val(),
 		'db_pwd': $("#db_pwd").val(),
 		'db_name': $("#db_name").val(),
+		'db_new_name': $("#db_new_name").val(),
+		'create_db': $("#create_db").prop('checked') ? 'yes' : 'no',
+		'db_prefix': $("#db_prefix").val(),
 		'db_tls_enabled': $("input#db_tls_enabled").prop('checked') ? 1 : 0,
 		'db_tls_ca': $("input#db_tls_ca").val(),
 	}
@@ -1238,6 +1241,11 @@ $("#db_name").on("click keyup change", function() {  $("#existing_db").prop("che
 $("#db_prefix").on("keyup change", function() { WizardUpdateButtons(); });
 $("#existing_db").on("click change", function() { WizardUpdateButtons(); });
 $("#create_db").on("click change", function() { WizardUpdateButtons(); });
+
+// N°10293: the database name and prefix are compared with the sensitive configuration file by the check
+$("#db_new_name, #db_prefix").on("keyup change", function() { CheckDBConnection(); });
+$("#existing_db, #create_db").on("change", function() { CheckDBConnection(); });
+$("#db_name_container").on("change", "#db_name", function() { CheckDBConnection(); });
 EOF
 		);
 
@@ -1428,12 +1436,80 @@ EOF
 		return $sDBVersion;
 	}
 
+	/**
+	 * The database parameters entered in the setup cannot differ from the ones of an existing sensitive configuration file:
+	 * the configuration refuses to modify them. Only the names are returned, never the values.
+	 *
+	 * @param array<string, mixed> $aParameters database parameters of the wizard (db_server, db_user, db_pwd, db_name, db_new_name, create_db, db_prefix, db_tls_enabled, db_tls_ca)
+	 * @param string $sEnvironment
+	 *
+	 * @return string[] names of the configuration parameters whose value differs from the sensitive configuration file
+	 * @since 3.2.5 N°10293
+	 */
+	public static function GetDBParametersConflictingWithSensitiveConfig(array $aParameters, string $sEnvironment = 'production'): array
+	{
+		try {
+			$oStore = SensitiveConfigStore::ForEnvironment($sEnvironment);
+			if (!$oStore->Exists()) {
+				return [];
+			}
+			$aStoreValues = $oStore->GetValues();
+		} catch (ConfigException $e) {
+			// Unreadable file: reported by the sensitive configuration prerequisites
+			return [];
+		}
+
+		$bTlsEnabled = filter_var($aParameters['db_tls_enabled'] ?? false, FILTER_VALIDATE_BOOLEAN);
+		$sDBName = (string)($aParameters['db_name'] ?? '');
+		if (($aParameters['create_db'] ?? '') === 'yes' && !utils::IsNullOrEmptyString((string)($aParameters['db_new_name'] ?? ''))) {
+			$sDBName = (string)$aParameters['db_new_name'];
+		}
+		$aEntered = [
+			'db_host' => (string)($aParameters['db_server'] ?? ''),
+			'db_user' => (string)($aParameters['db_user'] ?? ''),
+			'db_pwd' => (string)($aParameters['db_pwd'] ?? ''),
+			'db_name' => $sDBName,
+			'db_subname' => (string)($aParameters['db_prefix'] ?? ''),
+			'db_tls.enabled' => $bTlsEnabled,
+			'db_tls.ca' => $bTlsEnabled ? (string)($aParameters['db_tls_ca'] ?? '') : '',
+		];
+		$aConflicts = [];
+		foreach ($aEntered as $sKey => $value) {
+			if (!array_key_exists($sKey, $aStoreValues)) {
+				continue;
+			}
+			$stored = $aStoreValues[$sKey];
+			if (is_bool($value)) {
+				$bSame = ($value === filter_var($stored, FILTER_VALIDATE_BOOLEAN));
+			} else {
+				$bSame = ($value === (string)$stored);
+			}
+			if (!$bSame) {
+				$aConflicts[] = $sKey;
+			}
+		}
+
+		return $aConflicts;
+	}
+
 	public static function AsyncCheckDB($oPage, $aParameters)
 	{
 		$sDBServer = $aParameters['db_server'];
 		$sDBUser = $aParameters['db_user'];
 		$sDBPwd = $aParameters['db_pwd'];
 		$sDBName = $aParameters['db_name'];
+
+		$aConflicts = static::GetDBParametersConflictingWithSensitiveConfig($aParameters);
+		if (count($aConflicts) > 0) {
+			// N°10293: the setup would be refused later on, tell it before the user goes on
+			static::LoadSetupDictionaryEntries();
+			$sMessage = utils::EscapeHtml(Dict::Format('Setup:SensitiveConfig:Check:DBConflict', implode(', ', $aConflicts)));
+			$oPage->add_ready_script('oXHRCheckDB = null;');
+			$oPage->add_ready_script('$("#wiz_form").data("db_connection", "error");');
+			$oPage->add_ready_script('$("#db_info").html('.json_encode('<div class="message message-error ibo-is-html-content"><span class="message-title">Error:</span>'.$sMessage.'</div>').');');
+
+			return;
+		}
 
 		$bIsWindows = (array_key_exists('WINDIR', $_SERVER) || array_key_exists('windir', $_SERVER));
 		if ($bIsWindows && (preg_match('@([%!"])@', $sDBPwd) > 0)) {

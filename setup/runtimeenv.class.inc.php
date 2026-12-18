@@ -340,7 +340,12 @@ class RunTimeEnvironment
 		$oSensitiveStore = SensitiveConfigStore::ForEnvironment($sEnv);
 		if ($oSensitiveStore->Exists()) {
 			if (!$oConfig->DoesSensitiveStoreExist()) {
-				$oConfig->BindSensitiveConfigStore($oSensitiveStore);
+				// New configuration: the existing sensitive configuration file is the reference (it may have been provisioned or kept from a previous installation)
+				$aReplaced = $oConfig->AdoptSensitiveConfigStore($oSensitiveStore);
+				if ($aReplaced !== []) {
+					// Names only, never values
+					SetupLog::Info('Sensitive parameters taken from the sensitive configuration file: '.$oSensitiveStore->GetPath(), null, ['keys' => $aReplaced]);
+				}
 			}
 			$oParameters = $oConfig->GetSensitiveParameters();
 			foreach ($oParameters->GetRemoved() as $sId) {

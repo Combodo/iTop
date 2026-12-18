@@ -151,6 +151,24 @@ class RunTimeEnvironmentTest extends TestCase
 	}
 
 	/** @since 3.2.5 N°10293 */
+	public function testPrepareSensitiveConfigStoreAdoptsTheExistingStoreForANewConfiguration(): void
+	{
+		$this->oFileLog->expects($this->once())->method('Info')->with($this->stringContains('Sensitive parameters taken from the sensitive configuration file'));
+		mkdir($this->sRoot.'/production', 0700);
+		file_put_contents($this->sRoot.'/production/'.SensitiveConfigStore::FILE_NAME, "db_pwd: existing_pwd\nencryption_key: existing_key\n");
+		$oConfig = $this->CreateConfig();
+
+		(new RunTimeEnvironment('production'))->PrepareSensitiveConfigStore($oConfig);
+
+		$this->assertSame('existing_pwd', $oConfig->Get('db_pwd'));
+		$this->assertSame('existing_key', $oConfig->GetEncryptionKey());
+		$sContent = $oConfig->RenderFileContent();
+		foreach (['classic_pwd', 'classic_key', 'existing_pwd', 'existing_key'] as $sSecret) {
+			$this->assertStringNotContainsString($sSecret, $sContent);
+		}
+	}
+
+	/** @since 3.2.5 N°10293 */
 	public function testEnsureSensitiveConfigStoreFailureIsBlocking(): void
 	{
 		$this->oFileLog->expects($this->never())->method('Info');

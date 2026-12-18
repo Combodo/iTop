@@ -268,6 +268,41 @@ class ConfigSensitiveTest extends ItopTestCase
 		$oConfig->RenderFileContent();
 	}
 
+	/** @since 3.2.5 N°10293 */
+	public function testAdoptSensitiveConfigStoreReplacesTheValuesOfANewConfiguration(): void
+	{
+		$oConfig = new Config();
+		$oConfig->Set('db_pwd', 'wizard_pwd');
+		$oConfig->SetModuleSetting('authent-ldap', 'default_pwd', 'wizard_ldap');
+
+		$aReplaced = $oConfig->AdoptSensitiveConfigStore($this->CreateStore(self::STORE_YAML));
+
+		$this->assertSame('yaml_pwd', $oConfig->Get('db_pwd'));
+		$this->assertSame('yaml_key', $oConfig->GetEncryptionKey(), 'The random key of a new configuration is replaced by the one of the store');
+		$this->assertSame('yaml_ldap', $oConfig->GetModuleSetting('authent-ldap', 'default_pwd'));
+		$this->assertEqualsCanonicalizing(['db_pwd', 'encryption_key', 'authent-ldap.default_pwd'], array_intersect($aReplaced, ['db_pwd', 'encryption_key', 'authent-ldap.default_pwd']));
+		$this->assertNotContains('db_subname', $aReplaced, 'Same value');
+
+		$sContent = $oConfig->RenderFileContent();
+		foreach (['wizard_pwd', 'yaml_pwd', 'yaml_key', 'wizard_ldap', 'yaml_ldap'] as $sSecret) {
+			$this->assertStringNotContainsString($sSecret, $sContent);
+		}
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testAdoptSensitiveConfigStoreKeepsInTheConfigFileWhatIsAbsentFromTheStore(): void
+	{
+		$oConfig = new Config();
+		$oConfig->Set('email_transport_smtp.password', 'wizard_smtp');
+
+		$oConfig->AdoptSensitiveConfigStore($this->CreateStore("db_pwd: yaml_pwd\nencryption_key: yaml_key\n"));
+
+		$this->assertSame('wizard_smtp', $oConfig->Get('email_transport_smtp.password'));
+		$this->assertContains('email_transport_smtp.password', $oConfig->GetSensitiveKeysReadFromConfigFile());
+		$sContent = $oConfig->RenderFileContent();
+		$this->assertStringNotContainsString('yaml_pwd', $sContent);
+	}
+
 	public function testUpdateIncludesSkipsSensitiveModuleDefaults(): void
 	{
 		$this->RequireOnceItopFile('setup/runtimeenv.class.inc.php');

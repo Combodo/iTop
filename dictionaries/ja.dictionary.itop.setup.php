@@ -24,6 +24,7 @@ Dict::Add('JA JP', 'Japanese', '日本語', $aEntries = [
 	'Setup:SensitiveConfig:Check:Incomplete' => 'The sensitive parameters file does not contain the following parameters, which are only defined in the configuration file: <code>%1$s</code>. They are still read from the configuration file (a warning is logged) and kept there, as the setup cannot add them to the sensitive parameters file. Ask the system administrator to move them (command: <code>%2$s</code>).~~',
 	'Setup:SensitiveConfig:Check:WillBeAdded' => 'The following sensitive parameters are only defined in the configuration file: <code>%2$s</code>. The setup will add them to the sensitive parameters file <b>%1$s</b>.~~',
 	'Setup:SensitiveConfig:Check:InvalidLocation' => 'Invalid location of the sensitive configuration file: %1$s.~~',
+	'Setup:SensitiveConfig:Check:DBConflict' => 'The sensitive configuration file already defines different values for the following database parameters: %1$s. Enter the values it contains, or remove this file before a new installation.~~',
 	'Setup:SensitiveConfig:DBParameters' => 'The database parameters are read on the server from the existing configuration and will be moved to the sensitive parameters file, which is managed by the system administrator. They are not displayed.~~',
 	'Setup:SensitiveConfig:Mail:Subject' => '%1$s: instructions about the sensitive parameters file~~',
 	'Setup:SensitiveConfig:Mail:Body' => 'Hello,'."\n\n"
