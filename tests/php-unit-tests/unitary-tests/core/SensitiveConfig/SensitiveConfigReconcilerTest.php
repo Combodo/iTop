@@ -42,9 +42,9 @@ class SensitiveConfigReconcilerTest extends TestCase
 		$sConfig = $this->WriteConfigFile([
 			'db_pwd' => '%env(ITOP_DB_PWD)%',
 			'encryption_key' => 'same_key',
-			'db_user' => 'same_user',
-		], ['authent-ldap' => ['default_pwd' => 'ldap_pwd', 'host' => 'ldap.example.com']]);
-		$oStore = $this->CreateStore("encryption_key: same_key\ndb_user: same_user\nmax_display_limit: 42\nauthent-ldap.host: ldap.example.com\n");
+			'app_root_url' => 'same_url',
+		] + $this->GetDBSettings(), ['authent-ldap' => ['default_pwd' => 'ldap_pwd', 'host' => 'ldap.example.com']]);
+		$oStore = $this->CreateStore($this->GetDBYaml()."encryption_key: same_key\napp_root_url: same_url\nmax_display_limit: 42\nauthent-ldap.host: ldap.example.com\n");
 		$sOriginalClassic = file_get_contents($sConfig);
 		$sOriginalYaml = file_get_contents($oStore->GetPath());
 		$oReconciler = new SensitiveConfigReconciler($sConfig, $oStore);
@@ -57,9 +57,9 @@ class SensitiveConfigReconcilerTest extends TestCase
 		$this->assertSame('%env(ITOP_DB_PWD)%', $oReloaded->GetRawValues()['db_pwd']);
 		$this->assertSame('same_key', $oReloaded->GetRawValues()['encryption_key']);
 		$this->assertSame('ldap_pwd', $oReloaded->GetRawValues()['authent-ldap.default_pwd']);
-		$this->assertSame(['db_user', 'max_display_limit', 'authent-ldap.host'], $oClassic->GetKeys());
+		$this->assertSame(['app_root_url', 'max_display_limit', 'authent-ldap.host'], $oClassic->GetKeys());
 		$this->assertSame(42, $oClassic->Get('max_display_limit'));
-		$this->assertSame('same_user', $oClassic->Get('db_user'));
+		$this->assertSame('same_url', $oClassic->Get('app_root_url'));
 		$this->assertSame('ldap.example.com', $oClassic->Get('authent-ldap.host'));
 		$this->assertSame($sOriginalClassic, file_get_contents($aBackups[0]));
 		$this->assertSame($sOriginalYaml, file_get_contents($aBackups[1]));
@@ -96,25 +96,29 @@ class SensitiveConfigReconcilerTest extends TestCase
 	/** @since 3.2.5 N°10293 */
 	public function testDeclassifiedParametersMoveBackToClassicFile(): void
 	{
-		$sConfig = $this->WriteConfigFile([]);
+		$sConfig = $this->WriteConfigFile($this->GetDBSettings());
 		$oStore = $this->CreateStore("db_pwd: p\nencryption_key: k\n", "-db_pwd\n-encryption_key\n");
 		$sLocal = file_get_contents($oStore->GetLocalFilePath());
 		(new SensitiveConfigReconciler($sConfig, $oStore))->Apply('APPLY');
 		$oClassic = new ClassicConfigFile(file_get_contents($sConfig));
 		$this->assertSame('p', $oClassic->Get('db_pwd'));
 		$this->assertSame('k', $oClassic->Get('encryption_key'));
-		$this->assertSame([], (new SensitiveConfigStore($oStore->GetPath()))->GetRawValues());
+		$aExpected = $this->GetDBSettings();
+		ksort($aExpected);
+		$this->assertSame($aExpected, (new SensitiveConfigStore($oStore->GetPath()))->GetRawValues());
 		$this->assertSame($sLocal, file_get_contents($oStore->GetLocalFilePath()));
 	}
 
 	/** @since 3.2.5 N°10293 */
 	public function testExplicitMigrationCreatesMissingStore(): void
 	{
-		$sConfig = $this->WriteConfigFile(['db_pwd' => 'p', 'encryption_key' => 'k']);
+		$sConfig = $this->WriteConfigFile(['db_pwd' => 'p', 'encryption_key' => 'k'] + $this->GetDBSettings());
 		$oStore = $this->CreateStore(null);
 		$aBackups = (new SensitiveConfigReconciler($sConfig, $oStore))->Apply('APPLY');
 		$this->assertCount(1, $aBackups);
-		$this->assertSame(['db_pwd' => 'p', 'encryption_key' => 'k'], (new SensitiveConfigStore($oStore->GetPath()))->GetRawValues());
+		$aExpected = ['db_pwd' => 'p', 'encryption_key' => 'k'] + $this->GetDBSettings();
+		ksort($aExpected);
+		$this->assertSame($aExpected, (new SensitiveConfigStore($oStore->GetPath()))->GetRawValues());
 		$this->assertSame([], (new ClassicConfigFile(file_get_contents($sConfig)))->GetKeys());
 	}
 
@@ -122,12 +126,12 @@ class SensitiveConfigReconcilerTest extends TestCase
 	public function testNonSensitiveExpressionsAndCommentsArePreservedWithoutExecution(): void
 	{
 		$sMarker = $this->sFixtureDir.'/must-not-exist';
-		$sConfig = $this->WriteFile('config-itop.php', "<?php\n// Keep this comment\n\$MySettings = [\n'db_pwd' => 'p',\n'encryption_key' => 'k',\n'db_host' => file_put_contents(".var_export($sMarker, true).", 'marker'),\n];\n");
+		$sConfig = $this->WriteFile('config-itop.php', "<?php\n// Keep this comment\n\$MySettings = [\n'db_pwd' => 'p',\n'encryption_key' => 'k',\n'db_host' => 'h',\n'db_user' => 'u',\n'db_name' => 'n',\n'db_subname' => '',\n'app_root_url' => file_put_contents(".var_export($sMarker, true).", 'marker'),\n];\n");
 		$oStore = $this->CreateStore('');
 		(new SensitiveConfigReconciler($sConfig, $oStore))->Apply('APPLY');
 		$this->assertFileDoesNotExist($sMarker);
 		$this->assertStringContainsString("// Keep this comment\n", file_get_contents($sConfig));
-		$this->assertStringContainsString("'db_host' => file_put_contents(".var_export($sMarker, true).", 'marker')", file_get_contents($sConfig));
+		$this->assertStringContainsString("'app_root_url' => file_put_contents(".var_export($sMarker, true).", 'marker')", file_get_contents($sConfig));
 	}
 
 	/** @since 3.2.5 N°10293 */
@@ -188,7 +192,7 @@ class SensitiveConfigReconcilerTest extends TestCase
 	/** @since 3.2.5 N°10293 */
 	public function testModuleParametersWithIdenticalNamesAreHandledSeparately(): void
 	{
-		$sConfig = $this->WriteConfigFile(['db_pwd' => 'p', 'encryption_key' => 'k'], [
+		$sConfig = $this->WriteConfigFile(['db_pwd' => 'p', 'encryption_key' => 'k'] + $this->GetDBSettings(), [
 			'first-module' => ['token' => 'first'],
 			'second-module' => ['token' => 'second'],
 		]);
@@ -202,7 +206,7 @@ class SensitiveConfigReconcilerTest extends TestCase
 	/** @since 3.2.5 N°10293 */
 	public function testMovedCoreValuesKeepTheirExistingNormalization(): void
 	{
-		$sConfig = $this->WriteConfigFile(['db_pwd' => '  p  ', 'encryption_key' => '  k  ', 'access_mode' => ' 1 '], [
+		$sConfig = $this->WriteConfigFile(['db_pwd' => '  p  ', 'encryption_key' => '  k  ', 'access_mode' => ' 1 '] + $this->GetDBSettings(), [
 			'authent-ldap' => ['default_pwd' => '  module_pwd  '],
 		]);
 		$oStore = $this->CreateStore('', "+access_mode\n");

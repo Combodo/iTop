@@ -18,8 +18,6 @@ class ConfigSensitiveTest extends ItopTestCase
 	use SensitiveConfigTestTrait;
 
 	private const FILE_SETTINGS = [
-		'db_host' => 'localhost',
-		'db_user' => 'itop',
 		'db_pwd' => 'file_pwd',
 		'encryption_key' => 'file_key',
 		'email_transport_smtp.password' => 'file_smtp',
@@ -30,7 +28,7 @@ class ConfigSensitiveTest extends ItopTestCase
 	private const FILE_MODULE_SETTINGS = [
 		'authent-ldap' => ['default_pwd' => 'file_ldap', 'host' => 'ldap.example.com'],
 	];
-	private const STORE_YAML = "db_pwd: yaml_pwd\nencryption_key: yaml_key\nauthent-ldap.default_pwd: yaml_ldap\n";
+	private const STORE_YAML = "db_host: yaml_host\ndb_name: yaml_name\ndb_subname: ''\ndb_user: yaml_user\ndb_pwd: yaml_pwd\nencryption_key: yaml_key\nauthent-ldap.default_pwd: yaml_ldap\n";
 
 	protected function setUp(): void
 	{
@@ -112,7 +110,7 @@ class ConfigSensitiveTest extends ItopTestCase
 			$oConfig->GetShadowedSensitiveKeys()
 		);
 		// Non sensitive values are untouched
-		$this->assertSame('itop', $oConfig->Get('db_user'));
+		$this->assertSame('20', $oConfig->GetMaxDisplayLimit());
 	}
 
 	/** @since 3.2.5 N°10293 */
@@ -163,8 +161,8 @@ class ConfigSensitiveTest extends ItopTestCase
 
 	public function testOrphanYamlKeyHasNoEffect(): void
 	{
-		$oConfig = $this->LoadConfig(self::STORE_YAML."db_user: yaml_user\n");
-		$this->assertSame('itop', $oConfig->Get('db_user'));
+		$oConfig = $this->LoadConfig(self::STORE_YAML."max_display_limit: 99\n");
+		$this->assertSame('20', $oConfig->GetMaxDisplayLimit());
 	}
 
 	// F-7: write guard
@@ -212,7 +210,7 @@ class ConfigSensitiveTest extends ItopTestCase
 		$this->assertStringNotContainsString('yaml_', $sContent);
 		$this->assertStringNotContainsString('file_pwd', $sContent);
 		$this->assertStringContainsString("'host' => 'ldap.example.com'", $sContent);
-		$this->assertStringContainsString("'db_user' => 'itop'", $sContent);
+		$this->assertStringContainsString("'max_display_limit' => '20'", $sContent);
 		// Non evaluated placeholders are preserved
 		$this->assertStringContainsString("'app_root_url' => 'http://%server(SERVER_NAME)?:localhost%/itop/'", $sContent);
 		// The written file can be reloaded with the store
@@ -235,7 +233,7 @@ class ConfigSensitiveTest extends ItopTestCase
 		$this->assertArrayNotHasKey('email_transport_smtp.password', $aArray);
 		$this->assertArrayNotHasKey('default_pwd', $aArray['module_settings']['authent-ldap']);
 		$this->assertArrayNotHasKey('api_key', $aArray['module_settings']['my_custom_module'] ?? []);
-		$this->assertArrayHasKey('db_user', $aArray);
+		$this->assertArrayHasKey('max_display_limit', $aArray);
 	}
 
 	// F-8 support: shadowed keys of an editor submission
@@ -243,7 +241,7 @@ class ConfigSensitiveTest extends ItopTestCase
 	public function testShadowedKeysOfASubmission(): void
 	{
 		$oStore = $this->CreateStore(self::STORE_YAML, "+my_custom_module.api_key\n");
-		$sSubmitted = $this->WriteConfigFile(['db_user' => 'itop'], ['my_custom_module' => ['api_key' => 'x']], 'submitted.php');
+		$sSubmitted = $this->WriteConfigFile(['max_display_limit' => '20'], ['my_custom_module' => ['api_key' => 'x']], 'submitted.php');
 		$this->assertSame(['my_custom_module.api_key'], (new Config($sSubmitted, true, $oStore))->GetShadowedSensitiveKeys());
 	}
 
@@ -252,10 +250,13 @@ class ConfigSensitiveTest extends ItopTestCase
 	public function testLateBindingWithSameValue(): void
 	{
 		$oConfig = new Config();
-		$oConfig->Set('db_pwd', 'yaml_pwd');
+		foreach (['db_host' => 'yaml_host', 'db_name' => 'yaml_name', 'db_subname' => '', 'db_user' => 'yaml_user', 'db_pwd' => 'yaml_pwd'] as $sKey => $sValue) {
+			$oConfig->Set($sKey, $sValue);
+		}
 		$oConfig->SetEncryptionKey('yaml_key');
 		$oConfig->BindSensitiveConfigStore($this->CreateStore(self::STORE_YAML));
 		$this->assertStringNotContainsString("'db_pwd'", $oConfig->RenderFileContent());
+		$this->assertStringNotContainsString("'db_host'", $oConfig->RenderFileContent());
 	}
 
 	public function testLateBindingWithDivergentValue(): void
@@ -280,7 +281,7 @@ class ConfigSensitiveTest extends ItopTestCase
 		$this->assertSame('yaml_pwd', $oConfig->Get('db_pwd'));
 		$this->assertSame('yaml_key', $oConfig->GetEncryptionKey(), 'The random key of a new configuration is replaced by the one of the store');
 		$this->assertSame('yaml_ldap', $oConfig->GetModuleSetting('authent-ldap', 'default_pwd'));
-		$this->assertEqualsCanonicalizing(['db_pwd', 'encryption_key', 'authent-ldap.default_pwd'], array_intersect($aReplaced, ['db_pwd', 'encryption_key', 'authent-ldap.default_pwd']));
+		$this->assertEqualsCanonicalizing(['db_pwd', 'encryption_key', 'authent-ldap.default_pwd', 'db_host', 'db_name', 'db_user'], array_intersect($aReplaced, ['db_pwd', 'encryption_key', 'authent-ldap.default_pwd', 'db_host', 'db_name', 'db_user']));
 		$this->assertNotContains('db_subname', $aReplaced, 'Same value');
 
 		$sContent = $oConfig->RenderFileContent();

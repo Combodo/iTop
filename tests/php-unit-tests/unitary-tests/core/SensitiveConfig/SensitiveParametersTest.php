@@ -22,7 +22,13 @@ class SensitiveParametersTest extends ItopTestCase
 		'authent-ldap.default_pwd',
 		'combodo-saml.privatekey',
 		'combodo-saml.x509cert',
+		'db_host',
+		'db_name',
 		'db_pwd',
+		'db_subname',
+		'db_tls.ca',
+		'db_tls.enabled',
+		'db_user',
 		'email_transport_smtp.password',
 		'encryption_key',
 	];
@@ -54,12 +60,12 @@ class SensitiveParametersTest extends ItopTestCase
 
 	public function testLocalAdditionsAndRemovals(): void
 	{
-		$oParameters = new SensitiveParameters($this->GetCoreKeys(), "# comment\n\n+my_custom_module.api_key\nother_mod.token\n-db_tls.ca\n-email_transport_smtp.password\n");
-		$aExpected = array_values(array_diff(array_merge(self::BASELINE, ['my_custom_module.api_key', 'other_mod.token']), ['email_transport_smtp.password']));
+		$oParameters = new SensitiveParameters($this->GetCoreKeys(), "# comment\n\n+my_custom_module.api_key\nother_mod.token\n-db_tls.enabled\n-email_transport_smtp.password\n");
+		$aExpected = array_values(array_diff(array_merge(self::BASELINE, ['my_custom_module.api_key', 'other_mod.token']), ['db_tls.enabled', 'email_transport_smtp.password']));
 		sort($aExpected);
 		$this->assertSame($aExpected, $oParameters->GetEffective());
-		$this->assertFalse($oParameters->IsSensitive('db_tls.ca'));
-		$this->assertSame(['db_tls.ca', 'email_transport_smtp.password'], $oParameters->GetRemoved());
+		$this->assertFalse($oParameters->IsSensitive('db_tls.enabled'));
+		$this->assertSame(['db_tls.enabled', 'email_transport_smtp.password'], $oParameters->GetRemoved());
 		$this->assertSame([], $oParameters->GetInvalidLines());
 	}
 

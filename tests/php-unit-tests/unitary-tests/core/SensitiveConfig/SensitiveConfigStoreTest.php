@@ -164,7 +164,7 @@ class SensitiveConfigStoreTest extends ItopTestCase
 
 	public function testInvalidYamlNeverLeaksContent(): void
 	{
-		$oStore = $this->CreateStore("db_user: admin\ndb_pwd: 'WITNESS_SECRET_42\n  : : [\n");
+		$oStore = $this->CreateStore("app_root_url: admin\ndb_pwd: 'WITNESS_SECRET_42\n  : : [\n");
 		try {
 			$oStore->GetValues();
 			$this->fail('ConfigException expected');

@@ -43,7 +43,7 @@ class SensitiveConfigCliTest extends TestCase
 		$this->sYamlPath = $this->sRoot.'/'.$this->sEnvironment.'/'.SensitiveConfigStore::FILE_NAME;
 		mkdir(dirname($this->sConfigFile), 0700);
 		mkdir(dirname($this->sYamlPath), 0700, true);
-		file_put_contents($this->sConfigFile, "<?php\n\$MySettings = ['db_pwd' => 'WITNESS_CLASSIC', 'encryption_key' => 'WITNESS_KEY'];\n\$MyModuleSettings = [];\n\$MyModules = [];\n");
+		file_put_contents($this->sConfigFile, "<?php\n\$MySettings = ['db_pwd' => 'WITNESS_CLASSIC', 'encryption_key' => 'WITNESS_KEY', 'db_host' => 'localhost', 'db_user' => 'itop', 'db_name' => 'itop', 'db_subname' => ''];\n\$MyModuleSettings = [];\n\$MyModules = [];\n");
 		file_put_contents($this->sYamlPath, '');
 		$this->SetInstanceSensitiveConfigPath($this->sRoot);
 	}

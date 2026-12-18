@@ -234,6 +234,7 @@ class Config
 		],
 		'db_host'                                       => [
 			'type'                => 'string',
+			'sensitive' => true,
 			'default'             => null,
 			'value'               => '',
 			'source_of_value'     => '',
@@ -241,6 +242,7 @@ class Config
 		],
 		'db_user'                            => [
 			'type' => 'string',
+			'sensitive' => true,
 			'default' => null,
 			'value' => '',
 			'source_of_value' => '',
@@ -256,6 +258,7 @@ class Config
 		],
 		'db_name' => [
 			'type' => 'string',
+			'sensitive' => true,
 			'default' => null,
 			'value' => '',
 			'source_of_value' => '',
@@ -263,6 +266,7 @@ class Config
 		],
 		'db_subname' => [
 			'type' => 'string',
+			'sensitive' => true,
 			'default' => null,
 			'value' => '',
 			'source_of_value' => '',
@@ -271,6 +275,7 @@ class Config
 		'db_tls.enabled' => [
 			'type' => 'bool',
 			'description' => 'If true then the connection to the DB will be encrypted',
+			'sensitive' => true,
 			'default' => false,
 			'value' => false,
 			'source_of_value' => '',
@@ -279,7 +284,8 @@ class Config
 		'db_tls.ca' => [
 			'type' => 'string',
 			'description' => 'Path to certificate authority file for SSL',
-			'default' => null,
+			'sensitive' => true,
+			'default' => '',
 			'value' => '',
 			'source_of_value' => '',
 			'show_in_conf_sample' => false,
@@ -372,6 +378,7 @@ class Config
 			'value' => 'php',
 			'source_of_value' => '',
 			'show_in_conf_sample' => true,
+			'sensitive' => true,
 		],
 		'session_name' => [
 			'type' => 'string',
@@ -688,6 +695,7 @@ class Config
 			'value'               => false,
 			'source_of_value'     => '',
 			'show_in_conf_sample' => false,
+			'sensitive'           => true,
 		],
 		'email_transport_smtp.verify_peer' => [
 			'type'                => 'bool',
@@ -696,6 +704,7 @@ class Config
 			'value'               => true,
 			'source_of_value'     => '',
 			'show_in_conf_sample' => false,
+			'sensitive'           => true,
 		],
 		'email_css' => [
 			'type' => 'string',
@@ -728,6 +737,7 @@ class Config
 			'value' => true,
 			'source_of_value' => '',
 			'show_in_conf_sample' => true,
+			'sensitive' => true,
 		],
 		'apc_cache.query_ttl' => [
 			'type' => 'integer',
@@ -736,6 +746,7 @@ class Config
 			'value' => 3600,
 			'source_of_value' => '',
 			'show_in_conf_sample' => true,
+			'sensitive' => true,
 		],
 		'apc_cache_emulation.max_entries' => [
 			'type' => 'integer',
@@ -744,6 +755,7 @@ class Config
 			'value' => 1000,
 			'source_of_value' => '',
 			'show_in_conf_sample' => false,
+			'sensitive' => true,
 		],
 		/**
 		 * The timezone is automatically set using this parameter in \utils::InitTimeZone

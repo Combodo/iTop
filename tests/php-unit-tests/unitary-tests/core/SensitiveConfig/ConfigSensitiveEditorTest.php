@@ -70,7 +70,7 @@ class ConfigSensitiveEditorTest extends TestCase
 	/** @since 3.2.5 N°10293 */
 	public function testReconciliationClearsDeclassifiedNamesAndMakesModuleSettingVisible(): void
 	{
-		$sConfig = $this->WriteConfigFile(['encryption_key' => 'key', 'db_pwd' => 'pwd']);
+		$sConfig = $this->WriteConfigFile(['encryption_key' => 'key', 'db_pwd' => 'pwd'] + $this->GetDBSettings());
 		$sYaml = "encryption_key: key\nauthent-ldap.default_pwd: WITNESS_LDAP\n";
 		$sLocal = "-authent-ldap.default_pwd\n";
 		$oStore = $this->CreateStore($sYaml, $sLocal);

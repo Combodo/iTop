@@ -7,6 +7,8 @@
 
 namespace Combodo\iTop\Test\UnitTest\Setup;
 
+use CheckResult;
+use Combodo\iTop\Core\Config\Sensitive\SensitiveConfigStore;
 use Combodo\iTop\Test\UnitTest\ItopTestCase;
 use Config;
 use Dict;
@@ -133,6 +135,87 @@ class SensitiveConfigSetupDBParametersTest extends ItopTestCase
 		$this->SetInstanceSensitiveConfigPath('relative/path');
 
 		$this->assertSame($sClassicPwd, SetupUtils::GetDBParametersFromSensitiveConfig()['db_pwd']);
+	}
+
+	/**
+	 * Environment with a configuration file holding sensitive parameters, and a sensitive configuration file that does not have all of them
+	 *
+	 * @since 3.2.5 N°10293
+	 */
+	private function CreateIncompleteEnvironment(): string
+	{
+		$sEnv = 'move-test-'.bin2hex(random_bytes(4));
+		mkdir(APPCONF.$sEnv, 0700);
+		mkdir($this->sSensitiveRoot.'/'.$sEnv, 0700);
+		file_put_contents(APPCONF.$sEnv.'/config-itop.php', "<?php\n\$MySettings = ['db_pwd' => 'FILE_PWD', 'db_host' => 'file-host', 'db_user' => 'file-user', 'app_icon_url' => 'http://file/'];\n\$MyModuleSettings = [];\n\$MyModules = ['addons' => ['user rights' => 'addons/userrights/userrightsprofile.class.inc.php']];\n");
+		file_put_contents($this->sSensitiveRoot.'/'.$sEnv.'/sensitive-config-itop.yml', "db_pwd: STORE_PWD\nencryption_key: STORE_KEY\n");
+
+		return $sEnv;
+	}
+
+	/** @since 3.2.5 N°10293 */
+	private function RemoveIncompleteEnvironment(string $sEnv): void
+	{
+		array_map('unlink', glob($this->sSensitiveRoot.'/'.$sEnv.'/{,.}*[!.]', GLOB_BRACE));
+		rmdir($this->sSensitiveRoot.'/'.$sEnv);
+		array_map('unlink', glob(APPCONF.$sEnv.'/*'));
+		rmdir(APPCONF.$sEnv);
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testMoveSensitiveParametersToStoreAddsTheParametersOnlyInTheConfigurationFile(): void
+	{
+		$sEnv = $this->CreateIncompleteEnvironment();
+		try {
+			$this->assertSame(['db_host', 'db_user'], SetupUtils::MoveSensitiveParametersToStore($sEnv));
+
+			$aStore = (new SensitiveConfigStore($this->sSensitiveRoot.'/'.$sEnv.'/sensitive-config-itop.yml'))->GetRawValues();
+			$this->assertSame('STORE_PWD', $aStore['db_pwd'], 'The value of the sensitive configuration file wins');
+			$this->assertSame('file-host', $aStore['db_host']);
+			$this->assertSame('file-user', $aStore['db_user']);
+			$this->assertArrayNotHasKey('app_icon_url', $aStore, 'Not a sensitive parameter');
+			$this->assertSame([], SetupUtils::MoveSensitiveParametersToStore($sEnv), 'Nothing left to add');
+		} finally {
+			$this->RemoveIncompleteEnvironment($sEnv);
+		}
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testCheckSensitiveConfigStoreIsInformativeWhenTheSetupCanAddTheParameters(): void
+	{
+		$sEnv = $this->CreateIncompleteEnvironment();
+		try {
+			$aResults = SetupUtils::CheckSensitiveConfigStore($sEnv);
+			$this->assertCount(1, $aResults);
+			$this->assertSame(CheckResult::INFO, $aResults[0]->iSeverity);
+			$this->assertFalse($aResults[0]->bSecurityIssue);
+			$this->assertStringContainsString('db_host, db_user', $aResults[0]->sLabel);
+			$this->assertStringNotContainsString('file-host', $aResults[0]->sLabel);
+		} finally {
+			$this->RemoveIncompleteEnvironment($sEnv);
+		}
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testCheckSensitiveConfigStoreIsAWarningWhenTheSetupCannotAddTheParameters(): void
+	{
+		if (function_exists('posix_geteuid') && posix_geteuid() === 0) {
+			$this->markTestSkipped('The directory cannot be made read-only for root');
+		}
+		$sEnv = $this->CreateIncompleteEnvironment();
+		$sDir = $this->sSensitiveRoot.'/'.$sEnv;
+		chmod($sDir, 0500);
+		try {
+			$aResults = SetupUtils::CheckSensitiveConfigStore($sEnv);
+			$this->assertCount(1, $aResults);
+			$this->assertSame(CheckResult::WARNING, $aResults[0]->iSeverity);
+			$this->assertTrue($aResults[0]->bSecurityIssue);
+			$this->assertStringContainsString('db_host, db_user', $aResults[0]->sLabel);
+			$this->assertStringNotContainsString('file-host', $aResults[0]->sLabel);
+		} finally {
+			chmod($sDir, 0700);
+			$this->RemoveIncompleteEnvironment($sEnv);
+		}
 	}
 
 	/** @since 3.2.5 N°10293 */

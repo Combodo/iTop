@@ -18,6 +18,17 @@ trait SensitiveConfigTestTrait
 {
 	protected string $sFixtureDir;
 
+	/** @return array<string, string> database parameters, all sensitive and without usable default */
+	protected function GetDBSettings(): array
+	{
+		return ['db_host' => 'localhost', 'db_user' => 'itop', 'db_name' => 'itop', 'db_subname' => ''];
+	}
+
+	protected function GetDBYaml(): string
+	{
+		return "db_host: localhost\ndb_user: itop\ndb_name: itop\ndb_subname: ''\n";
+	}
+
 	protected function CreateFixtureDir(): void
 	{
 		$this->sFixtureDir = sys_get_temp_dir().'/itop-sensitive-'.bin2hex(random_bytes(6));

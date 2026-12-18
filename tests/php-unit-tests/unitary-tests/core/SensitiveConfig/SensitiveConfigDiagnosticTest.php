@@ -56,14 +56,14 @@ class SensitiveConfigDiagnosticTest extends ItopTestCase
 
 	public function testMissingStore(): void
 	{
-		$oDiagnostic = $this->Diagnose(['db_pwd' => 'p', 'db_user' => 'u'], [], null);
+		$oDiagnostic = $this->Diagnose(['db_pwd' => 'p', 'app_root_url' => 'u'], [], null);
 		$this->assertSame(['E_STORE_MISSING', 'PLAINTEXT_SENSITIVE db_pwd'], $this->Codes($oDiagnostic));
 		$this->assertTrue(SensitiveConfigDiagnostic::HasErrors($oDiagnostic->Run()));
 	}
 
 	public function testConsistentStore(): void
 	{
-		$oDiagnostic = $this->Diagnose(['db_user' => 'u'], [], "db_pwd: p\nencryption_key: k\n");
+		$oDiagnostic = $this->Diagnose(['app_root_url' => 'u'], [], $this->GetDBYaml()."db_pwd: p\nencryption_key: k\n");
 		$aFindings = $oDiagnostic->Run();
 		$this->assertFalse(SensitiveConfigDiagnostic::HasErrors($aFindings), json_encode($aFindings));
 		$this->assertSame([], $oDiagnostic->GetPlan());
@@ -71,7 +71,7 @@ class SensitiveConfigDiagnosticTest extends ItopTestCase
 
 	public function testMissing(): void
 	{
-		$oDiagnostic = $this->Diagnose(['db_user' => 'u'], [], "encryption_key: k\n");
+		$oDiagnostic = $this->Diagnose(['app_root_url' => 'u'], [], "encryption_key: k\n");
 		$this->assertContains('E_MISSING db_pwd', $this->Codes($oDiagnostic));
 		$this->assertTrue(SensitiveConfigDiagnostic::HasErrors($oDiagnostic->Run()));
 	}
@@ -102,11 +102,32 @@ class SensitiveConfigDiagnosticTest extends ItopTestCase
 		$this->assertSame(['MOVE authent-ldap.default_pwd'], $this->Plan($oDiagnostic));
 	}
 
+	/** @since 3.2.5 N°10293 */
+	public function testGetMisplacedParameters(): void
+	{
+		$oDiagnostic = $this->Diagnose(['db_host' => 'h', 'db_pwd' => 'file'], ['authent-ldap' => ['default_pwd' => 'x']], "db_pwd: p\nencryption_key: k\n");
+		$this->assertSame(['authent-ldap.default_pwd', 'db_host'], $this->Sorted($oDiagnostic->GetMisplacedParameters()));
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testGetMisplacedParametersWithoutStore(): void
+	{
+		$oDiagnostic = $this->Diagnose(['db_host' => 'h'], [], null);
+		$this->assertSame([], $oDiagnostic->GetMisplacedParameters());
+	}
+
+	private function Sorted(array $aValues): array
+	{
+		sort($aValues);
+
+		return $aValues;
+	}
+
 	public function testOrphanAndUnknown(): void
 	{
-		$aCodes = $this->Codes($this->Diagnose([], [], "db_pwd: p\nencryption_key: k\ndb_user: u\ndbpwd: typo\n"));
-		$this->assertContains('W_ORPHAN db_user', $aCodes);
-		$this->assertNotContains('W_UNKNOWN db_user', $aCodes);
+		$aCodes = $this->Codes($this->Diagnose([], [], "db_pwd: p\nencryption_key: k\napp_root_url: u\ndbpwd: typo\n"));
+		$this->assertContains('W_ORPHAN app_root_url', $aCodes);
+		$this->assertNotContains('W_UNKNOWN app_root_url', $aCodes);
 		$this->assertContains('W_UNKNOWN dbpwd', $aCodes);
 	}
 
