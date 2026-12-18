@@ -47,7 +47,7 @@ class SensitiveConfigProvider extends AbstractWelcomePopupExtension
 		}
 
 		$sConfigEditorUrl = utils::EscapeHtml(utils::GetAbsoluteUrlModulePage('itop-config', 'config.php'));
-		$sIllustrationUrl = utils::GetAbsoluteUrlAppRoot().'images/illustrations/undraw_active_support.svg';
+		$sIllustrationUrl = utils::GetAbsoluteUrlAppRoot().'images/illustrations/undraw_safe.svg';
 		if ($bStoreExists) {
 			// Names only, never values
 			$aKeys = MetaModel::GetConfig()->GetSensitiveKeys();

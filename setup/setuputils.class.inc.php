@@ -2260,7 +2260,7 @@ JS
 		}
 		$sDocUrl = utils::EscapeHtml(static::GetSensitiveConfigDocumentationUrl());
 
-		$oPage->add('<fieldset id="sensitive_config" style="min-width:0;"><legend>'.Dict::S('Setup:SensitiveConfig:Section').'</legend>');
+		$oPage->add('<fieldset id="sensitive_config" style="min-width:0;"><legend>🔐 '.Dict::S('Setup:SensitiveConfig:Section').'</legend>');
 		$oPage->add('<p>'.Dict::S('Setup:SensitiveConfig:Explanation').' <a href="#" id="sensitive_config_details">'.Dict::S('Setup:SensitiveConfig:ShowParameters').'</a></p>');
 		if ($bDBManaged) {
 			$oPage->add('<p>'.Dict::S('Setup:SensitiveConfig:DBParameters').'</p>');

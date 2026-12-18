@@ -1125,6 +1125,7 @@ class WizStepInstallMiscParams extends AbstractWizStepMiscParams
 		$oPage->add('</table>');
 		$oPage->add('<div class="message message-warning">Change the value above if the end-users will be accessing the application by another path due to a specific configuration of the web server.</div>');
 		$oPage->add('</fieldset>');
+		$this->AddSensitiveConfigSection($oPage);
 		$oPage->add('<fieldset>');
 		$oPage->add('<legend>Path to Graphviz\' dot application</legend>');
 		$oPage->add('<table>');
@@ -1140,7 +1141,6 @@ class WizStepInstallMiscParams extends AbstractWizStepMiscParams
 		$sChecked = ($sSampleData == 'no') ? 'checked ' : '';
 		$oPage->p('<input id="sample_data_no" name="sample_data" type="radio" value="no" '.$sChecked.'><label for="sample_data_no">&nbsp;I am installing a <b>production</b> instance, create an empty database to start from.');
 		$oPage->add('</fieldset>');
-		$this->AddSensitiveConfigSection($oPage);
 		$sAuthentToken = $this->oWizard->GetParameter('authent', '');
 		$oPage->add('<input type="hidden" id="authent_token" value="'.$sAuthentToken.'"/>');
 		$oPage->add_ready_script(
@@ -1295,6 +1295,7 @@ class WizStepUpgradeMiscParams extends AbstractWizStepMiscParams
 			$oPage->add('<div class="message message-warning">Change the value above if the end-users will be accessing the application by another path due to a specific configuration of the web server.</div>');
 			$oPage->add('</fieldset>');
 		}
+		$this->AddSensitiveConfigSection($oPage);
 		if (!$bGraphvizManaged) {
 			$oPage->add('<fieldset>');
 			$oPage->add('<legend>Path to Graphviz\' dot application</legend>');
@@ -1305,7 +1306,6 @@ class WizStepUpgradeMiscParams extends AbstractWizStepMiscParams
 			$oPage->add('<span id="graphviz_status"></span>');
 			$oPage->add('</fieldset>');
 		}
-		$this->AddSensitiveConfigSection($oPage);
 		$sAuthentToken = $this->oWizard->GetParameter('authent', '');
 		$oPage->add('<input type="hidden" id="authent_token" value="'.$sAuthentToken.'"/>');
 		$oPage->add_ready_script(

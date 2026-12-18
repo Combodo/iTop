@@ -432,8 +432,7 @@ try {
 	//--- N°10293: button opening the information about the sensitive parameters
 	$sSensitiveButtonId = null;
 	if ($bSensitiveStoreExists) {
-		$oSensitiveButton = ButtonUIBlockFactory::MakeNeutral(Dict::S('config-sensitive-label'), 'sensitive_button', 'cfg-sensitive-button');
-		$oSensitiveButton->SetIconClass('fas fa-lock');
+		$oSensitiveButton = ButtonUIBlockFactory::MakeNeutral('🔐 '.Dict::S('config-sensitive-label'), 'sensitive_button', 'cfg-sensitive-button');
 		$sSensitiveButtonId = $oSensitiveButton->GetId();
 		// Pushed to the right of the screen, away from the buttons acting on the configuration
 		$oButtonsToolbar->AddSubBlock(ToolbarSpacerUIBlockFactory::MakeStandard());
