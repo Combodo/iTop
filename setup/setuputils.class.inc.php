@@ -2030,6 +2030,137 @@ JS
 	}
 
 	/**
+	 * @return string URL of the documentation about the sensitive parameters
+	 * @since 3.2.5 N°10293
+	 */
+	public static function GetSensitiveConfigDocumentationUrl(): string
+	{
+		return 'https://www.itophub.io/wiki/page?id='.utils::GetItopVersionWikiSyntax().':install:sensitive_parameters';
+	}
+
+	/**
+	 * @return string[] names of the parameters stored in the sensitive configuration file
+	 * @since 3.2.5 N°10293
+	 */
+	public static function GetSensitiveParameterNames(): array
+	{
+		$oDefaults = new Config(null, false);
+
+		return SensitiveParameters::FromLocalFile($oDefaults->GetCoreSensitiveKeys())->GetEffective();
+	}
+
+	/**
+	 * Check the location entered for the sensitive configuration.
+	 * The location is the root directory of the file: the web server must be able to create the file in it, or to read it if it already exists.
+	 *
+	 * @param string $sPath root directory of the sensitive configuration file, empty for the default one (conf/)
+	 * @param string $sEnvironment
+	 *
+	 * @return string[] error messages, empty if everything is valid
+	 * @since 3.2.5 N°10293
+	 */
+	public static function ValidateSensitiveConfigParameters(string $sPath, string $sEnvironment = 'production'): array
+	{
+		static::LoadSetupDictionaryEntries();
+		$aErrors = [];
+
+		$sPath = trim($sPath);
+		if ($sPath !== '') {
+			if (preg_match('/[\x00-\x1F\x7F]/', $sPath)) {
+				$aErrors[] = Dict::S('Setup:SensitiveConfig:Path:Invalid');
+			} elseif (!preg_match('#^(/|[A-Za-z]:[\\\\/]|\\\\\\\\)#', $sPath)) {
+				$aErrors[] = Dict::S('Setup:SensitiveConfig:Path:NotAbsolute');
+			}
+		}
+		if ($aErrors === []) {
+			$sRoot = ($sPath === '') ? APPCONF : rtrim($sPath, '/\\').'/';
+			$oStore = new SensitiveConfigStore($sRoot.$sEnvironment.'/'.SensitiveConfigStore::FILE_NAME);
+			$sFile = utils::EscapeHtml($oStore->GetPath());
+			if ($oStore->Exists()) {
+				if (!is_readable($oStore->GetPath())) {
+					$aErrors[] = Dict::Format('Setup:SensitiveConfig:Path:NotReadable', $sFile);
+				}
+			} elseif (!$oStore->CanBeInitialized()) {
+				$aErrors[] = Dict::Format('Setup:SensitiveConfig:Path:NotWritable', $sFile);
+			}
+		}
+
+		return $aErrors;
+	}
+
+	/**
+	 * Display the "Sensitive parameters" section of the "Additional parameters" wizard step: explanations, location of the sensitive configuration file. Only before the sensitive configuration file exists.
+	 *
+	 * @param bool $bDBManaged When true, also explains that the database parameters of the upgrade are read on the server side
+	 *
+	 * @since 3.2.5 N°10293
+	 */
+	public static function DisplaySensitiveConfigSection(WebPage $oPage, string $sPath, bool $bDBManaged = false): void
+	{
+		static::LoadSetupDictionaryEntries();
+		$sDefaultPath = utils::EscapeHtml(rtrim(APPCONF, '/\\'));
+		$sPathValue = utils::EscapeHtml($sPath);
+
+		$sParameters = '';
+		foreach (static::GetSensitiveParameterNames() as $sName) {
+			$sParameters .= '<li><code>'.utils::EscapeHtml($sName).'</code></li>';
+		}
+		$sDocUrl = utils::EscapeHtml(static::GetSensitiveConfigDocumentationUrl());
+
+		$oPage->add('<fieldset id="sensitive_config" style="min-width:0;"><legend>'.Dict::S('Setup:SensitiveConfig:Section').'</legend>');
+		$oPage->add('<p>'.Dict::S('Setup:SensitiveConfig:Explanation').' <a href="#" id="sensitive_config_details">'.Dict::S('Setup:SensitiveConfig:ShowParameters').'</a></p>');
+		if ($bDBManaged) {
+			$oPage->add('<p>'.Dict::S('Setup:SensitiveConfig:DBParameters').'</p>');
+		}
+		$oPage->add('<div class="setup-backup--input--container"><label for="sensitive_config_path">'.Dict::S('Setup:SensitiveConfig:Path:Label').'</label>'
+			.'<input id="sensitive_config_path" name="sensitive_config_path" class="ibo-input" type="text" style="min-width:0;" value="'.$sPathValue.'" placeholder="'.$sDefaultPath.'"></div>');
+		$oPage->add('<div id="sensitive_config_info"></div>');
+		$oPage->add('</fieldset>');
+
+		$oPage->add(
+			'<dialog id="sensitive_config_modal" style="max-width:600px;border:1px solid #ccc;border-radius:6px;padding:20px;">'
+			.'<h3>'.Dict::S('Setup:SensitiveConfig:Modal:Title').'</h3>'
+			.'<p>'.Dict::S('Setup:SensitiveConfig:Modal:Intro').'</p>'
+			.'<ul style="max-height:300px;overflow:auto;">'.$sParameters.'</ul>'
+			.'<p><a href="'.$sDocUrl.'" target="_blank" rel="noopener">'.Dict::S('Setup:SensitiveConfig:Modal:Documentation').'</a></p>'
+			.'<p style="text-align:right;"><button type="button" id="sensitive_config_modal_close" class="ibo-button ibo-is-regular ibo-is-neutral"><span class="ibo-button--label">'.Dict::S('Setup:SensitiveConfig:Modal:Close').'</span></button></p>'
+			.'</dialog>'
+		);
+		$oPage->add_ready_script(
+			<<<'JS'
+	$("#sensitive_config_details").on('click', function(e) { e.preventDefault(); document.getElementById('sensitive_config_modal').showModal(); });
+	$("#sensitive_config_modal_close").on('click', function() { document.getElementById('sensitive_config_modal').close(); });
+	$("#sensitive_config_path").on('change keyup', function() { WizardAsyncAction('check_sensitive_config', { sensitive_config_path: $('#sensitive_config_path').val() }); });
+	WizardAsyncAction('check_sensitive_config', { sensitive_config_path: $('#sensitive_config_path').val() });
+JS
+		);
+	}
+
+	/**
+	 * Answer to the asynchronous check of the "Sensitive parameters" section.
+	 *
+	 * @param array $aParameters sensitive_config_path
+	 *
+	 * @since 3.2.5 N°10293
+	 */
+	public static function AsyncCheckSensitiveConfig(WebPage $oPage, array $aParameters): void
+	{
+		$aErrors = static::ValidateSensitiveConfigParameters((string)($aParameters['sensitive_config_path'] ?? ''));
+		if ($aErrors === []) {
+			$oPage->add_ready_script('$("#wiz_form").data("sensitive_config", "ok"); $("#sensitive_config_info").html(""); WizardUpdateButtons();');
+
+			return;
+		}
+		$sHtml = '';
+		foreach ($aErrors as $sError) {
+			// The messages are built from dictionary entries and escaped values
+			$sHtml .= '<div class="message message-error"><span class="message-title">Error:</span>'.$sError.'</div>';
+		}
+		$sHtml = addslashes($sHtml);
+		$oPage->add_ready_script('$("#wiz_form").data("sensitive_config", "error"); $("#sensitive_config_info").html(\''.$sHtml.'\'); WizardUpdateButtons();');
+	}
+
+	/**
 	 * Check paths relative to APPROOT : is existing, is dir, is writable
 	 *
 	 * @param string[] $aWritableDirs list of dirs to check, relative to APPROOT (for example : `['log','conf','data']`)

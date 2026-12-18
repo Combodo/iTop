@@ -7,6 +7,7 @@
 
 namespace Combodo\iTop\Core\Config\Sensitive;
 
+use ConfigException;
 use utils;
 
 /**
@@ -149,6 +150,39 @@ final class SensitiveParameters
 	public function GetConfigPath(): ?string
 	{
 		return utils::IsNullOrEmptyString($this->sConfigPath) ? null : $this->sConfigPath;
+	}
+
+	/**
+	 * Create or update the .local file with the location of the sensitive store.
+	 * The other lines of an existing file (additions and removals of sensitive parameters) are kept.
+	 *
+	 * @param string|null $sConfigPath root directory of the sensitive store, null to use the default one (the key is then removed)
+	 *
+	 * @throws \ConfigException if the file cannot be written
+	 */
+	public static function WriteLocalFile(?string $sConfigPath, ?string $sLocalFile = null): void
+	{
+		$sLocalFile ??= self::GetDefaultLocalFilePath();
+		$aLines = [];
+		if (is_file($sLocalFile) && is_readable($sLocalFile)) {
+			foreach (preg_split('/\R/', (string)file_get_contents($sLocalFile)) as $sLine) {
+				if (!preg_match('/^\s*'.self::CONFIG_PATH_KEY.'\s*=/', $sLine)) {
+					$aLines[] = $sLine;
+				}
+			}
+		}
+		while ($aLines !== [] && trim(end($aLines)) === '') {
+			array_pop($aLines);
+		}
+		if (!utils::IsNullOrEmptyString((string)$sConfigPath)) {
+			$aLines[] = self::CONFIG_PATH_KEY.'='.$sConfigPath;
+		}
+		if ($aLines === [] && !is_file($sLocalFile)) {
+			return;
+		}
+		if (@file_put_contents($sLocalFile, implode("\n", $aLines)."\n", LOCK_EX) === false) {
+			throw new ConfigException('Could not write '.self::LOCAL_FILE_NAME);
+		}
 	}
 
 	public function IsSensitive(string $sId): bool

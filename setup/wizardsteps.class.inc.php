@@ -40,7 +40,6 @@
  * WizStepDone
  */
 
-use Combodo\iTop\Application\UI\Base\Component\Alert\AlertUIBlockFactory;
 use Combodo\iTop\Application\WebPage\WebPage;
 
 require_once(APPROOT.'setup/setuputils.class.inc.php');
@@ -273,20 +272,22 @@ class WizStepInstallOrUpgrade extends WizardStep
 		$oPage->p('<input id="radio_update" type="radio" name="install_mode" value="upgrade" '.$sChecked.$sDisabled.'/><label for="radio_update">&nbsp;Upgrade an existing '.ITOP_APPLICATION.' instance</label>');
 
 		$sUpgradeDir = utils::HtmlEntities($sPreviousVersionDir);
+		// N°10293: the blocks only relevant to an upgrade are toggled together
+		$sUpgradeOnly = 'class="setup-upgrade-only"'.$sUpgradeInfoStyle;
 		$oPage->add(
 			<<<HTML
-<div id="upgrade_info"'.$sUpgradeInfoStyle.'>
+<div id="upgrade_info" $sUpgradeOnly>
 		<div class="setup-disk-location--input--container">Location on the disk:<input id="previous_version_dir_display" type="text" value="$sUpgradeDir" class="ibo-input" disabled>
 		<input type="hidden" name="previous_version_dir" value="$sUpgradeDir"></div>
+</div>
 HTML
 		);
 
 		if ($bDBFromSensitiveConfig) {
 			// N°10293: never send the database parameters to the browser, they are read on the server side
-			SetupUtils::LoadSetupDictionaryEntries();
 			$oPage->add('<input type="hidden" id="'.Parameters::DB_FROM_SENSITIVE_CONFIG.'" value="1"/>');
-			$oPage->AddUiBlock(AlertUIBlockFactory::MakeForInformation('', Dict::S('Setup:SensitiveConfig:DBParameters')));
 		} else {
+			$oPage->add('<div '.$sUpgradeOnly.'>');
 			SetupUtils::DisplayDBParameters(
 				$oPage,
 				false,
@@ -299,7 +300,9 @@ HTML
 				$sTlsCA,
 				null
 			);
+			$oPage->add('</div>');
 		}
+		$oPage->add('<div id="upgrade_backup" '.$sUpgradeOnly.'>');
 
 		$aBackupChecks = SetupUtils::CheckBackupPrerequisites($sDBBackupPath, $sMySQLBinDir);
 		$bCanBackup = true;
@@ -334,8 +337,8 @@ HTML
 		//$oPage->add('</fieldset>');
 		$oPage->add_ready_script(
 			<<<JS
-	$("#radio_update").bind('change', function() { if (this.checked ) { $('#upgrade_info').show(); WizardUpdateButtons(); } else { $('#upgrade_info').hide(); } });
-	$("#radio_install").bind('change', function() { if (this.checked ) { $('#upgrade_info').hide(); WizardUpdateButtons(); } else { $('#upgrade_info').show(); } });
+	$("#radio_update").bind('change', function() { if (this.checked ) { $('.setup-upgrade-only').show(); WizardUpdateButtons(); } else { $('.setup-upgrade-only').hide(); } });
+	$("#radio_install").bind('change', function() { if (this.checked ) { $('.setup-upgrade-only').hide(); WizardUpdateButtons(); } else { $('.setup-upgrade-only').show(); } });
 	$("#db_backup_path").bind('change keyup', function() { WizardAsyncAction('check_backup', { db_backup_path: $('#db_backup_path').val() }); });
 JS
 		);
@@ -483,7 +486,6 @@ class WizStepDetectedInfo extends WizardStep
 	 * @param WebPage $oPage
 	 *
 	 * @throws Exception
-	 * @since 3.2.4 N°10293 Inform about sensitive configuration before an upgrade (a new installation is informed on the last screen)
 	 */
 	public function Display(WebPage $oPage)
 	{
@@ -987,6 +989,46 @@ EOF
 abstract class AbstractWizStepMiscParams extends WizardStep
 {
 	/**
+	 * Until the sensitive configuration file exists, its location and the administrator emails entered by the user must be valid
+	 *
+	 * @since 3.2.5 N°10293
+	 */
+	public function ValidateParams()
+	{
+		if (!SetupUtils::IsSensitiveConfigStoreMissing()) {
+			return true;
+		}
+		$this->SaveSensitiveConfigParameters();
+
+		return SetupUtils::ValidateSensitiveConfigParameters(
+			$this->oWizard->GetParameter('sensitive_config_path', '')
+		) === [];
+	}
+
+	/** @since 3.2.5 N°10293 */
+	final protected function SaveSensitiveConfigParameters(): void
+	{
+		$this->oWizard->SaveParameter('sensitive_config_path', '');
+	}
+
+	/**
+	 * Location of the sensitive configuration file and administrator emails, only until the file exists
+	 *
+	 * @since 3.2.5 N°10293
+	 */
+	final protected function AddSensitiveConfigSection(WebPage $oPage): void
+	{
+		if (!SetupUtils::IsSensitiveConfigStoreMissing()) {
+			return;
+		}
+		SetupUtils::DisplaySensitiveConfigSection(
+			$oPage,
+			$this->oWizard->GetParameter('sensitive_config_path', ''),
+			$this->oWizard->IsDBManagedBySensitiveConfig()
+		);
+	}
+
+	/**
 	 * @since 3.0.0 N°4092
 	 */
 	final protected function AddUseSymlinksFlagOption(WebPage $oPage): void
@@ -1034,6 +1076,7 @@ class WizStepInstallMiscParams extends AbstractWizStepMiscParams
 		$this->oWizard->SaveParameter('application_url', '');
 		$this->oWizard->SaveParameter('graphviz_path', '');
 		$this->oWizard->SaveParameter('sample_data', 'yes');
+		$this->SaveSensitiveConfigParameters();
 		return ['class' => 'WizStepModulesChoice', 'state' => 'start_install'];
 	}
 
@@ -1077,6 +1120,7 @@ class WizStepInstallMiscParams extends AbstractWizStepMiscParams
 		$sChecked = ($sSampleData == 'no') ? 'checked ' : '';
 		$oPage->p('<input id="sample_data_no" name="sample_data" type="radio" value="no" '.$sChecked.'><label for="sample_data_no">&nbsp;I am installing a <b>production</b> instance, create an empty database to start from.');
 		$oPage->add('</fieldset>');
+		$this->AddSensitiveConfigSection($oPage);
 		$sAuthentToken = $this->oWizard->GetParameter('authent', '');
 		$oPage->add('<input type="hidden" id="authent_token" value="'.$sAuthentToken.'"/>');
 		$oPage->add_ready_script(
@@ -1100,6 +1144,10 @@ EOF
 	public function AsyncAction(WebPage $oPage, $sCode, $aParameters)
 	{
 		switch ($sCode) {
+			case 'check_sensitive_config':
+				SetupUtils::AsyncCheckSensitiveConfig($oPage, $aParameters);
+				break;
+
 			case 'check_graphviz':
 				$sGraphvizPath = $aParameters['graphviz_path'];
 				$aCheck = SetupUtils::CheckGraphviz($sGraphvizPath);
@@ -1151,6 +1199,11 @@ JS
 	{
 		return
 <<<EOF
+	if ($("#wiz_form").data("sensitive_config") === "error")
+	{
+		// N°10293: invalid location of the sensitive configuration file or invalid administrator emails
+		return false;
+	}
 	bRet = ($('#application_url').val() != '');
 	if (!bRet)
 	{
@@ -1195,6 +1248,7 @@ class WizStepUpgradeMiscParams extends AbstractWizStepMiscParams
 	{
 		$this->oWizard->SaveParameter('application_url', '');
 		$this->oWizard->SaveParameter('graphviz_path', '');
+		$this->SaveSensitiveConfigParameters();
 		return ['class' => 'WizStepModulesChoice', 'state' => 'start_upgrade'];
 	}
 
@@ -1219,6 +1273,7 @@ class WizStepUpgradeMiscParams extends AbstractWizStepMiscParams
 		$oPage->add('</table>');
 		$oPage->add('<span id="graphviz_status"></span>');
 		$oPage->add('</fieldset>');
+		$this->AddSensitiveConfigSection($oPage);
 		$sAuthentToken = $this->oWizard->GetParameter('authent', '');
 		$oPage->add('<input type="hidden" id="authent_token" value="'.$sAuthentToken.'"/>');
 		$oPage->add_ready_script(
@@ -1242,6 +1297,10 @@ EOF
 	public function AsyncAction(WebPage $oPage, $sCode, $aParameters)
 	{
 		switch ($sCode) {
+			case 'check_sensitive_config':
+				SetupUtils::AsyncCheckSensitiveConfig($oPage, $aParameters);
+				break;
+
 			case 'check_graphviz':
 				$sGraphvizPath = $aParameters['graphviz_path'];
 				$aCheck = SetupUtils::CheckGraphviz($sGraphvizPath);
@@ -1288,6 +1347,11 @@ JS
 	{
 		return
 <<<EOF
+	if ($("#wiz_form").data("sensitive_config") === "error")
+	{
+		// N°10293: invalid location of the sensitive configuration file or invalid administrator emails
+		return false;
+	}
 	bRet = ($('#application_url').val() != '');
 	if (!bRet)
 	{
@@ -2116,7 +2180,7 @@ class WizStepSummary extends WizardStep
 		return ['class' => 'WizStepDone', 'state' => ''];
 	}
 
-	/** @since 3.2.4 N°10293 Inform about sensitive configuration before installation */
+	/** @since 3.2.5 N°10293 Database parameters managed by the system administrator are not displayed */
 	public function Display(WebPage $oPage)
 	{
 
@@ -2140,26 +2204,29 @@ class WizStepSummary extends WizardStep
 
 		$oPage->add('<fieldset id="summary"><legend>Installation Parameters</legend>');
 		$oPage->add('<div id="params_summary">');
-		$oPage->add('<div class="closed"><span class="title ibo-setup-summary-title">Database Parameters</span><ul>');
-		if ($bDBFromSensitiveConfig) {
-			SetupUtils::LoadSetupDictionaryEntries();
-			$oPage->add('<li>'.Dict::S('Setup:SensitiveConfig:DBParameters').'</li>');
-		} else {
-			$oPage->add('<li>Server Name: '.$aInstallParams['database']['server'].'</li>');
-			$oPage->add('<li>DB User Name: '.$aInstallParams['database']['user'].'</li>');
-			$oPage->add('<li>DB user password: ***</li>');
-			if (($sMode == 'install') && ($this->oWizard->GetParameter('create_db') == 'yes')) {
-				$oPage->add('<li>Database Name: '.$aInstallParams['database']['name'].' (will be created)</li>');
+		// N°10293: once the sensitive parameters file exists, the migration took place and there is nothing to tell about the database parameters
+		if (!$bDBFromSensitiveConfig || SetupUtils::IsSensitiveConfigStoreMissing()) {
+			$oPage->add('<div class="closed"><span class="title ibo-setup-summary-title">Database Parameters</span><ul>');
+			if ($bDBFromSensitiveConfig) {
+				SetupUtils::LoadSetupDictionaryEntries();
+				$oPage->add('<li>'.Dict::S('Setup:SensitiveConfig:DBParameters').'</li>');
 			} else {
-				$oPage->add('<li>Database Name: '.$aInstallParams['database']['name'].'</li>');
+				$oPage->add('<li>Server Name: '.$aInstallParams['database']['server'].'</li>');
+				$oPage->add('<li>DB User Name: '.$aInstallParams['database']['user'].'</li>');
+				$oPage->add('<li>DB user password: ***</li>');
+				if (($sMode == 'install') && ($this->oWizard->GetParameter('create_db') == 'yes')) {
+					$oPage->add('<li>Database Name: '.$aInstallParams['database']['name'].' (will be created)</li>');
+				} else {
+					$oPage->add('<li>Database Name: '.$aInstallParams['database']['name'].'</li>');
+				}
+				if ($aInstallParams['database']['prefix'] != '') {
+					$oPage->add('<li>Prefix for the '.ITOP_APPLICATION.' tables: '.$aInstallParams['database']['prefix'].'</li>');
+				} else {
+					$oPage->add('<li>Prefix for the '.ITOP_APPLICATION.' tables: none</li>');
+				}
 			}
-			if ($aInstallParams['database']['prefix'] != '') {
-				$oPage->add('<li>Prefix for the '.ITOP_APPLICATION.' tables: '.$aInstallParams['database']['prefix'].'</li>');
-			} else {
-				$oPage->add('<li>Prefix for the '.ITOP_APPLICATION.' tables: none</li>');
-			}
+			$oPage->add('</ul></div>');
 		}
-		$oPage->add('</ul></div>');
 
 		$oPage->add('<div class="closed"><span class="title ibo-setup-summary-title">Data Model Configuration</span>');
 		$oPage->add($this->oWizard->GetParameter('display_choices'));
@@ -2326,6 +2393,9 @@ JS
 			'old_addon' => $this->oWizard->GetParameter('old_addon', false), // whether or not to use the "old" userrights profile addon
 			'options' => json_decode($this->oWizard->GetParameter('misc_options', '[]'), true),
 			'mysql_bindir' => $this->oWizard->GetParameter('mysql_bindir'),
+			'sensitive_config' => [
+				'path' => $this->oWizard->GetParameter('sensitive_config_path', ''),
+			],
 		];
 
 		if ($sBackupDestination != '') {
@@ -2424,7 +2494,6 @@ class WizStepDone extends WizardStep
 		return ['class' => '', 'state' => ''];
 	}
 
-	/** @since 3.2.4 N°10293 Remind about sensitive configuration after a new installation (upgrades are informed on the upgrade information screen) */
 	public function Display(WebPage $oPage)
 	{
 		// Check if there are some manual steps required:

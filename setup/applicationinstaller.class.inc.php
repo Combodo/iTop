@@ -17,6 +17,8 @@
 //   You should have received a copy of the GNU Affero General Public License
 //   along with iTop. If not, see <http://www.gnu.org/licenses/>
 
+use Combodo\iTop\Core\Config\Sensitive\SensitiveParameters;
+
 require_once(APPROOT.'setup/parameters.class.inc.php');
 require_once(APPROOT.'setup/setuputils.class.inc.php');
 require_once(APPROOT.'setup/xmldataloader.class.inc.php');
@@ -384,6 +386,7 @@ class ApplicationInstaller
 					$aSelectedModuleCodes = $this->oParams->Get('selected_modules', []);
 					$aSelectedExtensionCodes = $this->oParams->Get('selected_extensions', []);
 					$aParamValues = $this->oParams->GetParamForConfigArray();
+					$aSensitiveConfigParams = $this->oParams->Get('sensitive_config', []);
 
 					self::DoCreateConfig(
 						$sTargetDir,
@@ -394,7 +397,8 @@ class ApplicationInstaller
 						$aSelectedModuleCodes,
 						$aSelectedExtensionCodes,
 						$aParamValues,
-						$sInstallComment
+						$sInstallComment,
+						$aSensitiveConfigParams
 					);
 
 					$aResult = [
@@ -962,10 +966,12 @@ class ApplicationInstaller
 	 * @param array $aParamValues parameters array used to create config file using {@see Config::UpdateFromParams}
 	 *
 	 * @param null $sInstallComment
+	 * @param array{path?: string} $aSensitiveConfigParams location of the sensitive configuration file (empty for the default one)
 	 *
 	 * @throws \ConfigException
 	 * @throws \CoreException
 	 * @throws \Exception
+	 * @since 3.2.5 N°10293 $aSensitiveConfigParams
 	 */
 	protected static function DoCreateConfig(
 		$sModulesDir,
@@ -976,7 +982,8 @@ class ApplicationInstaller
 		$aSelectedModuleCodes,
 		$aSelectedExtensionCodes,
 		$aParamValues,
-		$sInstallComment = null
+		$sInstallComment = null,
+		$aSensitiveConfigParams = []
 	) {
 		/**
 		 * @since 3.2.0 move the ContextTag init at the very beginning of the method
@@ -1043,6 +1050,21 @@ class ApplicationInstaller
 
 		// N°10293: the sensitive configuration file is created for a new installation and for an upgrade that does not have it yet
 		if (SetupUtils::IsSensitiveConfigStoreMissing($sSensitiveEnvironment)) {
+			$aSensitiveErrors = SetupUtils::ValidateSensitiveConfigParameters(
+				(string)($aSensitiveConfigParams['path'] ?? ''),
+				$sSensitiveEnvironment
+			);
+			if ($aSensitiveErrors !== []) {
+				throw new ConfigException('Invalid sensitive configuration parameters: '.strip_tags(implode(' ', $aSensitiveErrors)));
+			}
+			// Only a location that differs from the configuration directory needs to be recorded
+			$sSensitivePath = rtrim(trim((string)($aSensitiveConfigParams['path'] ?? '')), '/\\');
+			if ($sSensitivePath === rtrim(APPCONF, '/\\')) {
+				$sSensitivePath = '';
+			}
+			if ($sSensitivePath !== '') {
+				SensitiveParameters::WriteLocalFile($sSensitivePath);
+			}
 			$oProductionEnv->EnsureSensitiveConfigStore($oConfig);
 		}
 		$oProductionEnv->PrepareSensitiveConfigStore($oConfig);

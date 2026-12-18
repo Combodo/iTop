@@ -226,4 +226,28 @@ class SetupUtilsTest extends ItopTestCase
 			$this->assertStringContainsString('absolute path', $aResults[0]->sLabel);
 		});
 	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testValidateSensitiveConfigParameters(): void
+	{
+		$this->RunWithSensitiveConfigRoot(function (string $sRoot): void {
+			$this->assertSame([], SetupUtils::ValidateSensitiveConfigParameters($sRoot, 'test_env'));
+			$this->assertSame([], SetupUtils::ValidateSensitiveConfigParameters($sRoot.'/not/created/yet', 'test_env'));
+			$this->assertCount(1, SetupUtils::ValidateSensitiveConfigParameters('relative/path', 'test_env'));
+		});
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testValidateSensitiveConfigParametersWhenTheDirectoryIsNotWritable(): void
+	{
+		$this->RunWithSensitiveConfigRoot(function (string $sRoot): void {
+			chmod($sRoot, 0500);
+			if (is_writable($sRoot)) {
+				$this->markTestSkipped('Permissions are not enforced (root, Windows)');
+			}
+			$aErrors = SetupUtils::ValidateSensitiveConfigParameters($sRoot, 'test_env');
+			$this->assertCount(1, $aErrors);
+			$this->assertStringContainsString($sRoot.'/test_env/'.SensitiveConfigStore::FILE_NAME, $aErrors[0]);
+		});
+	}
 }

@@ -149,6 +149,7 @@ class SensitiveConfigDiagnosticTest extends ItopTestCase
 		$this->assertContains('W_PERMS_WORLD_READABLE', $aCodes);
 		$this->assertStringContainsString('chmod 0440', SensitiveConfigDiagnostic::GetRemediationCommand('/x', 'Linux'));
 		$this->assertStringContainsString('icacls', SensitiveConfigDiagnostic::GetRemediationCommand('C:\\x', 'Windows'));
+		$this->assertSame('icacls "C:\\x & calc" /inheritance:r /grant:r "SYSTEM:F" "Administrators:F" "IIS_IUSRS:R"', SensitiveConfigDiagnostic::GetRemediationCommand('C:\\x" & calc"', 'Windows'), 'The path cannot end the quoting');
 	}
 
 	public function testNoValueInOutput(): void

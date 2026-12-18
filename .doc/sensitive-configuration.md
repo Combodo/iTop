@@ -33,11 +33,12 @@ file (filesystem only):
 sudo php setup/validate-sensitive-config.php --fix --env=production --web-user=www-data
 ```
 
+To store the file outside of `conf/`, prepare the destination directory and set its
+location before running the setup:
 
 ```sh
 sudo mkdir -p /etc/itop/production
 echo 'ITOP_SENSITIVE_CONFIG_PATH=/etc/itop' | sudo tee -a data/sensitive.parameters.env.local
-sudo php setup/validate-sensitive-config.php --fix --env=production --web-user=www-data
 ```
 
 The root directory of the YAML file is set by an `ITOP_SENSITIVE_CONFIG_PATH=<absolute path>`

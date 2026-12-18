@@ -202,6 +202,9 @@ final class SensitiveConfigDiagnostic
 	{
 		$sArg = escapeshellarg($sPath);
 		if ($sOsFamily === 'Windows') {
+			// Double quotes are not valid in a Windows path, and would end the quoting of the command
+			$sPath = str_replace('"', '', $sPath);
+
 			return 'icacls "'.$sPath.'" /inheritance:r /grant:r "SYSTEM:F" "Administrators:F" "IIS_IUSRS:R"';
 		}
 
