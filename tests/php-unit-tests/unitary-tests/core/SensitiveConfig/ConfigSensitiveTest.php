@@ -95,7 +95,8 @@ class ConfigSensitiveTest extends ItopTestCase
 
 	// F-4: strict resolution
 
-	public function testStrictResolution(): void
+	/** @since 3.2.5 N°10293 */
+	public function testStoreValuesWinAndMissingParametersFallBackToTheConfigFile(): void
 	{
 		$oConfig = $this->LoadConfig();
 		$this->assertTrue($oConfig->DoesSensitiveStoreExist());
@@ -103,8 +104,9 @@ class ConfigSensitiveTest extends ItopTestCase
 		$this->assertSame('yaml_key', $oConfig->GetEncryptionKey());
 		$this->assertSame('yaml_ldap', $oConfig->GetModuleSetting('authent-ldap', 'default_pwd'));
 		$this->assertSame('ldap.example.com', $oConfig->GetModuleSetting('authent-ldap', 'host'));
-		// Absent from YAML: declared default, never the config file
-		$this->assertSame('', $oConfig->Get('email_transport_smtp.password'));
+		// Absent from YAML: still read from the config file
+		$this->assertSame('file_smtp', $oConfig->Get('email_transport_smtp.password'));
+		$this->assertSame(['email_transport_smtp.password'], $oConfig->GetSensitiveKeysReadFromConfigFile());
 		$this->assertSame(
 			['authent-ldap.default_pwd', 'db_pwd', 'email_transport_smtp.password', 'encryption_key'],
 			$oConfig->GetShadowedSensitiveKeys()
@@ -113,16 +115,19 @@ class ConfigSensitiveTest extends ItopTestCase
 		$this->assertSame('itop', $oConfig->Get('db_user'));
 	}
 
-	public function testModuleKeyAbsentFromYamlIgnoresConfigFile(): void
+	/** @since 3.2.5 N°10293 */
+	public function testModuleKeyAbsentFromYamlIsReadFromConfigFile(): void
 	{
 		$oConfig = $this->LoadConfig("encryption_key: k\n");
+		$this->assertSame('file_ldap', $oConfig->GetModuleSetting('authent-ldap', 'default_pwd', 'caller_default'));
+		$oConfig = $this->LoadConfig("encryption_key: k\n", null, self::FILE_SETTINGS, ['authent-ldap' => ['host' => 'h']]);
 		$this->assertSame('caller_default', $oConfig->GetModuleSetting('authent-ldap', 'default_pwd', 'caller_default'));
 	}
 
 	public function testEncryptionKeyIsMandatory(): void
 	{
 		try {
-			$this->LoadConfig("db_pwd: yaml_pwd\n");
+			$this->LoadConfig("db_pwd: yaml_pwd\n", null, ['db_pwd' => 'file_pwd']);
 			$this->fail('ConfigException expected');
 		} catch (ConfigException $e) {
 			$this->assertStringContainsString('encryption_key', $e->getMessage());
@@ -130,11 +135,14 @@ class ConfigSensitiveTest extends ItopTestCase
 		}
 	}
 
-	public function testEmptyStoreUsesDefaults(): void
+	public function testEmptyStoreReadsTheConfigFileThenTheDefaults(): void
 	{
 		$oConfig = $this->LoadConfig('', "-encryption_key\n");
-		$this->assertSame('', $oConfig->Get('db_pwd')); // declared default (null), typed as string
+		$this->assertSame('file_pwd', $oConfig->Get('db_pwd'));
 		$this->assertSame('file_key', $oConfig->GetEncryptionKey());
+
+		$oConfig = $this->LoadConfig('', "-encryption_key\n", ['max_display_limit' => 20]);
+		$this->assertSame('', $oConfig->Get('db_pwd')); // declared default (null), typed as string
 	}
 
 	public function testValuesAreTyped(): void

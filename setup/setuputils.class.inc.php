@@ -40,12 +40,19 @@ class CheckResult
 	public $iSeverity;
 	public $sLabel;
 	public $sDescription;
+	/** @var bool Non-blocking result that the setup must display as a security issue, whatever its severity */
+	public bool $bSecurityIssue = false;
 
-	public function __construct($iSeverity, $sLabel, $sDescription = '')
+	/**
+	 * @param bool $bSecurityIssue
+	 * @since 3.2.5 N°10293 $bSecurityIssue
+	 */
+	public function __construct($iSeverity, $sLabel, $sDescription = '', bool $bSecurityIssue = false)
 	{
 		$this->iSeverity = $iSeverity;
 		$this->sLabel = $sLabel;
 		$this->sDescription = $sDescription;
+		$this->bSecurityIssue = $bSecurityIssue;
 	}
 
 	/**
@@ -2027,7 +2034,7 @@ JS
 			'Setup:SensitiveConfig:Check:Incomplete',
 			utils::EscapeHtml(implode(', ', $aMisplaced)),
 			utils::EscapeHtml('php setup/validate-sensitive-config.php --fix --env=production')
-		))];
+		), '', true)];
 	}
 
 	/**

@@ -78,6 +78,15 @@ reconciliation; the fixer never executes configuration PHP.
 Unsupported sensitive routing and movements that would trim YAML values also
 require manual correction.
 
+A sensitive parameter that is only defined in the configuration file (not yet moved to
+the sensitive configuration file) is still read from it, and a warning is logged on the
+`Security` channel (names only, once per process). The setup moves such parameters when it
+can update the sensitive configuration file, and keeps them in the configuration file
+otherwise, with a warning. In the meantime, the general configuration editor displays
+them, marks their line with a warning icon and keeps them when the configuration is
+saved, so that no value is lost. The editor never allows adding a new sensitive
+parameter to the file.
+
 Removing a parameter through `.local` changes its classification, not its storage.
 If it remains in YAML, the configuration editor warns that this value is ignored
 and asks the system administrator to run `--fix`. The warning disappears once

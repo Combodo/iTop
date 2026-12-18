@@ -98,7 +98,7 @@ class SensitiveConfigDiagnosticTest extends ItopTestCase
 	public function testMisplaced(): void
 	{
 		$oDiagnostic = $this->Diagnose([], ['authent-ldap' => ['default_pwd' => 'x']], "db_pwd: p\nencryption_key: k\n");
-		$this->assertContains('E_MISPLACED authent-ldap.default_pwd', $this->Codes($oDiagnostic));
+		$this->assertContains('W_MISPLACED authent-ldap.default_pwd', $this->Codes($oDiagnostic));
 		$this->assertSame(['MOVE authent-ldap.default_pwd'], $this->Plan($oDiagnostic));
 	}
 

@@ -105,7 +105,12 @@ EOF
 		$aInfo = [];
 		$aWarnings = [];
 		$aErrors = [];
+		$aSecurityIssues = [];
 		foreach ($aResults as $oCheckResult) {
+			if ($oCheckResult->bSecurityIssue && ($oCheckResult->iSeverity !== CheckResult::ERROR)) {
+				$aSecurityIssues[] = $oCheckResult->sLabel;
+				continue;
+			}
 			switch ($oCheckResult->iSeverity) {
 				case CheckResult::ERROR:
 					$aErrors[] = $oCheckResult->sLabel;
@@ -127,15 +132,21 @@ EOF
 		}
 		$sStyle = 'style="display:none;overflow:auto;"';
 		$sToggleButtons = '<button type="button" id="show_details" class="ibo-button ibo-is-alternative ibo-is-neutral" onclick="$(\'#details\').toggle(); $(this).toggle(); $(\'#hide_details\').toggle();"><span class="ibo-button--icon fa fa-caret-down"></span><span class="ibo-button--label">Show details</span></button><button type="button" id="hide_details" class="ibo-button ibo-is-alternative ibo-is-neutral" style="display:none;" onclick="$(\'#details\').toggle(); $(this).toggle(); $(\'#show_details\').toggle();"><span class="ibo-button--icon fa fa-caret-up"></span><span class="ibo-button--label">Hide details</span></button>';
+		// Same presentation as the directory-level configuration files notice (see CheckDirectoryConfFilesPermissions in setup.js)
+		$sSecurityTitle = '';
+		if (count($aSecurityIssues) > 0) {
+			$iSecurityIssues = count($aSecurityIssues);
+			$sSecurityTitle = '<span id="security_issues_count" class="text-warning" data-count="'.$iSecurityIssues.'"> and '.$iSecurityIssues.' Security issue'.(($iSecurityIssues > 1) ? 's' : '').'</span>';
+		}
 		if (count($aErrors) > 0) {
 			$sStyle = 'overflow:auto;"';
-			$sTitle = count($aErrors).' Error(s), '.count($aWarnings).' Warning(s).';
+			$sTitle = count($aErrors).' Error(s), '.count($aWarnings).' Warning(s).'.$sSecurityTitle;
 			$sH2Class = 'text-error';
 		} elseif (count($aWarnings) > 0) {
-			$sTitle = count($aWarnings).' Warning(s) '.$sToggleButtons;
+			$sTitle = count($aWarnings).' Warning(s)'.$sSecurityTitle.' '.$sToggleButtons;
 			$sH2Class = 'text-warning';
 		} else {
-			$sTitle = 'Ok. '.$sToggleButtons;
+			$sTitle = 'Ok.'.$sSecurityTitle.' '.$sToggleButtons;
 			$sH2Class = 'text-valid';
 		}
 		$oPage->add(
@@ -146,6 +157,10 @@ HTML
 		);
 		foreach ($aErrors as $sText) {
 			$oPage->error($sText);
+		}
+		foreach ($aSecurityIssues as $sText) {
+			$oPage->add("<div class=\"message message-warning ibo-is-html-content\"><span class=\"message-title\">Security issue:</span>$sText</div>");
+			SetupLog::Warning($sText);
 		}
 		foreach ($aWarnings as $sText) {
 			$oPage->warning($sText);

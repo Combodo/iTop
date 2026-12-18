@@ -115,8 +115,10 @@ class Config
 	private ?SensitiveParameters $oSensitiveParameters = null;
 	/** @var bool write guard on sensitive keys (disabled while loading the file) */
 	private bool $bSensitiveGuardEnabled = false;
-	/** @var string[] sensitive keys found in the config file and ignored */
+	/** @var string[] sensitive keys found in the config file (ignored when the sensitive store has them) */
 	private array $aShadowedSensitiveKeys = [];
+	/** @var array<string, mixed> values of the sensitive keys found in the config file, only used to write them back on request */
+	private array $aShadowedSensitiveValues = [];
 
 	/**
 	 * New way to store the settings !
@@ -2276,8 +2278,9 @@ class Config
 	}
 
 	/**
-	 * N°10293 strict mode: a sensitive parameter is always read from the sensitive store, never from the config file.
-	 * Values of the config file for those parameters are dropped (and reported as "shadowed").
+	 * N°10293: a sensitive parameter is read from the sensitive store. When it is absent from the store but still defined
+	 * in the config file (not moved yet), the value of the config file is used and a warning is logged.
+	 * Values of the config file for the other sensitive parameters are dropped (and reported as "shadowed").
 	 *
 	 * @throws \ConfigException
 	 * @throws \CoreException
@@ -2285,33 +2288,38 @@ class Config
 	private function ApplySensitiveStore(array $aFileSettings, array $aFileModuleSettings): void
 	{
 		$aShadowed = [];
+		$this->aShadowedSensitiveValues = [];
 		foreach ($this->oSensitiveParameters->GetEffective() as $sId) {
 			$aKind = $this->GetSensitiveIdKind($sId);
 			switch ($aKind[0]) {
 				case 'core':
-					if (array_key_exists($sId, $aFileSettings)) {
-						$aShadowed[] = $sId;
-					}
-					$this->m_aSettings[$sId]['value'] = static::CastSettingValue($sId, $this->m_aSettings[$sId]['type'], $this->GetSensitiveEffectiveValue($sId));
-					$this->m_aSettings[$sId]['source_of_value'] = $this->oSensitiveStore->Has($sId) ? $this->oSensitiveStore->GetPath() : '';
-					$this->m_aCanOverrideSettings[$sId] = false;
-					break;
-
 				case 'legacy':
 					if (array_key_exists($sId, $aFileSettings)) {
 						$aShadowed[] = $sId;
+						$this->aShadowedSensitiveValues[$sId] = is_string($aFileSettings[$sId]) ? trim($aFileSettings[$sId]) : $aFileSettings[$sId];
 					}
-					$this->m_sEncryptionKey = $this->GetSensitiveEffectiveValue($sId);
+					if ($aKind[0] === 'legacy') {
+						$this->m_sEncryptionKey = $this->GetSensitiveEffectiveValue($sId);
+						break;
+					}
+					$this->m_aSettings[$sId]['value'] = static::CastSettingValue($sId, $this->m_aSettings[$sId]['type'], $this->GetSensitiveEffectiveValue($sId));
+					if ($this->oSensitiveStore->Has($sId)) {
+						$this->m_aSettings[$sId]['source_of_value'] = $this->oSensitiveStore->GetPath();
+					} else {
+						$this->m_aSettings[$sId]['source_of_value'] = array_key_exists($sId, $this->aShadowedSensitiveValues) ? (string)$this->m_sFile : '';
+					}
+					$this->m_aCanOverrideSettings[$sId] = false;
 					break;
 
 				case 'module':
 					[, $sModule, $sProperty] = $aKind;
 					if (isset($aFileModuleSettings[$sModule]) && is_array($aFileModuleSettings[$sModule]) && array_key_exists($sProperty, $aFileModuleSettings[$sModule])) {
 						$aShadowed[] = $sId;
+						$this->aShadowedSensitiveValues[$sId] = $aFileModuleSettings[$sModule][$sProperty];
 					}
 					if ($this->oSensitiveStore->Has($sId)) {
 						$this->m_aModuleSettings[$sModule][$sProperty] = $this->oSensitiveStore->Get($sId);
-					} else {
+					} elseif (!array_key_exists($sId, $this->aShadowedSensitiveValues)) {
 						unset($this->m_aModuleSettings[$sModule][$sProperty]);
 						if (empty($this->m_aModuleSettings[$sModule])) {
 							unset($this->m_aModuleSettings[$sModule]);
@@ -2322,6 +2330,26 @@ class Config
 		}
 		sort($aShadowed);
 		$this->aShadowedSensitiveKeys = $aShadowed;
+		$this->LogSensitiveKeysReadFromConfigFile();
+	}
+
+	/**
+	 * Log (once per process and file) the sensitive parameters that are still read from the config file. Never their values.
+	 */
+	private function LogSensitiveKeysReadFromConfigFile(): void
+	{
+		static $aAlreadyLogged = [];
+
+		$aKeys = $this->GetSensitiveKeysReadFromConfigFile();
+		$sSignature = $this->m_sFile.'|'.implode(',', $aKeys);
+		if (count($aKeys) === 0 || isset($aAlreadyLogged[$sSignature])) {
+			return;
+		}
+		$aAlreadyLogged[$sSignature] = true;
+		IssueLog::Warning('Sensitive parameters are read from the configuration file because they are absent from the sensitive configuration file. Run the setup, or setup/validate-sensitive-config.php --fix, to move them.', LogChannels::SECURITY, [
+			'file' => $this->m_sFile,
+			'keys' => $aKeys,
+		]);
 	}
 
 	/**
@@ -2353,6 +2381,12 @@ class Config
 		$aKind = $this->GetSensitiveIdKind($sId);
 		if ($this->oSensitiveStore->Has($sId)) {
 			$value = $this->oSensitiveStore->Get($sId);
+
+			return ($aKind[0] === 'legacy') ? (string)$value : $value;
+		}
+		if (array_key_exists($sId, $this->aShadowedSensitiveValues)) {
+			// Not moved to the sensitive store yet
+			$value = $this->oConfigPlaceholdersResolver->Resolve($this->aShadowedSensitiveValues[$sId]);
 
 			return ($aKind[0] === 'legacy') ? (string)$value : $value;
 		}
@@ -2453,12 +2487,28 @@ class Config
 	}
 
 	/**
-	 * @return string[] sensitive keys present in the loaded config file (their values were ignored)
+	 * @return string[] sensitive keys present in the loaded config file (ignored when the sensitive store has them)
 	 * @since 3.2.5 N°10293
 	 */
 	public function GetShadowedSensitiveKeys(): array
 	{
 		return $this->aShadowedSensitiveKeys;
+	}
+
+	/**
+	 * @return string[] sensitive keys absent from the sensitive store and still read from the loaded config file
+	 * @since 3.2.5 N°10293
+	 */
+	public function GetSensitiveKeysReadFromConfigFile(): array
+	{
+		if (!$this->bSensitiveStoreExists) {
+			return [];
+		}
+
+		return array_values(array_filter(
+			$this->aShadowedSensitiveKeys,
+			fn (string $sId): bool => !$this->oSensitiveStore->Has($sId)
+		));
 	}
 
 	/**
@@ -2619,7 +2669,7 @@ class Config
 	{
 		$sId = $sModule.'.'.$sProperty;
 		if ($this->IsSensitiveGuarded($sId)) {
-			if (!$this->oSensitiveStore->Has($sId) || $value !== $this->oSensitiveStore->Get($sId)) {
+			if ($value !== $this->GetSensitiveEffectiveValue($sId)) {
 				throw new ConfigException('This parameter is managed in the sensitive configuration file and cannot be modified here', ['key' => $sId]);
 			}
 			return;

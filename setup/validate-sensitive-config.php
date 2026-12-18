@@ -121,8 +121,10 @@ try {
 	if (count($oDiagnostic->GetPlan()) > 0) {
 		echo "[INFO] PLAN_NOT_APPLIED: the reconciliation plan is informative only, CONFLICT entries require an explicit decision\n";
 	}
-	$bHasConflicts = in_array(SensitiveConfigDiagnostic::PLAN_CONFLICT, array_column($oDiagnostic->GetPlan(), 'action'), true);
-	exit(SensitiveConfigDiagnostic::HasErrors($aFindings) || $bHasConflicts ? 1 : 0);
+	// Parameters still to be moved are read from the configuration file, but the check must report that an action is required
+	$aPlanActions = array_column($oDiagnostic->GetPlan(), 'action');
+	$bHasPendingAction = in_array(SensitiveConfigDiagnostic::PLAN_CONFLICT, $aPlanActions, true) || in_array(SensitiveConfigDiagnostic::PLAN_MOVE, $aPlanActions, true);
+	exit(SensitiveConfigDiagnostic::HasErrors($aFindings) || $bHasPendingAction ? 1 : 0);
 } catch (Throwable $e) {
 	// ConfigException messages never contain values (names, paths and line numbers only)
 	if ($e instanceof ConfigException) {

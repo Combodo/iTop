@@ -93,7 +93,7 @@ final class SensitiveConfigDiagnostic
 				$this->Add(self::SEVERITY_WARNING, 'W_DUPLICATE', $sId, 'Defined in both files, the value of the standard configuration file is ignored');
 				$this->aPlan[] = ['action' => $bSame ? self::PLAN_DEDUPE : self::PLAN_CONFLICT, 'key' => $sId];
 			} elseif ($bInFile) {
-				$this->Add(self::SEVERITY_ERROR, 'E_MISPLACED', $sId, 'Only defined in the standard configuration file, where it is ignored');
+				$this->Add(self::SEVERITY_WARNING, 'W_MISPLACED', $sId, 'Only defined in the standard configuration file: still read from it, to be moved to the sensitive configuration file');
 				$this->aPlan[] = ['action' => self::PLAN_MOVE, 'key' => $sId];
 			} elseif (!$bInStore) {
 				$bIsCore = $oDefaults->IsProperty($sId);
