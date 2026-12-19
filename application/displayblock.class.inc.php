@@ -5,6 +5,7 @@
  * @license     http://opensource.org/licenses/AGPL-3.0
  */
 
+use Combodo\iTop\Application\Helper\GroupByQueryHelper;
 use Combodo\iTop\Application\Search\SearchForm;
 use Combodo\iTop\Application\UI\Base\Component\Alert\AlertUIBlockFactory;
 use Combodo\iTop\Application\UI\Base\Component\Button\ButtonUIBlockFactory;
@@ -948,74 +949,14 @@ JS
 	 */
 	protected function MakeGroupByQuery(&$aExtraParams, &$oGroupByExp, &$sGroupByLabel, &$aGroupBy, &$sAggregationFunction, &$sFctVar, &$sAggregationAttr, &$sSql)
 	{
-		$sAlias = $this->m_oFilter->GetClassAlias();
-		if (isset($aExtraParams['group_by_label'])) {
-			$oGroupByExp = Expression::FromOQL($aExtraParams['group_by']);
-			$sGroupByLabel = $aExtraParams['group_by_label'];
-		} else {
-			// Backward compatibility: group_by is simply a field id
-			$oGroupByExp = new FieldExpression($aExtraParams['group_by'], $sAlias);
-			$sGroupByLabel = MetaModel::GetLabel($this->m_oFilter->GetClass(), $aExtraParams['group_by']);
-		}
-
-		// Security filtering
-		$aFields = $oGroupByExp->ListRequiredFields();
-		foreach ($aFields as $sFieldAlias) {
-			$aMatches = [];
-			if (preg_match('/^([^.]+)\\.([^.]+)$/', $sFieldAlias, $aMatches)) {
-				$sFieldClass = $this->m_oFilter->GetClassName($aMatches[1]);
-				$oAttDef = MetaModel::GetAttributeDef($sFieldClass, $aMatches[2]);
-				if ($oAttDef instanceof AttributeOneWayPassword) {
-					throw new Exception('Grouping on password fields is not supported.');
-				}
-			}
-		}
-
-		$aGroupBy = [];
-		$aGroupBy['grouped_by_1'] = $oGroupByExp;
-		$aQueryParams = [];
-		if (isset($aExtraParams['query_params'])) {
-			$aQueryParams = $aExtraParams['query_params'];
-		}
-		$aFunctions = [];
-		$sAggregationFunction = 'count';
-		$sFctVar = '_itop_count_';
-		$sAggregationAttr = '';
-		if (isset($aExtraParams['aggregation_function']) && utils::IsNotNullOrEmptyString($aExtraParams['aggregation_function'])) {
-			if (utils::IsNotNullOrEmptyString($aExtraParams['aggregation_attribute'] ?? '')) {
-				$sAggregationAttr = $aExtraParams['aggregation_attribute'];
-				$oFctExpr = FunctionExpression::FromAggregation($aExtraParams['aggregation_function'], $sAggregationAttr, $sAlias);
-				// Canonical lowercase name, reused for the result alias and the dictionary labels
-				$sAggregationFunction = strtolower($oFctExpr->GetVerb());
-				$sFctVar = '_itop_'.$sAggregationFunction.'_';
-				$aFunctions = [$sFctVar => $oFctExpr];
-			} else {
-				// No attribute to aggregate: still reject an unsupported function so it is not silently ignored ('median' would otherwise fall back to 'count')
-				FunctionExpression::CheckAggregationFunction($aExtraParams['aggregation_function']);
-			}
-		}
-
-		if (!empty($sAggregationAttr)) {
-			$sClass = $this->m_oFilter->GetClass();
-			$sAggregationAttr = MetaModel::GetLabel($sClass, $sAggregationAttr);
-		}
-		$iLimit = 0;
-		if (isset($aExtraParams['limit'])) {
-			$iLimit = intval($aExtraParams['limit']);
-		}
-		$aOrderBy = [];
-		if (isset($aExtraParams['order_direction']) && isset($aExtraParams['order_by'])) {
-			switch ($aExtraParams['order_by']) {
-				case 'attribute':
-					$aOrderBy = ['grouped_by_1' => ($aExtraParams['order_direction'] === 'asc')];
-					break;
-				case 'function':
-					$aOrderBy = [$sFctVar => ($aExtraParams['order_direction'] === 'asc')];
-					break;
-			}
-		}
-
-		$sSql = $this->m_oFilter->MakeGroupByQuery($aQueryParams, $aGroupBy, true, $aFunctions, $aOrderBy, $iLimit);
+		$aGroupByQueryParams = GroupByQueryHelper::BuildGroupByQueryParamsFromFilterAndExtraParams($this->m_oFilter, $aExtraParams);
+		$oGroupByExp = $aGroupByQueryParams['group_by_expression'];
+		$sGroupByLabel = $aGroupByQueryParams['group_by_label'];
+		$aGroupBy = $aGroupByQueryParams['group_by'];
+		$sAggregationFunction = $aGroupByQueryParams['aggregation_function'];
+		$sFctVar = $aGroupByQueryParams['fct_var'];
+		$sAggregationAttr = $aGroupByQueryParams['aggregation_attribute'];
+		$sSql = $aGroupByQueryParams['sql'];
 	}
 
 	/**
@@ -1284,11 +1225,18 @@ JS
 					'value' => "<a href=\"".utils::GetAbsoluteUrlAppRoot()."pages/UI.php?operation=search&dosearch=1$sParams&filter=$sFilter\">$iCount</a>",
 				]; // TO DO: add the context information
 			}
+
+			$sAggregationAttrLabel = '';
+			if (utils::IsNotNullOrEmptyString($sAggregationAttr)) {
+				$sClass = $this->m_oFilter->GetClass();
+				$sAggregationAttrLabel = MetaModel::GetLabel($sClass, $sAggregationAttr);
+			}
+
 			$aAttribs = [
 				'group' => ['label' => $sGroupByLabel, 'description' => ''],
 				'value' => [
 					'label' => Dict::S('UI:GroupBy:'.$sAggregationFunction),
-					'description' => Dict::Format('UI:GroupBy:'.$sAggregationFunction.'+', $sAggregationAttr),
+					'description' => Dict::Format('UI:GroupBy:'.$sAggregationFunction.'+', $sAggregationAttrLabel),
 				],
 			];
 			$sFormat = isset($aExtraParams['format']) ? $aExtraParams['format'] : 'UI:Pagination:HeaderNoSelection';
@@ -1690,11 +1638,12 @@ JS
 			}
 			$sJSURLs = json_encode($aURLs);
 		}
+
+		$sUrl = utils::GetAbsoluteUrlAppRoot()."pages/ajax.render.php?operation=chart&params[group_by]=$aExtraParams[group_by]&params[chart_type]=$sChartType&params[currentId]=$aExtraParams[currentId]&params[order_direction]=$aExtraParams[order_direction]&params[order_by]=$aExtraParams[order_by]&params[limit]=$aExtraParams[limit]&params[aggregation_function]=$sAggregationFunction&params[aggregation_attribute]=$sAggregationAttr";
 		if (isset($aExtraParams['group_by_label'])) {
-			$sUrl = utils::GetAbsoluteUrlAppRoot()."pages/ajax.render.php?operation=chart&params[group_by]=$aExtraParams[group_by]&params[group_by_label]={$aExtraParams['group_by_label']}&params[chart_type]=$sChartType&params[currentId]=$aExtraParams[currentId]&params[order_direction]=$aExtraParams[order_direction]&params[order_by]=$aExtraParams[order_by]&params[limit]=$aExtraParams[limit]&params[aggregation_function]=$sAggregationFunction&params[aggregation_attribute]=$sAggregationAttr&id=$sId&filter=".rawurlencode($this->m_oFilter->ToOQL()).$sContextParam;
-		} else {
-			$sUrl = utils::GetAbsoluteUrlAppRoot()."pages/ajax.render.php?operation=chart&params[group_by]=$aExtraParams[group_by]&params[chart_type]=$sChartType&params[currentId]=$aExtraParams[currentId]&params[order_direction]=$aExtraParams[order_direction]&params[order_by]=$aExtraParams[order_by]&params[limit]=$aExtraParams[limit]&params[aggregation_function]=$sAggregationFunction&params[aggregation_attribute]=$sAggregationAttr&id=$sId&filter=".rawurlencode($this->m_oFilter->ToOQL()).$sContextParam;
+			$sUrl .= "&params[group_by_label]={$aExtraParams['group_by_label']}";
 		}
+		$sUrl .= "&id=$sId&filter=".rawurlencode($this->m_oFilter->ToOQL()).$sContextParam;
 
 		switch ($sChartType) {
 			case 'bars':
