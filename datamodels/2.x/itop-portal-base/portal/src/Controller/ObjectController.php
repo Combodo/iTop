@@ -403,8 +403,8 @@ class ObjectController extends BrickController
 	 * Factory calls do not require a brick.
 	 *
 	 * @param \Symfony\Component\HttpFoundation\Request $oRequest
-	 * @param string                                    $sOriginObjectClass       Class of the origin object
-	 * @param string                                    $sOriginObjectId          ID of the origin object
+	 * @param string                                    $sObjectClass       Class of the origin object
+	 * @param string                                    $sObjectId          ID of the origin object
 	 * @param string                                    $sEncodedMethodName Base64 encoded factory method name
 	 *
 	 * @return \Symfony\Component\HttpFoundation\Response
@@ -414,7 +414,7 @@ class ObjectController extends BrickController
 	 *
 	 * @since 3.2.5 3.3.2 N°9505 The factory must carry the PortalObjectFactory attribute
 	 */
-	public function CreateFromFactoryAction(Request $oRequest, $sOriginObjectClass, $sOriginObjectId, $sEncodedMethodName)
+	public function CreateFromFactoryAction(Request $oRequest, $sObjectClass, $sObjectId, $sEncodedMethodName)
 	{
 		$sMethodName = base64_decode($sEncodedMethodName, true);
 
@@ -422,26 +422,26 @@ class ObjectController extends BrickController
 		if ($sMethodName === false || !$this->oSecurityHelper->IsFactoryMethodAllowed($sMethodName)) {
 			IssueLog::Warning(__METHOD__.': Invalid factory method used when creating an object.', LogChannels::SECURITY, [
 				'factory_method' => $sMethodName,
-				'origin_object_class' => $sOriginObjectClass,
-				'origin_object_id' => $sOriginObjectId,
+				'origin_object_class' => $sObjectClass,
+				'origin_object_id' => $sObjectId,
 			]);
 			throw new HttpException(Response::HTTP_BAD_REQUEST, Dict::S('UI:Error:ActionNotAllowed'));
 		}
 
-		if (!$this->oSecurityHelper->IsActionAllowed(UR_ACTION_READ, $sOriginObjectClass, $sOriginObjectId)) {
+		if (!$this->oSecurityHelper->IsActionAllowed(UR_ACTION_READ, $sObjectClass, $sObjectId)) {
 			IssueLog::Warning(__METHOD__.': Origin object is not allowed to be read for object creation.', LogChannels::SECURITY, [
-				'origin_object_class' => $sOriginObjectClass,
-				'origin_object_id' => $sOriginObjectId,
+				'origin_object_class' => $sObjectClass,
+				'origin_object_id' => $sObjectId,
 			]);
 			throw new HttpException(Response::HTTP_NOT_FOUND, Dict::S('UI:ObjectDoesNotExist'));
 		}
 
 		// The portal scope decides whether organization silos apply to the origin object.
 		$oOriginObject = MetaModel::GetObject(
-			$sOriginObjectClass,
-			$sOriginObjectId,
+			$sObjectClass,
+			$sObjectId,
 			false,
-			$this->oScopeValidatorHelper->IsAllDataAllowedForScope(UserRights::ListProfiles(), $sOriginObjectClass)
+			$this->oScopeValidatorHelper->IsAllDataAllowedForScope(UserRights::ListProfiles(), $sObjectClass)
 		);
 		if ($oOriginObject === null) {
 			throw new HttpException(Response::HTTP_NOT_FOUND, Dict::S('UI:ObjectDoesNotExist'));
@@ -451,8 +451,8 @@ class ObjectController extends BrickController
 		if (!$oTargetObject instanceof DBObject) {
 			IssueLog::Error(__METHOD__.': Factory method did not return a DBObject.', LogChannels::PORTAL, [
 				'factory_method' => $sMethodName,
-				'origin_object_class' => $sOriginObjectClass,
-				'origin_object_id' => $sOriginObjectId,
+				'origin_object_class' => $sObjectClass,
+				'origin_object_id' => $sObjectId,
 			]);
 			throw new HttpException(Response::HTTP_INTERNAL_SERVER_ERROR, Dict::S('UI:FatalErrorMessage'));
 		}
