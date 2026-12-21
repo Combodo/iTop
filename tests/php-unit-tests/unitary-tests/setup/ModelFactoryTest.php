@@ -2747,12 +2747,12 @@ XML
 		);
 
 		$oDelta = $oFactory->GetDeltaDocument([
-			'/itop_design/container/@transient',
+			'/itop_design/container/kept/@transient',
 			'/itop_design/container/ignored',
 		]);
 		$oXPath = new \DOMXPath($oDelta);
 
-		$this->assertSame(0, $oXPath->query('/itop_design/container/@transient')->length);
+		$this->assertSame(0, $oXPath->query('/itop_design/container/kept/@transient')->length);
 		$this->assertSame(0, $oXPath->query('/itop_design/container/ignored')->length);
 		$this->assertSame(1, $oXPath->query('/itop_design/container/kept[@_delta="define"]')->length);
 	}
