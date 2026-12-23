@@ -285,6 +285,13 @@ class RestResultWithObjectSets extends RestResultWithObjects
 		$oObjRes = ObjectResult::FromDBObject($oObject, $aFieldSpec, $bExtendedOutput, $iCode, $sMessage);
 		$this->current_object[$sObjectAlias] = $oObjRes;
 	}
+	public function SanitizeContent()
+	{
+		foreach ($this->current_object as $sObjectAlias => $oObjRes) {
+			$oObjRes->SanitizeContent();
+		}
+
+	}
 }
 
 /**
@@ -569,8 +576,22 @@ class CoreServices implements iRestServiceProvider, iRestInputSanitizer
 					$oResult = new RestResultWithObjectSets();
 					$aCache = [];
 					$aShowFields = [];
-					foreach ($oObjectSet->GetSelectedClasses() as $sSelectedClass) {
+					$aAttToLoad = [];
+					foreach ($oObjectSet->GetSelectedClasses() as $sAlias => $sSelectedClass) {
 						$aShowFields = array_merge($aShowFields, RestUtils::GetFieldList($sSelectedClass, $aParams, 'output_fields', false));
+					}
+
+					if (!RestUtils::HasRequestedAllOutputFields($sShowFields)) {
+						foreach ($oObjectSet->GetSelectedClasses() as $sAlias => $sSelectedClass) {
+							$aFields = $aShowFields[$sSelectedClass];
+							//Id is not a valid attribute to optimize
+							if ($aFields && in_array('id', $aFields)) {
+								unset($aFields[array_search('id', $aFields)]);
+							}
+							$aAttToLoad = [$sAlias => $aFields];
+						}
+						$oObjectSet->OptimizeColumnLoad($aAttToLoad);
+
 					}
 
 					while ($oObjects = $oObjectSet->FetchAssoc()) {
@@ -584,16 +605,6 @@ class CoreServices implements iRestServiceProvider, iRestInputSanitizer
 							if (!array_key_exists($sAlias, $aCache)) {
 								$sClass = get_class($oObject);
 								$bExtendedOutput = RestUtils::HasRequestedExtendedOutput($sShowFields);
-
-								if (!RestUtils::HasRequestedAllOutputFields($sShowFields)) {
-									$aFields = $aShowFields[$sClass];
-									//Id is not a valid attribute to optimize
-									if ($aFields && in_array('id', $aFields)) {
-										unset($aFields[array_search('id', $aFields)]);
-									}
-									$aAttToLoad = [$sAlias => $aFields];
-									$oObjectSet->OptimizeColumnLoad($aAttToLoad);
-								}
 								$aCache[$sAlias] = [
 									'aShowFields' => $aShowFields,
 									'bExtendedOutput' => $bExtendedOutput,
