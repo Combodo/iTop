@@ -68,6 +68,7 @@ SetupWebPage::AddModule(
 			'position' => 'relations', // Where to display the attachments: relations | properties
 			'preview_max_width' => 290,
 			'icon_preview_max_size' => 500000, // Maximum size for attachment preview to be displayed as an icon. In bits
+			'inline_display_mime_types' => [], // MIME types displayed inline in the browser instead of downloaded (empty = feature off). image/svg+xml is never allowed
 		],
 	]
 );

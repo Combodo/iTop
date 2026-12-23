@@ -524,6 +524,10 @@ JS
 		$sAttachmentUploaderForHtml = utils::HtmlEntities($sAttachmentUploader);
 
 		$sFileType = $oDoc->GetMimeType();
+		$aInlineDisplayMimeTypes = MetaModel::GetModuleSetting('itop-attachments', 'inline_display_mime_types', []);
+		if (in_array($sFileType, $aInlineDisplayMimeTypes, true) && ($sFileType !== 'image/svg+xml')) {
+				$sDocDownloadUrl = $sDocDisplayUrl;
+		}
 
 		$sAttachmentThumbUrl = utils::GetAbsoluteUrlAppRoot().AttachmentPlugIn::GetFileIcon($sFileName);
 		$sAttachmentPreviewUrl = '';
