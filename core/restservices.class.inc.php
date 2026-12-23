@@ -241,9 +241,10 @@ class RestResultWithObjects extends RestResult
 	public function SanitizeContent()
 	{
 		parent::SanitizeContent();
-
-		foreach ($this->objects as $sObjKey => $oObjRes) {
-			$oObjRes->SanitizeContent();
+		if ($this->objects) {
+			foreach ($this->objects as $sObjKey => $oObjRes) {
+				$oObjRes->SanitizeContent();
+			}
 		}
 	}
 }
@@ -285,6 +286,7 @@ class RestResultWithObjectSets extends RestResultWithObjects
 		$oObjRes = ObjectResult::FromDBObject($oObject, $aFieldSpec, $bExtendedOutput, $iCode, $sMessage);
 		$this->current_object[$sObjectAlias] = $oObjRes;
 	}
+
 	public function SanitizeContent()
 	{
 		foreach ($this->current_object as $sObjectAlias => $oObjRes) {
@@ -591,7 +593,7 @@ class CoreServices implements iRestServiceProvider, iRestInputSanitizer
 							$aAttToLoad[$sAlias] = $aFields;
 						}
 						$oObjectSet->OptimizeColumnLoad($aAttToLoad);
-
+						IssueLog::Error('aAttToLoad:'.json_encode($aAttToLoad));
 					}
 
 					while ($oObjects = $oObjectSet->FetchAssoc()) {
