@@ -588,7 +588,7 @@ class CoreServices implements iRestServiceProvider, iRestInputSanitizer
 							if ($aFields && in_array('id', $aFields)) {
 								unset($aFields[array_search('id', $aFields)]);
 							}
-							$aAttToLoad = [$sAlias => $aFields];
+							$aAttToLoad[$sAlias] = $aFields;
 						}
 						$oObjectSet->OptimizeColumnLoad($aAttToLoad);
 
