@@ -101,6 +101,7 @@ abstract class ItopDataTestCase extends ItopTestCase
 		'Document author'       => 11,
 		'Portal power user'     => 12,
 		'Business partner user'     => 40,
+		'SuperUser'             => 117,
 		'REST Services User'    => 1024,
 		'Configuration ReadOnly' => 5500,
 		'Ticket ReadOnly' => 5501,
