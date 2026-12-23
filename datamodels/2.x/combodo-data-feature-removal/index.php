@@ -17,4 +17,5 @@ DataFeatureRemovalLog::Enable();
 
 $oController = new DataFeatureRemovalController(MODULESROOT.DataFeatureRemovalHelper::MODULE_NAME.'/templates', DataFeatureRemovalHelper::MODULE_NAME);
 $oController->SetDefaultOperation('Main');
+$oController->SetMenuId('DataFeatureRemovalMenu');
 $oController->HandleOperation();
