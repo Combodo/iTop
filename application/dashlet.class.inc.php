@@ -1447,10 +1447,14 @@ abstract class DashletGroupBy extends Dashlet
 		$aFunctions = [];
 
 		if (!empty($aFunctionAttributes) || is_null($this->sClass)) {
-			$aFunctions['sum'] = Dict::S('UI:GroupBy:sum');
-			$aFunctions['avg'] = Dict::S('UI:GroupBy:avg');
-			$aFunctions['min'] = Dict::S('UI:GroupBy:min');
-			$aFunctions['max'] = Dict::S('UI:GroupBy:max');
+			foreach (FunctionExpression::AGGREGATION_FUNCTIONS as $sAggregationFunction) {
+				$sFunction = strtolower($sAggregationFunction);
+				// 'count' operates on the whole set and is offered on its own (it needs no attribute)
+				if ($sFunction === 'count') {
+					continue;
+				}
+				$aFunctions[$sFunction] = Dict::S('UI:GroupBy:'.$sFunction);
+			}
 		}
 
 		return $aFunctions;

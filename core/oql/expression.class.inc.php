@@ -1508,10 +1508,13 @@ class FieldExpression extends UnaryExpression
 	// recursive rendering
 	public function RenderExpression($bForSQL = false, &$aArgs = null, $bRetrofitParams = false)
 	{
+		// A backtick inside an identifier is doubled so the value stays a single quoted identifier (N°9742).
+		$sName = str_replace('`', '``', (string)$this->m_sName);
 		if (empty($this->m_sParent)) {
-			return "`{$this->m_sName}`";
+			return "`$sName`";
 		}
-		return "`{$this->m_sParent}`.`{$this->m_sName}`";
+		$sParent = str_replace('`', '``', (string)$this->m_sParent);
+		return "`$sParent`.`$sName`";
 	}
 
 	/**
@@ -2364,6 +2367,12 @@ class FunctionExpression extends Expression
 	protected $m_sVerb;
 	protected $m_aArgs; // array of expressions
 
+	/**
+	 * @var string[] The functions supported by the "group by" aggregation of the dashlets and charts.
+	 * @since 3.2.4 3.3.1 3.4.0 N°9742
+	 */
+	public const AGGREGATION_FUNCTIONS = ['COUNT', 'SUM', 'AVG', 'MIN', 'MAX'];
+
 	public function __construct($sVerb, $aArgExpressions)
 	{
 		$this->m_sVerb = $sVerb;
@@ -2386,9 +2395,54 @@ class FunctionExpression extends Expression
 		return $this->m_aArgs;
 	}
 
+	/**
+	 * Check that the given function name is one of the functions supported by the "group by" aggregation
+	 * (see {@see FunctionExpression::AGGREGATION_FUNCTIONS}). The comparison is case-insensitive.
+	 *
+	 * @param string $sFunction The function name as provided by the caller (e.g. 'count', 'sum'...)
+	 *
+	 * @return string The function name in upper case, to be used as the verb of a FunctionExpression
+	 * @throws \CoreException if the function is not a supported aggregation function
+	 * @since 3.2.4 3.3.1 3.4.0 N°9742
+	 */
+	public static function CheckAggregationFunction(string $sFunction): string
+	{
+		$sVerb = strtoupper(trim($sFunction));
+		if (!in_array($sVerb, static::AGGREGATION_FUNCTIONS, true)) {
+			throw new CoreException('Unsupported aggregation function', ['function' => $sFunction, 'supported' => static::AGGREGATION_FUNCTIONS]);
+		}
+
+		return $sVerb;
+	}
+
+	/**
+	 * Build the "group by" aggregation expression applying a supported function to a single field.
+	 *
+	 * The attribute is wrapped in a {@see FieldExpression} so the whole value is treated as a single field
+	 * identifier, and the function name is validated against {@see FunctionExpression::AGGREGATION_FUNCTIONS}.
+	 *
+	 * @param string $sFunction The function name as provided by the caller (e.g. 'count', 'sum'...)
+	 * @param string $sAttributeCode The code of the field to aggregate
+	 * @param string $sAlias The alias of the class the field belongs to
+	 *
+	 * @return \FunctionExpression
+	 * @throws \CoreException if the function is not a supported aggregation function
+	 * @since 3.2.4 3.3.1 3.4.0 N°9742
+	 */
+	public static function FromAggregation(string $sFunction, string $sAttributeCode, string $sAlias): FunctionExpression
+	{
+		$sVerb = static::CheckAggregationFunction($sFunction);
+
+		return new FunctionExpression($sVerb, [new FieldExpression($sAttributeCode, $sAlias)]);
+	}
+
 	// recursive rendering
 	public function RenderExpression($bForSQL = false, &$aArgs = null, $bRetrofitParams = false)
 	{
+		// The verb is rendered as-is into the resulting expression, so it must be a plain function name (N°9742).
+		if (!preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', (string)$this->m_sVerb)) {
+			throw new CoreException('Invalid function name', ['verb' => $this->m_sVerb]);
+		}
 		$aRes = [];
 		foreach ($this->m_aArgs as $iPos => $oExpr) {
 			$aRes[] = $oExpr->RenderExpression($bForSQL, $aArgs, $bRetrofitParams);
@@ -2398,9 +2452,11 @@ class FunctionExpression extends Expression
 
 	/**
 	 * Evaluate the value of the expression
+	 *
 	 * @param array $aArgs
+	 *
 	 * @throws \Exception if terms cannot be evaluated as scalars
-*/
+	 */
 	public function Evaluate(array $aArgs)
 	{
 		switch ($this->m_sVerb) {

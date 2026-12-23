@@ -56,11 +56,26 @@ $(document).ready(function()
 	oBodyElem.on('show.bs.modal', '.modal', function ()
 	{
 		// We'll probably never have this kind of tooltip anymore, but just in case
-		$(this).find('.tooltip.in').tooltip('hide');
+		var me = this;
+		$(me).find('.tooltip.in').tooltip('hide');
+
+		// Add the ability to drag and drop the pop-up
+		$(me).find('.modal-dialog').draggable({
+			handle: ".modal-header"
+		});
 
 		// Set the z-index of the modal and its backdrop in case we have several modals opened
 		let zIndex = 1050 + (10 * $('.modal:visible').length);
-		$(this).css('z-index', zIndex);
+
+		// Note: The modal is put above the highest visible one rather than computing its z-index from the number of visible modals, as a modal can still be visible
+		// while closing, which would put the next one too high (eg. the "Modify" button of a view modal closes it and opens the edit modal at the same time)
+		$('.modal:visible').each(function (index) {
+			let current_zIndex = $(this).css('z-index');
+			if (current_zIndex >= zIndex) {
+				zIndex = parseInt(current_zIndex)+10;
+			}
+		});
+		$(me).css('z-index', zIndex);
 		// Set the z-index of the backdrop later because it is created after the modal
 		setTimeout(function() {
 			$('.modal-backdrop').not('.modal-stack').css('z-index', zIndex - 1).addClass('modal-stack');
