@@ -21,7 +21,6 @@ use Combodo\iTop\Application\WebPage\CLIPage;
 use Combodo\iTop\Application\WebPage\WebPage;
 use Combodo\iTop\Core\Config\Sensitive\SensitiveConfigDiagnostic;
 use Combodo\iTop\Core\Config\Sensitive\SensitiveConfigStore;
-use Combodo\iTop\Core\Config\Sensitive\SensitiveParameters;
 
 /**
  * The standardized result of any pass/fail check performed by the setup
@@ -2195,17 +2194,16 @@ JS
 	}
 
 	/**
-	 * Check the location and the administrator emails entered for the sensitive configuration.
+	 * Check the location entered for the sensitive configuration.
 	 * The location is the root directory of the file: the web server must be able to create the file in it, or to read it if it already exists.
 	 *
 	 * @param string $sPath root directory of the sensitive configuration file, empty for the default one (conf/)
-	 * @param string $sEmails optional addresses of the system administrator
 	 * @param string $sEnvironment
 	 *
 	 * @return string[] error messages, empty if everything is valid
 	 * @since 3.2.5 N°10293
 	 */
-	public static function ValidateSensitiveConfigParameters(string $sPath, string $sEmails, string $sEnvironment = 'production'): array
+	public static function ValidateSensitiveConfigParameters(string $sPath, string $sEnvironment = 'production'): array
 	{
 		static::LoadSetupDictionaryEntries();
 		$aErrors = [];
@@ -2231,28 +2229,21 @@ JS
 			}
 		}
 
-		$aEmails = SensitiveParameters::ParseEmailList($sEmails);
-		if ($aEmails['invalid'] !== []) {
-			$aErrors[] = Dict::Format('Setup:SensitiveConfig:Email:Invalid', utils::EscapeHtml(implode(', ', $aEmails['invalid'])));
-		}
-
 		return $aErrors;
 	}
 
 	/**
-	 * Display the "Sensitive parameters" section of the "Additional parameters" wizard step: explanations, location of the sensitive configuration file
-	 * and optional email addresses of the system administrator. Only before the sensitive configuration file exists.
+	 * Display the "Sensitive parameters" section of the "Additional parameters" wizard step: explanations, location of the sensitive configuration file. Only before the sensitive configuration file exists.
 	 *
 	 * @param bool $bDBManaged When true, also explains that the database parameters of the upgrade are read on the server side
 	 *
 	 * @since 3.2.5 N°10293
 	 */
-	public static function DisplaySensitiveConfigSection(WebPage $oPage, string $sPath, string $sEmails, bool $bDBManaged = false): void
+	public static function DisplaySensitiveConfigSection(WebPage $oPage, string $sPath, bool $bDBManaged = false): void
 	{
 		static::LoadSetupDictionaryEntries();
 		$sDefaultPath = utils::EscapeHtml(rtrim(APPCONF, '/\\'));
 		$sPathValue = utils::EscapeHtml($sPath);
-		$sEmailsValue = utils::EscapeHtml($sEmails);
 
 		$sParameters = '';
 		foreach (static::GetSensitiveParameterNames() as $sName) {
@@ -2267,8 +2258,6 @@ JS
 		}
 		$oPage->add('<div class="setup-backup--input--container"><label for="sensitive_config_path">'.Dict::S('Setup:SensitiveConfig:Path:Label').'</label>'
 			.'<input id="sensitive_config_path" name="sensitive_config_path" class="ibo-input" type="text" style="min-width:0;" value="'.$sPathValue.'" placeholder="'.$sDefaultPath.'"></div>');
-		$oPage->add('<div class="setup-backup--input--container"><label for="sensitive_admin_emails">'.Dict::S('Setup:SensitiveConfig:Email:Label').'</label>'
-			.'<input id="sensitive_admin_emails" name="sensitive_admin_emails" class="ibo-input" type="text" style="min-width:0;" value="'.$sEmailsValue.'"></div>');
 		$oPage->add('<div id="sensitive_config_info"></div>');
 		$oPage->add('</fieldset>');
 
@@ -2285,8 +2274,8 @@ JS
 			<<<'JS'
 	$("#sensitive_config_details").on('click', function(e) { e.preventDefault(); document.getElementById('sensitive_config_modal').showModal(); });
 	$("#sensitive_config_modal_close").on('click', function() { document.getElementById('sensitive_config_modal').close(); });
-	$("#sensitive_config_path, #sensitive_admin_emails").on('change keyup', function() { WizardAsyncAction('check_sensitive_config', { sensitive_config_path: $('#sensitive_config_path').val(), sensitive_admin_emails: $('#sensitive_admin_emails').val() }); });
-	WizardAsyncAction('check_sensitive_config', { sensitive_config_path: $('#sensitive_config_path').val(), sensitive_admin_emails: $('#sensitive_admin_emails').val() });
+	$("#sensitive_config_path").on('change keyup', function() { WizardAsyncAction('check_sensitive_config', { sensitive_config_path: $('#sensitive_config_path').val() }); });
+	WizardAsyncAction('check_sensitive_config', { sensitive_config_path: $('#sensitive_config_path').val() });
 JS
 		);
 	}
@@ -2294,13 +2283,13 @@ JS
 	/**
 	 * Answer to the asynchronous check of the "Sensitive parameters" section.
 	 *
-	 * @param array $aParameters sensitive_config_path, sensitive_admin_emails
+	 * @param array $aParameters sensitive_config_path
 	 *
 	 * @since 3.2.5 N°10293
 	 */
 	public static function AsyncCheckSensitiveConfig(WebPage $oPage, array $aParameters): void
 	{
-		$aErrors = static::ValidateSensitiveConfigParameters((string)($aParameters['sensitive_config_path'] ?? ''), (string)($aParameters['sensitive_admin_emails'] ?? ''));
+		$aErrors = static::ValidateSensitiveConfigParameters((string)($aParameters['sensitive_config_path'] ?? ''));
 		if ($aErrors === []) {
 			$oPage->add_ready_script('$("#wiz_form").data("sensitive_config", "ok"); $("#sensitive_config_info").html(""); WizardUpdateButtons();');
 

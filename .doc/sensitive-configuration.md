@@ -70,13 +70,6 @@ upgrade), whether separate configuration is enabled or not. It gives:
   the installed modules (see below). iTop reads the module settings from this list, as it cannot
   discover the modules at each request.
 
-When a setup finds that the list of sensitive parameters differs from the one written
-by the previous setup in this file, and an administrator address is defined
-(`ITOP_SENSITIVE_ADMIN_EMAIL=<address>[,<address>]` in `.local`), it emails the whole
-effective list to the system administrator, the new parameters being highlighted.
-Parameters declassified through `.local` are not reported as new. The email holds
-names only, and a failure to send it never makes the setup fail.
-
 Never edit it. To redefine the location or the list of sensitive parameters, use
 `data/sensitive.parameters.env.local`: `ITOP_SENSITIVE_CONFIG_PATH=<absolute path>`,
 `+<parameter>` to add a parameter, `-<parameter>` to remove one.
@@ -118,11 +111,7 @@ button on the right of its other buttons. A click opens an informative modal tha
 parameters are now under the responsibility of the system administrator and no longer accessible
 from the interface, then lists them (names only).
 
-The warnings above are displayed in a warning alert in the page itself, above the editor. It
-contains a "Notify the system administrator" button only if an address is recorded in
-`ITOP_SENSITIVE_ADMIN_EMAIL` (the same as for the setup): it emails the names of the concerned
-parameters, the location of the files and the `--fix` command. Unsaved changes of the editor
-are not affected.
+The warnings above are displayed in a warning alert in the page itself, above the editor.
 
 Removing a parameter through `.local` changes its classification, not its storage.
 If it remains in YAML, the configuration editor warns that this value is ignored
@@ -170,8 +159,7 @@ the same module can be installed on them (the setting is then a regular one).
 The setup discovers the declarations of the selected modules and records the resulting
 `<module>.<setting>` identifiers in `data/sensitive.parameters.env`. From there they behave like the other
 sensitive parameters: they are read from the sensitive configuration file, never written in the
-configuration file, handled by the reconciliation tool, listed in the editor, and a new one is reported in
-the email sent to the system administrator. `data/sensitive.parameters.env.local` still wins (`-<module>.<setting>`
+configuration file, handled by the reconciliation tool and listed in the editor. `data/sensitive.parameters.env.local` still wins (`-<module>.<setting>`
 declassifies it). Notes:
 - A module should pass a default value to `GetModuleSetting()`: the default of `settings` is not applied to a
   sensitive setting once the sensitive configuration file exists, as the file is the only reference.

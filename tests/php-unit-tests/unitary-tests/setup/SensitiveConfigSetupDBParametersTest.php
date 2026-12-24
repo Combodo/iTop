@@ -359,7 +359,6 @@ class SensitiveConfigSetupDBParametersTest extends ItopTestCase
 		$sHtml = $this->DisplayStep(new WizStepUpgradeMiscParams($this->MakeUpgradeWizard(true), ''));
 		$this->assertStringContainsString('id="sensitive_config"', $sHtml);
 		$this->assertStringContainsString('name="sensitive_config_path"', $sHtml);
-		$this->assertStringContainsString('name="sensitive_admin_emails"', $sHtml);
 		$this->assertStringContainsString('<dialog id="sensitive_config_modal"', $sHtml);
 		$iSection = strpos($sHtml, 'id="sensitive_config"');
 		$iDBMessage = strpos($sHtml, Dict::S('Setup:SensitiveConfig:DBParameters'));
@@ -409,14 +408,13 @@ class SensitiveConfigSetupDBParametersTest extends ItopTestCase
 	public function testMiscParamsBlockAnInvalidSensitiveConfigLocationOnlyWhileTheFileIsMissing(): void
 	{
 		$oWizard = new WizardController(WizStepInstallOrUpgrade::class);
-		$_REQUEST = ['sensitive_config_path' => 'relative/path', 'sensitive_admin_emails' => ''];
+		$_REQUEST = ['sensitive_config_path' => 'relative/path'];
 		try {
 			$this->assertFalse((new WizStepInstallMiscParams($oWizard, ''))->ValidateParams());
-			$_REQUEST = ['sensitive_config_path' => '', 'sensitive_admin_emails' => 'not-an-email'];
 			$this->assertFalse((new WizStepUpgradeMiscParams($oWizard, ''))->ValidateParams());
-			$_REQUEST = ['sensitive_config_path' => '', 'sensitive_admin_emails' => 'admin@example.com'];
+			$_REQUEST = ['sensitive_config_path' => ''];
 			$this->assertTrue((new WizStepInstallMiscParams($oWizard, ''))->ValidateParams());
-			$this->assertSame('admin@example.com', $oWizard->GetParameter('sensitive_admin_emails'));
+			$this->assertSame('', $oWizard->GetParameter('sensitive_config_path'));
 
 			$this->ActivateSensitiveProductionStore();
 			$_REQUEST = ['sensitive_config_path' => 'relative/path'];

@@ -17,8 +17,6 @@
 //   You should have received a copy of the GNU Affero General Public License
 //   along with iTop. If not, see <http://www.gnu.org/licenses/>
 
-use Combodo\iTop\Core\Config\Sensitive\SensitiveConfigAdminNotifier;
-use Combodo\iTop\Core\Config\Sensitive\SensitiveConfigStore;
 use Combodo\iTop\Core\Config\Sensitive\SensitiveParameters;
 
 require_once(APPROOT.'setup/parameters.class.inc.php');
@@ -968,7 +966,7 @@ class ApplicationInstaller
 	 * @param array $aParamValues parameters array used to create config file using {@see Config::UpdateFromParams}
 	 *
 	 * @param null $sInstallComment
-	 * @param array{path?: string, admin_emails?: string} $aSensitiveConfigParams location of the sensitive configuration file (empty for the default one) and administrator emails
+	 * @param array{path?: string} $aSensitiveConfigParams location of the sensitive configuration file (empty for the default one)
 	 *
 	 * @throws \ConfigException
 	 * @throws \CoreException
@@ -1051,12 +1049,9 @@ class ApplicationInstaller
 		@chmod($sConfigDir, 0770); // RWX for owner and group, nothing for others
 
 		// N°10293: the sensitive configuration file is created for a new installation and for an upgrade that does not have it yet
-		$bStoreCreated = false;
-		$aAdminEmails = [];
 		if (SetupUtils::IsSensitiveConfigStoreMissing($sSensitiveEnvironment)) {
 			$aSensitiveErrors = SetupUtils::ValidateSensitiveConfigParameters(
 				(string)($aSensitiveConfigParams['path'] ?? ''),
-				(string)($aSensitiveConfigParams['admin_emails'] ?? ''),
 				$sSensitiveEnvironment
 			);
 			if ($aSensitiveErrors !== []) {
@@ -1067,14 +1062,11 @@ class ApplicationInstaller
 			if ($sSensitivePath === rtrim(APPCONF, '/\\')) {
 				$sSensitivePath = '';
 			}
-			$aAdminEmails = SensitiveParameters::ParseEmailList((string)($aSensitiveConfigParams['admin_emails'] ?? ''))['valid'];
-			if (($sSensitivePath !== '') || ($aAdminEmails !== [])) {
-				SensitiveParameters::WriteLocalFile(($sSensitivePath === '') ? null : $sSensitivePath, array_values($aAdminEmails));
+			if ($sSensitivePath !== '') {
+				SensitiveParameters::WriteLocalFile($sSensitivePath);
 			}
-			$bStoreCreated = $oProductionEnv->EnsureSensitiveConfigStore($oConfig);
+			$oProductionEnv->EnsureSensitiveConfigStore($oConfig);
 		}
-		// Read before PrepareSensitiveConfigStore() regenerates the file
-		$aPreviousSensitiveBaseline = SensitiveParameters::ReadMaterializedBaseline();
 		$oProductionEnv->PrepareSensitiveConfigStore($oConfig);
 
 		$oConfig->WriteToFile($sConfigFile);
@@ -1085,80 +1077,6 @@ class ApplicationInstaller
 		// Ready to go !!
 		require_once(APPROOT.'core/dict.class.inc.php');
 		MetaModel::ResetAllCaches();
-
-		if ($bStoreCreated && ($aAdminEmails !== [])) {
-			self::NotifySensitiveConfigAdministrators($oConfig, $sSensitiveEnvironment, $aAdminEmails);
-		} elseif (!$bStoreCreated && ($aPreviousSensitiveBaseline !== null)) {
-			self::NotifySensitiveListChanged($oConfig, $sSensitiveEnvironment, $aPreviousSensitiveBaseline);
-		}
-	}
-
-	/**
-	 * Send the instructions about the sensitive configuration file to the system administrator.
-	 * A failure is logged and never makes the setup fail.
-	 *
-	 * @param string[] $aAdminEmails
-	 *
-	 * @since 3.2.5 N°10293
-	 */
-	protected static function NotifySensitiveConfigAdministrators(Config $oConfig, string $sEnvironment, array $aAdminEmails): void
-	{
-		try {
-			$oStore = SensitiveConfigStore::ForEnvironment($sEnvironment);
-			$aIssues = SensitiveConfigAdminNotifier::Notify(
-				$aAdminEmails,
-				$oStore->GetPath(),
-				$oStore->GetLocalFilePath(),
-				$oConfig->LoadSensitiveParameters($oStore->GetLocalFilePath())->GetEffective()
-			);
-			if ($aIssues === []) {
-				SetupLog::Info('Instructions about the sensitive configuration file sent to the system administrator');
-			} else {
-				SetupLog::Warning('Instructions about the sensitive configuration file could not be sent: '.implode(' ', $aIssues));
-			}
-		} catch (Throwable $e) {
-			SetupLog::Warning('Instructions about the sensitive configuration file could not be sent: '.$e->getMessage());
-		}
-	}
-
-	/**
-	 * Send the list of sensitive parameters to the system administrator when it has evolved since the previous setup.
-	 * A failure is logged and never makes the setup fail.
-	 *
-	 * @param string[] $aPreviousBaseline baseline listed by the previous setup
-	 *
-	 * @since 3.2.5 N°10293
-	 */
-	protected static function NotifySensitiveListChanged(Config $oConfig, string $sEnvironment, array $aPreviousBaseline): void
-	{
-		try {
-			$oStore = SensitiveConfigStore::ForEnvironment($sEnvironment);
-			$oParameters = $oConfig->LoadSensitiveParameters($oStore->GetLocalFilePath());
-			$aChanges = $oParameters->GetBaselineChanges($aPreviousBaseline);
-			if (($aChanges['added'] === []) && ($aChanges['removed'] === [])) {
-				return;
-			}
-			SetupLog::Info('The list of sensitive parameters has changed', null, $aChanges);
-			$aAdminEmails = $oParameters->GetAdminEmails();
-			if ($aAdminEmails === []) {
-				return;
-			}
-			$aIssues = SensitiveConfigAdminNotifier::NotifyListChanged(
-				$aAdminEmails,
-				$oStore->GetPath(),
-				$oStore->GetLocalFilePath(),
-				$oParameters->GetEffective(),
-				$aChanges['added'],
-				$aChanges['removed']
-			);
-			if ($aIssues === []) {
-				SetupLog::Info('The new list of sensitive parameters has been sent to the system administrator');
-			} else {
-				SetupLog::Warning('The new list of sensitive parameters could not be sent: '.implode(' ', $aIssues));
-			}
-		} catch (Throwable $e) {
-			SetupLog::Warning('The new list of sensitive parameters could not be sent: '.$e->getMessage());
-		}
 	}
 }
 

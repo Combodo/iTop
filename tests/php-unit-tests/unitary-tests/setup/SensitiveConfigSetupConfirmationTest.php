@@ -8,7 +8,6 @@
 namespace Combodo\iTop\Test\UnitTest\Setup;
 
 use Combodo\iTop\Core\Config\Sensitive\SensitiveParameters;
-use Combodo\iTop\Test\UnitTest\Core\SensitiveConfig\SensitiveConfigSentMailTrait;
 use Combodo\iTop\Test\UnitTest\ItopTestCase;
 use SetupPage;
 use WizardController;
@@ -19,20 +18,16 @@ use WizStepSummary;
 use WizStepUpgradeMiscParams;
 
 require_once __DIR__.'/SensitiveConfigProductionStoreTrait.php';
-require_once dirname(__DIR__).'/core/SensitiveConfig/SensitiveConfigSentMailTrait.php';
 
 /**
- * N°10293: the setup writes nothing (sensitive configuration file, local file, generated file, configuration file) and
- * sends no email until the user confirms the installation on the summary step.
+ * N°10293: the setup writes nothing (sensitive configuration file, local file, generated file, configuration file)
+ * until the user confirms the installation on the summary step.
  *
  * @since 3.2.5 N°10293
  */
 class SensitiveConfigSetupConfirmationTest extends ItopTestCase
 {
 	use SensitiveConfigProductionStoreTrait;
-	use SensitiveConfigSentMailTrait;
-
-	private const ADMIN = 'sysadmin@example.com';
 
 	protected function setUp(): void
 	{
@@ -41,15 +36,12 @@ class SensitiveConfigSetupConfirmationTest extends ItopTestCase
 		$this->RequireOnceItopFile('setup/setuppage.class.inc.php');
 		$this->RequireOnceItopFile('setup/wizardcontroller.class.inc.php');
 		$this->RequireOnceItopFile('setup/wizardsteps.class.inc.php');
-		$this->RequireOnceItopFile('core/email.class.inc.php');
-		$this->RedirectEmailsToTheMailLog();
 		$this->SetUpSensitiveProductionRoot();
 	}
 
 	protected function tearDown(): void
 	{
 		$this->TearDownSensitiveProductionRoot();
-		$this->RestoreEmailConfiguration();
 		parent::tearDown();
 	}
 
@@ -116,30 +108,28 @@ class SensitiveConfigSetupConfirmationTest extends ItopTestCase
 	public function testNothingIsWrittenOnInstallBeforeTheInstallationIsConfirmed(): void
 	{
 		$aSnapshot = $this->TakeSnapshot();
-		$aInput = ['sensitive_config_path' => $this->sSensitiveRoot, 'sensitive_admin_emails' => self::ADMIN];
+		$aInput = ['sensitive_config_path' => $this->sSensitiveRoot];
 		$oWizard = new WizardController(WizStepInstallOrUpgrade::class);
 		$oWizard->SetParameter('install_mode', 'install');
 
 		$aInstallParams = $this->GoThroughTheWizard($oWizard, new WizStepInstallMiscParams($oWizard, ''), $aInput);
 
-		$this->assertSame(['path' => $this->sSensitiveRoot, 'admin_emails' => self::ADMIN], $aInstallParams['sensitive_config'], 'Only handed over to the installer');
+		$this->assertSame(['path' => $this->sSensitiveRoot], $aInstallParams['sensitive_config'], 'Only handed over to the installer');
 		$this->assertSame($aSnapshot, $this->TakeSnapshot());
-		$this->assertSame('', $this->GetSentMail());
 	}
 
 	/** @since 3.2.5 N°10293 */
 	public function testNothingIsWrittenOnUpgradeBeforeTheInstallationIsConfirmed(): void
 	{
 		$aSnapshot = $this->TakeSnapshot();
-		$aInput = ['sensitive_config_path' => $this->sSensitiveRoot, 'sensitive_admin_emails' => self::ADMIN];
+		$aInput = ['sensitive_config_path' => $this->sSensitiveRoot];
 		$oWizard = new WizardController(WizStepInstallOrUpgrade::class);
 		$oWizard->SetParameter('install_mode', 'upgrade');
 		$oWizard->SetParameter('previous_version_dir', APPROOT);
 
 		$aInstallParams = $this->GoThroughTheWizard($oWizard, new WizStepUpgradeMiscParams($oWizard, ''), $aInput);
 
-		$this->assertSame(['path' => $this->sSensitiveRoot, 'admin_emails' => self::ADMIN], $aInstallParams['sensitive_config']);
+		$this->assertSame(['path' => $this->sSensitiveRoot], $aInstallParams['sensitive_config']);
 		$this->assertSame($aSnapshot, $this->TakeSnapshot());
-		$this->assertSame('', $this->GetSentMail());
 	}
 }

@@ -776,7 +776,6 @@ class ComposerStaticInit7f81b4a2a468a061c306af5e447a9a9f
         'Combodo\\iTop\\Core\\Authentication\\Client\\OAuth\\OAuthClientProviderGoogle' => __DIR__ . '/../..' . '/sources/Core/Authentication/Client/OAuth/OAuthClientProviderGoogle.php',
         'Combodo\\iTop\\Core\\CMDBChange\\CMDBChangeOrigin' => __DIR__ . '/../..' . '/sources/Core/CMDBChange/CMDBChangeOrigin.php',
         'Combodo\\iTop\\Core\\Config\\Sensitive\\ClassicConfigFile' => __DIR__ . '/../..' . '/sources/Core/Config/Sensitive/ClassicConfigFile.php',
-        'Combodo\\iTop\\Core\\Config\\Sensitive\\SensitiveConfigAdminNotifier' => __DIR__ . '/../..' . '/sources/Core/Config/Sensitive/SensitiveConfigAdminNotifier.php',
         'Combodo\\iTop\\Core\\Config\\Sensitive\\SensitiveConfigDiagnostic' => __DIR__ . '/../..' . '/sources/Core/Config/Sensitive/SensitiveConfigDiagnostic.php',
         'Combodo\\iTop\\Core\\Config\\Sensitive\\SensitiveConfigReconciler' => __DIR__ . '/../..' . '/sources/Core/Config/Sensitive/SensitiveConfigReconciler.php',
         'Combodo\\iTop\\Core\\Config\\Sensitive\\SensitiveConfigStore' => __DIR__ . '/../..' . '/sources/Core/Config/Sensitive/SensitiveConfigStore.php',

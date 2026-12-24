@@ -421,7 +421,6 @@ return array(
     'Combodo\\iTop\\Core\\Authentication\\Client\\OAuth\\OAuthClientProviderGoogle' => $baseDir . '/sources/Core/Authentication/Client/OAuth/OAuthClientProviderGoogle.php',
     'Combodo\\iTop\\Core\\CMDBChange\\CMDBChangeOrigin' => $baseDir . '/sources/Core/CMDBChange/CMDBChangeOrigin.php',
     'Combodo\\iTop\\Core\\Config\\Sensitive\\ClassicConfigFile' => $baseDir . '/sources/Core/Config/Sensitive/ClassicConfigFile.php',
-    'Combodo\\iTop\\Core\\Config\\Sensitive\\SensitiveConfigAdminNotifier' => $baseDir . '/sources/Core/Config/Sensitive/SensitiveConfigAdminNotifier.php',
     'Combodo\\iTop\\Core\\Config\\Sensitive\\SensitiveConfigDiagnostic' => $baseDir . '/sources/Core/Config/Sensitive/SensitiveConfigDiagnostic.php',
     'Combodo\\iTop\\Core\\Config\\Sensitive\\SensitiveConfigReconciler' => $baseDir . '/sources/Core/Config/Sensitive/SensitiveConfigReconciler.php',
     'Combodo\\iTop\\Core\\Config\\Sensitive\\SensitiveConfigStore' => $baseDir . '/sources/Core/Config/Sensitive/SensitiveConfigStore.php',

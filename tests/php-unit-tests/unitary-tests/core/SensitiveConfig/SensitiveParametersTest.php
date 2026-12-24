@@ -139,21 +139,6 @@ class SensitiveParametersTest extends ItopTestCase
 	}
 
 	/** @since 3.2.5 N°10293 */
-	public function testGetBaselineChanges(): void
-	{
-		$oParameters = new SensitiveParameters($this->GetCoreKeys());
-		$this->assertSame(['added' => [], 'removed' => []], $oParameters->GetBaselineChanges(self::BASELINE));
-
-		$aPrevious = array_values(array_diff(self::BASELINE, ['db_host', 'db_user']));
-		$aPrevious[] = 'old_param';
-		$this->assertSame(['added' => ['db_host', 'db_user'], 'removed' => ['old_param']], $oParameters->GetBaselineChanges($aPrevious));
-
-		// A new parameter declassified by the system administrator is not reported
-		$oParameters = new SensitiveParameters($this->GetCoreKeys(), "-db_user\n");
-		$this->assertSame(['added' => ['db_host'], 'removed' => ['old_param']], $oParameters->GetBaselineChanges($aPrevious));
-	}
-
-	/** @since 3.2.5 N°10293 */
 	public function testWriteMaterializedFileWithDefaultLocation(): void
 	{
 		// No .local file: the default location is written as well
@@ -181,49 +166,38 @@ class SensitiveParametersTest extends ItopTestCase
 	}
 
 	/** @since 3.2.5 N°10293 */
-	public function testParseEmailList(): void
-	{
-		$aResult = SensitiveParameters::ParseEmailList("a@example.com, b@example.com;c@example.com\nbad@ a@example.com");
-		$this->assertSame(['a@example.com', 'b@example.com', 'c@example.com'], array_values($aResult['valid']));
-		$this->assertSame(['bad@'], array_values($aResult['invalid']));
-		$this->assertSame(['valid' => [], 'invalid' => []], SensitiveParameters::ParseEmailList('  '));
-	}
-
-	/** @since 3.2.5 N°10293 */
-	public function testWriteLocalFileKeepsTheOtherLinesAndReplacesItsKeys(): void
+	public function testWriteLocalFileKeepsTheOtherLinesAndReplacesItsKey(): void
 	{
 		$sFile = $this->sFixtureDir.'/sensitive.parameters.env.local';
-		file_put_contents($sFile, "+my.custom\nITOP_SENSITIVE_CONFIG_PATH=/old\nITOP_SENSITIVE_ADMIN_EMAIL=old@example.com\n-db_pwd\n");
+		file_put_contents($sFile, "+my.custom\nITOP_SENSITIVE_CONFIG_PATH=/old\n-db_pwd\n");
 
-		SensitiveParameters::WriteLocalFile('/etc/itop', ['a@example.com', 'b@example.com'], $sFile);
+		SensitiveParameters::WriteLocalFile('/etc/itop', $sFile);
 
 		$oParameters = SensitiveParameters::FromLocalFile($this->GetCoreKeys(), $sFile);
 		$this->assertSame('/etc/itop', $oParameters->GetConfigPath());
-		$this->assertSame(['a@example.com', 'b@example.com'], $oParameters->GetAdminEmails());
 		$this->assertSame(['my.custom'], $oParameters->GetAdded());
 		$this->assertSame(['db_pwd'], $oParameters->GetRemoved());
 		$this->assertSame([], $oParameters->GetInvalidLines());
 		$this->assertStringNotContainsString('/old', file_get_contents($sFile));
 
 		// The default location is not recorded
-		SensitiveParameters::WriteLocalFile(null, [], $sFile);
+		SensitiveParameters::WriteLocalFile(null, $sFile);
 		$oParameters = SensitiveParameters::FromLocalFile($this->GetCoreKeys(), $sFile);
 		$this->assertNull($oParameters->GetConfigPath());
-		$this->assertSame([], $oParameters->GetAdminEmails());
 		$this->assertSame(['my.custom'], $oParameters->GetAdded());
 	}
 
 	/** @since 3.2.5 N°10293 */
 	public function testBuildLocalContentKeepsTheFileMinimal(): void
 	{
-		$oParameters = new SensitiveParameters(['db_pwd'], "# comment\nITOP_SENSITIVE_ADMIN_EMAIL=a@example.com\n-db_pwd\n+old_param\n");
+		$oParameters = new SensitiveParameters(['db_pwd'], "# comment\nITOP_SENSITIVE_CONFIG_PATH=/etc/itop\n-db_pwd\n+old_param\n");
 		$sContent = $oParameters->BuildLocalContent(
-			"# comment\nITOP_SENSITIVE_ADMIN_EMAIL=a@example.com\n-db_pwd\n+old_param\n",
+			"# comment\nITOP_SENSITIVE_CONFIG_PATH=/etc/itop\n-db_pwd\n+old_param\n",
 			['db_pwd', 'new_param'],
 			['old_param', 'other_param']
 		);
 		// db_pwd is in the baseline: the removal is cancelled and nothing is added; other_param is not in the baseline: nothing to write
-		$this->assertSame("# comment\nITOP_SENSITIVE_ADMIN_EMAIL=a@example.com\n+new_param\n", $sContent);
+		$this->assertSame("# comment\nITOP_SENSITIVE_CONFIG_PATH=/etc/itop\n+new_param\n", $sContent);
 		$this->assertSame('-db_pwd'."\n", $oParameters->BuildLocalContent(null, [], ['db_pwd']));
 		$this->assertSame('', $oParameters->BuildLocalContent("+x\n", [], ['x']));
 	}

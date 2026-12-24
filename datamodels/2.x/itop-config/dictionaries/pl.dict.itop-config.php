@@ -33,10 +33,5 @@ Dict::Add('PL PL', 'Polish', 'Polski', [
 	'config-sensitive-managed-by-sysadmin-title' => 'Sensitive parameters management~~',
 	'config-sensitive-separate-file' => 'Sensitive parameters are managed by the system administrator in a separate file and cannot be set in this editor.~~',
 	'config-sensitive-label' => 'Sensitive parameters~~',
-	'config-sensitive-notify-button' => 'Notify the system administrator~~',
-	'config-sensitive-notify-sent' => 'The system administrator has been notified by email.~~',
-	'config-sensitive-notify-no-recipient' => 'No email address of the system administrator is recorded (ITOP_SENSITIVE_ADMIN_EMAIL in sensitive.parameters.env.local, or asked by the setup).~~',
-	'config-sensitive-notify-failed' => 'The email could not be sent to the system administrator.~~',
-	'config-sensitive-notify-nothing' => 'There is nothing to report anymore, reload the page.~~',
 	'config-sensitive-managed-by-sysadmin' => 'Some parameters are now under the responsibility of the system administrator: they are stored in a dedicated file and can no longer be viewed or modified from the interface. Parameters concerned:~~',
 ]);

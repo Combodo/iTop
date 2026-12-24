@@ -15,8 +15,7 @@ use utils;
  *
  * Effective set = baseline (coded, never editable from the UI) ∪ additions (.local) − removals (.local).
  * A removal always wins over an addition.
- * The .local file also holds the root directory of the sensitive store ({@see CONFIG_PATH_KEY})
- * and the optional email addresses of the system administrator ({@see ADMIN_EMAIL_KEY}).
+ * The .local file also holds the root directory of the sensitive store ({@see CONFIG_PATH_KEY}).
  *
  * @since 3.2.5 N°10293
  */
@@ -41,8 +40,6 @@ final class SensitiveParameters
 	public const MATERIALIZED_HEADER = '# GENERATED FILE - DO NOT EDIT - overrides go to '.self::LOCAL_FILE_NAME;
 	/** Root directory of the sensitive store, only read from the .local file, as "ITOP_SENSITIVE_CONFIG_PATH=/absolute/path" */
 	public const CONFIG_PATH_KEY = 'ITOP_SENSITIVE_CONFIG_PATH';
-	/** Optional email address(es) of the system administrator, comma separated: they receive the instructions at the end of the setup */
-	public const ADMIN_EMAIL_KEY = 'ITOP_SENSITIVE_ADMIN_EMAIL';
 
 	/** @var string[] */
 	private array $aBaseline;
@@ -53,7 +50,6 @@ final class SensitiveParameters
 	/** @var array<int, string> line number => raw line */
 	private array $aInvalidLines = [];
 	private ?string $sConfigPath = null;
-	private string $sAdminEmails = '';
 
 	/**
 	 * @param string[] $aCoreSensitiveKeys keys of Config::$m_aSettings flagged as sensitive
@@ -142,10 +138,6 @@ final class SensitiveParameters
 				$this->sConfigPath = trim(trim($aMatches[1]), '"\'');
 				continue;
 			}
-			if (preg_match('/^'.self::ADMIN_EMAIL_KEY.'\s*=(.*)$/D', $sLine, $aMatches)) {
-				$this->sAdminEmails = trim(trim($aMatches[1]), '"\'');
-				continue;
-			}
 			if ($sLine[0] === '+' || $sLine[0] === '-') {
 				$bRemove = ($sLine[0] === '-');
 				$sLine = substr($sLine, 1);
@@ -206,49 +198,20 @@ final class SensitiveParameters
 	}
 
 	/**
-	 * @return string[] valid email addresses of the system administrator, as written in the .local file
-	 */
-	public function GetAdminEmails(): array
-	{
-		return self::ParseEmailList($this->sAdminEmails)['valid'];
-	}
-
-	/**
-	 * @param string $sList addresses separated by commas, semicolons or whitespaces
-	 *
-	 * @return array{valid: string[], invalid: string[]}
-	 */
-	public static function ParseEmailList(string $sList): array
-	{
-		$aResult = ['valid' => [], 'invalid' => []];
-		foreach (preg_split('/[\s,;]+/', $sList, -1, PREG_SPLIT_NO_EMPTY) as $sEmail) {
-			if (filter_var($sEmail, FILTER_VALIDATE_EMAIL) !== false) {
-				$aResult['valid'][$sEmail] = $sEmail;
-			} else {
-				$aResult['invalid'][] = $sEmail;
-			}
-		}
-		$aResult['valid'] = array_values($aResult['valid']);
-
-		return $aResult;
-	}
-
-	/**
-	 * Create or update the .local file with the location of the sensitive store and the administrator emails.
+	 * Create or update the .local file with the location of the sensitive store.
 	 * The other lines of an existing file (additions and removals of sensitive parameters) are kept.
 	 *
 	 * @param string|null $sConfigPath root directory of the sensitive store, null to use the default one (the key is then removed)
-	 * @param string[] $aAdminEmails
 	 *
 	 * @throws \ConfigException if the file cannot be written
 	 */
-	public static function WriteLocalFile(?string $sConfigPath, array $aAdminEmails, ?string $sLocalFile = null): void
+	public static function WriteLocalFile(?string $sConfigPath, ?string $sLocalFile = null): void
 	{
 		$sLocalFile ??= self::GetDefaultLocalFilePath();
 		$aLines = [];
 		if (is_file($sLocalFile) && is_readable($sLocalFile)) {
 			foreach (preg_split('/\R/', (string)file_get_contents($sLocalFile)) as $sLine) {
-				if (!preg_match('/^\s*('.self::CONFIG_PATH_KEY.'|'.self::ADMIN_EMAIL_KEY.')\s*=/', $sLine)) {
+				if (!preg_match('/^\s*'.self::CONFIG_PATH_KEY.'\s*=/', $sLine)) {
 					$aLines[] = $sLine;
 				}
 			}
@@ -258,9 +221,6 @@ final class SensitiveParameters
 		}
 		if (!utils::IsNullOrEmptyString((string)$sConfigPath)) {
 			$aLines[] = self::CONFIG_PATH_KEY.'='.$sConfigPath;
-		}
-		if ($aAdminEmails !== []) {
-			$aLines[] = self::ADMIN_EMAIL_KEY.'='.implode(',', $aAdminEmails);
 		}
 		if ($aLines === [] && !is_file($sLocalFile)) {
 			return;
@@ -322,7 +282,7 @@ final class SensitiveParameters
 	}
 
 	/**
-	 * Read the baseline listed by a previous setup in the materialized file, to detect its evolution.
+	 * Read the baseline listed by the last setup in the materialized file.
 	 *
 	 * @param string|null $sPath materialized file, data/sensitive.parameters.env by default
 	 *
@@ -348,24 +308,6 @@ final class SensitiveParameters
 		sort($aNames);
 
 		return array_values($aNames);
-	}
-
-	/**
-	 * Evolution of the baseline since a previous setup.
-	 * A new parameter that the system administrator declassified through the .local file is not reported.
-	 *
-	 * @param string[] $aPreviousBaseline see {@see ReadMaterializedBaseline()}
-	 *
-	 * @return array{added: string[], removed: string[]}
-	 */
-	public function GetBaselineChanges(array $aPreviousBaseline): array
-	{
-		$aAdded = array_values(array_intersect(array_diff($this->aBaseline, $aPreviousBaseline), $this->GetEffective()));
-		$aRemoved = array_values(array_diff($aPreviousBaseline, $this->aBaseline));
-		sort($aAdded);
-		sort($aRemoved);
-
-		return ['added' => $aAdded, 'removed' => $aRemoved];
 	}
 
 	public function IsSensitive(string $sId): bool

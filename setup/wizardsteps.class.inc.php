@@ -1006,7 +1006,7 @@ EOF
 abstract class AbstractWizStepMiscParams extends WizardStep
 {
 	/**
-	 * Until the sensitive configuration file exists, its location and the administrator emails entered by the user must be valid
+	 * Until the sensitive configuration file exists, its location entered by the user must be valid
 	 *
 	 * @since 3.2.5 N°10293
 	 */
@@ -1018,8 +1018,7 @@ abstract class AbstractWizStepMiscParams extends WizardStep
 		$this->SaveSensitiveConfigParameters();
 
 		return SetupUtils::ValidateSensitiveConfigParameters(
-			$this->oWizard->GetParameter('sensitive_config_path', ''),
-			$this->oWizard->GetParameter('sensitive_admin_emails', '')
+			$this->oWizard->GetParameter('sensitive_config_path', '')
 		) === [];
 	}
 
@@ -1027,11 +1026,10 @@ abstract class AbstractWizStepMiscParams extends WizardStep
 	final protected function SaveSensitiveConfigParameters(): void
 	{
 		$this->oWizard->SaveParameter('sensitive_config_path', '');
-		$this->oWizard->SaveParameter('sensitive_admin_emails', '');
 	}
 
 	/**
-	 * Location of the sensitive configuration file and administrator emails, only until the file exists
+	 * Location of the sensitive configuration file, only until the file exists
 	 *
 	 * @since 3.2.5 N°10293
 	 */
@@ -1043,7 +1041,6 @@ abstract class AbstractWizStepMiscParams extends WizardStep
 		SetupUtils::DisplaySensitiveConfigSection(
 			$oPage,
 			$this->oWizard->GetParameter('sensitive_config_path', ''),
-			$this->oWizard->GetParameter('sensitive_admin_emails', ''),
 			$this->oWizard->IsDBManagedBySensitiveConfig()
 		);
 	}
@@ -1221,7 +1218,7 @@ JS
 <<<EOF
 	if ($("#wiz_form").data("sensitive_config") === "error")
 	{
-		// N°10293: invalid location of the sensitive configuration file or invalid administrator emails
+		// N°10293: invalid location of the sensitive configuration file
 		return false;
 	}
 	bRet = ($('#application_url').val() != '');
@@ -1381,7 +1378,7 @@ JS
 <<<EOF
 	if ($("#wiz_form").data("sensitive_config") === "error")
 	{
-		// N°10293: invalid location of the sensitive configuration file or invalid administrator emails
+		// N°10293: invalid location of the sensitive configuration file
 		return false;
 	}
 	bRet = ($('#application_url').val() != '');
@@ -2432,7 +2429,6 @@ JS
 			'mysql_bindir' => $this->oWizard->GetParameter('mysql_bindir'),
 			'sensitive_config' => [
 				'path' => $this->oWizard->GetParameter('sensitive_config_path', ''),
-				'admin_emails' => $this->oWizard->GetParameter('sensitive_admin_emails', ''),
 			],
 		];
 
