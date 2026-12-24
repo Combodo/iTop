@@ -2699,6 +2699,25 @@ class Config
 	}
 
 	/**
+	 * Parameters classified as sensitive through the .local file ("+" lines) but set neither in the sensitive store
+	 * nor in the loaded config file (those are reported by {@see GetShadowedSensitiveKeys()}): their default value is used
+	 *
+	 * @return string[] names of the parameters (never values)
+	 * @since 3.2.5 N°10293
+	 */
+	public function GetAddedSensitiveKeysMissingFromStore(): array
+	{
+		if (!$this->bSensitiveStoreExists) {
+			return [];
+		}
+
+		return array_values(array_filter(
+			array_intersect($this->oSensitiveParameters->GetAdded(), $this->oSensitiveParameters->GetEffective()),
+			fn (string $sId): bool => !$this->oSensitiveStore->Has($sId) && !in_array($sId, $this->aShadowedSensitiveKeys, true)
+		));
+	}
+
+	/**
 	 * Values to write to a new sensitive store, so that the sensitive parameters leave the config file (N°10293).
 	 *
 	 * Placeholders written in the config file (%env()%, %server()%) are kept unevaluated, so that no secret held by the

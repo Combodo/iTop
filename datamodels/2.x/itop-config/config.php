@@ -150,10 +150,11 @@ function MakeSensitiveModalContent(array $aSensitiveKeys): UIContentBlock
  *
  * @param string[] $aDeclassifiedKeys parameter names (never values)
  * @param string[] $aShadowedKeys
+ * @param string[] $aAddedMissingKeys parameter names (never values)
  *
  * @since 3.2.5 N°10293
  */
-function MakeSensitiveWarning(array $aDeclassifiedKeys, array $aShadowedKeys): ?Alert
+function MakeSensitiveWarning(array $aDeclassifiedKeys, array $aShadowedKeys, array $aAddedMissingKeys = []): ?Alert
 {
 	$sEnvironment = utils::EscapeHtml(utils::GetCurrentEnvironment());
 	$sWarnings = '';
@@ -162,6 +163,9 @@ function MakeSensitiveWarning(array $aDeclassifiedKeys, array $aShadowedKeys): ?
 	}
 	if (count($aDeclassifiedKeys) > 0) {
 		$sWarnings .= '<p>'.Dict::Format('config-sensitive-declassified-in-store', FormatSensitiveKeys($aDeclassifiedKeys), $sEnvironment).'</p>';
+	}
+	if (count($aAddedMissingKeys) > 0) {
+		$sWarnings .= '<p>'.Dict::Format('config-sensitive-added-missing-from-store', FormatSensitiveKeys($aAddedMissingKeys), $sEnvironment).'</p>';
 	}
 	if ($sWarnings === '') {
 		return null;
@@ -213,10 +217,12 @@ try {
 	$aShadowedKeys = [];
 	$aSensitiveKeys = [];
 	$aDeclassifiedKeys = [];
+	$aAddedMissingKeys = [];
 	if ($bSensitiveStoreExists) {
 		$oCurrentConfig = new Config($sConfigFile, true, $oSensitiveStore);
 		$aSensitiveKeys = $oCurrentConfig->GetSensitiveKeys();
 		$aDeclassifiedKeys = $oCurrentConfig->GetDeclassifiedKeysInSensitiveStore();
+		$aAddedMissingKeys = $oCurrentConfig->GetAddedSensitiveKeysMissingFromStore();
 		// Still in the file: shown in the editor and kept when saving, so that no value is lost before they are moved
 		$aShadowedKeys = $oCurrentConfig->GetShadowedSensitiveKeys();
 	}
@@ -322,7 +328,7 @@ try {
 
 	// (remove EscapeHtml)  N°5914 - Wrong encoding in modules configuration editor
 	$oP->AddUiBlock(new Html('<p>'.Dict::S('config-edit-intro').'</p>'));
-	$oSensitiveWarning = MakeSensitiveWarning($aDeclassifiedKeys, $aShadowedKeys);
+	$oSensitiveWarning = MakeSensitiveWarning($aDeclassifiedKeys, $aShadowedKeys, $aAddedMissingKeys);
 	if ($oSensitiveWarning !== null) {
 		$oP->AddUiBlock($oSensitiveWarning);
 	}

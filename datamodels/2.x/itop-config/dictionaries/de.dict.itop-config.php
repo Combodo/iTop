@@ -31,6 +31,7 @@ Dict::Add('DE DE', 'German', 'Deutsch', [
 	'config-not-allowed-in-demo' => 'Entschuldigung, '.ITOP_APPLICATION_SHORT.' befindet sich im <b>Demo-Modus</b>: Die Konfigurationsdatei kann nicht bearbeitet werden.',
 	'config-interactive-not-allowed' => 'Die interaktive Bearbeitung der '.ITOP_APPLICATION_SHORT.' Konfiguration wurde deaktiviert. Siehe <code>\'config_editor\' => \'disabled\'</code> in der Konfigurationsdatei.',
 	'config-sensitive-declassified-in-store' => 'The following parameters were declassified in sensitive.parameters.env.local but are still present in sensitive-config-itop.yml and ignored there: %1$s. Ask the system administrator to reconcile the configuration files with <code>php setup/validate-sensitive-config.php --fix --env=%2$s</code>. Saving this editor will not reconcile the YAML file.~~',
+	'config-sensitive-added-missing-from-store' => 'The following parameters are declared sensitive in sensitive.parameters.env.local but are not set in sensitive-config-itop.yml: %1$s. Their default value is used. Ask the system administrator to set them in the sensitive configuration file of the %2$s environment, or to remove them from sensitive.parameters.env.local.~~',
 	'config-sensitive-managed-by-sysadmin-title' => 'Sensitive parameters management~~',
 	'config-sensitive-separate-file' => 'Sensitive parameters are managed by the system administrator in a separate file and cannot be set in this editor.~~',
 	'config-sensitive-label' => 'Sensitive parameters~~',

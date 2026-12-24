@@ -118,6 +118,10 @@ If it remains in YAML, the configuration editor warns that this value is ignored
 and asks the system administrator to run `--fix`. The warning disappears once
 the files have been reconciled; saving through the editor does not modify YAML.
 
+Conversely, a parameter added through `.local` (`+<parameter>`) but set neither in YAML nor
+in the configuration file keeps its default value: the configuration editor warns about it
+and asks the system administrator to set it in YAML or to remove it from `.local`.
+
 With `--backup`, the tool creates timestamped `.backup-*` files before replacing either file
 (none by default), with private permissions. They are all created in the directory of the
 sensitive configuration file (`<ITOP_SENSITIVE_CONFIG_PATH>/<env>/`, `conf/<env>/` by default),
