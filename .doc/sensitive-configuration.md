@@ -131,7 +131,19 @@ They are excluded from iTop application backups, which include `data/sensitive.p
 (names only, restored in place) but never the sensitive configuration file. `data/sensitive.parameters.env`
 and its `.local` overrides are never modified by `--fix` alone (only `--add` / `--remove` change the latter).
 
-YAML is normalized without resolving placeholders. Run with sufficient OS
+YAML is normalized without resolving placeholders. Each parameter is preceded by comments giving,
+as in the configuration file, its description (which states the allowed values, if any), its type and its
+default value (in YAML syntax), so that the system administrator does not need the console to know what it expects:
+
+```yaml
+# email_transport_smtp.port: port number (optional)
+#	type: integer
+#	default: 25
+email_transport_smtp.port: 25
+```
+
+Module settings have no definition at that point: they are written without comments.
+Comments added by hand are not kept by `--fix`. Run with sufficient OS
 privileges to apply file ownership and read-only permissions; otherwise the tool
 prints remediation commands and returns a non-zero exit code. Parent directories
 must also be controlled by the system administrator: the web server must be able

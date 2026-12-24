@@ -9,7 +9,6 @@ namespace Combodo\iTop\Core\Config\Sensitive;
 
 use Config;
 use ConfigException;
-use Symfony\Component\Yaml\Yaml;
 
 /**
  * Filesystem-only reconciliation. Plans expose names and fingerprints, never values.
@@ -29,6 +28,8 @@ final class SensitiveConfigReconciler
 	/** @var array<string, mixed> */
 	private array $aClassicValues = [];
 	private ClassicConfigFile $oClassic;
+	/** Default configuration, holding the definitions of the parameters */
+	private Config $oDefaults;
 	private string $sOriginalClassic;
 	private ?string $sOriginalYaml;
 	private ?string $sOriginalLocal;
@@ -51,6 +52,7 @@ final class SensitiveConfigReconciler
 		$this->oClassic = new ClassicConfigFile($this->sOriginalClassic);
 		$this->aYamlValues = $oStore->GetRawValues();
 		$oDefaults = new Config(null, false);
+		$this->oDefaults = $oDefaults;
 		$oParameters = new SensitiveParameters($oDefaults->GetSensitiveBaselineKeys($oStore->GetLocalFilePath()), $this->sOriginalLocal);
 		$sLocalContent = $this->sOriginalLocal;
 		if ($aAddedParameters !== [] || $aRemovedParameters !== []) {
@@ -185,6 +187,7 @@ final class SensitiveConfigReconciler
 	/**
 	 * Back up both files before replacing either (unless told otherwise). Refuse changed inputs and unresolved conflicts.
 	 * Backups are created in the directory of the sensitive configuration file, whatever the location of the original.
+	 * The sensitive configuration file is rewritten with the description, type and default value of each known parameter as comments.
 	 *
 	 * @param string $sConfirmation must be 'APPLY'
 	 * @param bool $bBackup false to replace the files without creating timestamped backups
@@ -226,10 +229,10 @@ final class SensitiveConfigReconciler
 				unset($this->aYamlValues[$sId]);
 			}
 		}
-		ksort($this->aYamlValues);
 		$sYaml = "# Sensitive configuration of iTop, managed by the system administrator.\n"
 			."# Values support the %env(VAR)% and %server(VAR)% placeholders.\n"
-			.Yaml::dump($this->aYamlValues, 20, 2, Yaml::DUMP_EXCEPTION_ON_INVALID_TYPE | Yaml::DUMP_MULTI_LINE_LITERAL_BLOCK);
+			."# Each parameter is preceded by its description, type and default value, when they are known.\n\n"
+			.SensitiveConfigStore::RenderValues($this->aYamlValues, $this->oDefaults);
 		$sClassic = $this->oClassic->Render();
 		$this->AssertUnchanged();
 

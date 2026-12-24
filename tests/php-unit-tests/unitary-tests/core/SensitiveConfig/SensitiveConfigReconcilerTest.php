@@ -61,6 +61,7 @@ class SensitiveConfigReconcilerTest extends TestCase
 		$this->assertSame(42, $oClassic->Get('max_display_limit'));
 		$this->assertSame('same_url', $oClassic->Get('app_root_url'));
 		$this->assertSame('ldap.example.com', $oClassic->Get('authent-ldap.host'));
+		$this->assertStringContainsString(SensitiveConfigStore::RenderValues($oReloaded->GetRawValues(), new \Config(null, false)), file_get_contents($oStore->GetPath()), 'Each parameter is described');
 		$this->assertSame($sOriginalClassic, file_get_contents($aBackups[0]));
 		$this->assertSame($sOriginalYaml, file_get_contents($aBackups[1]));
 		foreach ($aBackups as $sBackup) {

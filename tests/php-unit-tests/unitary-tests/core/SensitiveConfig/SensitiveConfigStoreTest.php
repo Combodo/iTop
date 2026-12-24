@@ -54,6 +54,33 @@ class SensitiveConfigStoreTest extends ItopTestCase
 	}
 
 	/** @since 3.2.5 N°10293 */
+	public function testRenderValues(): void
+	{
+		$oDefinitions = new \Config(null, false);
+		$aValues = [
+			'my-module.api_key' => 'k',
+			'db_tls.enabled' => true,
+			'app_root_url' => '%env(ITOP_URL)%',
+			'db_host' => 'h',
+		];
+
+		$sRendered = SensitiveConfigStore::RenderValues($aValues, $oDefinitions);
+
+		$sAppRootUrl = $oDefinitions->GetDescription('app_root_url')['description'];
+		$this->assertSame(
+			"# app_root_url: $sAppRootUrl\n#\ttype: string\n#\tdefault: ''\napp_root_url: '%env(ITOP_URL)%'\n"
+			."\n# db_host\n#\ttype: string\n#\tdefault: null\ndb_host: h\n"
+			."\n# db_tls.enabled: If true then the connection to the DB will be encrypted\n#\ttype: bool\n#\tdefault: false\ndb_tls.enabled: true\n"
+			."\nmy-module.api_key: k\n",
+			$sRendered,
+			'Sorted by name, known parameters described like in the configuration file'
+		);
+		$sFile = $this->WriteFile('render/'.SensitiveConfigStore::FILE_NAME, $sRendered);
+		$this->assertEquals($aValues, (new SensitiveConfigStore($sFile))->GetRawValues(), 'Comments do not change the values');
+		$this->assertSame('', SensitiveConfigStore::RenderValues([], $oDefinitions));
+	}
+
+	/** @since 3.2.5 N°10293 */
 	public function testAddMissingRequiresAnExistingFile(): void
 	{
 		$oStore = new SensitiveConfigStore($this->sFixtureDir.'/missing/'.SensitiveConfigStore::FILE_NAME);

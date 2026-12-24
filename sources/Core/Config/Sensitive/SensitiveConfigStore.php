@@ -7,6 +7,7 @@
 
 namespace Combodo\iTop\Core\Config\Sensitive;
 
+use Config;
 use ConfigException;
 use ConfigPlaceholdersResolver;
 use Symfony\Component\Yaml\Exception\ParseException;
@@ -335,6 +336,46 @@ final class SensitiveConfigStore
 		$this->aResolvedValues = null;
 
 		return array_keys($aMissing);
+	}
+
+	/**
+	 * Render values as YAML entries sorted by name. Like in the configuration file, a parameter known by the configuration is preceded
+	 * by its description, type and default value as comments, so that the system administrator knows what it expects
+	 *
+	 * @param array<string, mixed> $aValues identifier => raw value (placeholders not resolved)
+	 * @param \Config $oDefinitions configuration holding the definitions of the parameters (description, type, default)
+	 *
+	 * @return string entries separated by an empty line, empty without values
+	 * @since 3.2.5 N°10293
+	 */
+	public static function RenderValues(array $aValues, Config $oDefinitions): string
+	{
+		ksort($aValues);
+		$aEntries = [];
+		foreach ($aValues as $sId => $value) {
+			$sEntry = '';
+			if ($oDefinitions->IsProperty($sId)) {
+				$aDefinition = $oDefinitions->GetDescription($sId);
+				$sEntry .= self::RenderComment(isset($aDefinition['description']) ? $sId.': '.$aDefinition['description'] : $sId);
+				$sEntry .= self::RenderComment("\ttype: ".$aDefinition['type']);
+				$sEntry .= self::RenderComment("\tdefault: ".Yaml::dump($aDefinition['default'], 0));
+			}
+			$sEntry .= Yaml::dump([$sId => $value], 20, 2, Yaml::DUMP_EXCEPTION_ON_INVALID_TYPE | Yaml::DUMP_MULTI_LINE_LITERAL_BLOCK);
+			$aEntries[] = $sEntry;
+		}
+
+		return implode("\n", $aEntries);
+	}
+
+	/**
+	 * @return string every line of the text as a YAML comment
+	 */
+	private static function RenderComment(string $sText): string
+	{
+		return implode('', array_map(
+			fn (string $sLine): string => '#'.(str_starts_with($sLine, "\t") ? '' : ' ').$sLine."\n",
+			preg_split('/\r\n|\r|\n/', $sText)
+		));
 	}
 
 	/**
