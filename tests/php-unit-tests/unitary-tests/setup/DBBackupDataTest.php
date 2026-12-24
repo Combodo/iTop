@@ -2,6 +2,7 @@
 
 namespace Combodo\iTop\Test\UnitTest\Core;
 
+use Combodo\iTop\Core\Config\Sensitive\SensitiveParameters;
 use Combodo\iTop\Test\UnitTest\ItopDataTestCase;
 use DBBackup;
 use DBRestore;
@@ -40,6 +41,9 @@ class DBBackupDataTest extends ItopDataTestCase
 			}
 			if (file_exists(APPROOT.'/data/'.$this->GetTestEnvironment().'-modules')) {
 				$aExpectedFiles[] = $sTmpDir.'/'.$this->GetTestEnvironment().'-modules';
+			}
+			if (file_exists(SensitiveParameters::GetDefaultLocalFilePath())) {
+				$aExpectedFiles[] = $sTmpDir.'/data/'.SensitiveParameters::LOCAL_FILE_NAME;
 			}
 			foreach ($aExtraFiles as $sRelFile => $bExists) {
 				if ($bExists) {
@@ -116,6 +120,7 @@ class DBBackupDataTest extends ItopDataTestCase
 			'no extra file' => ['aFilesToCreate' => ['config-itop.php', 'itop-dump.sql', 'delta.xml'], 'aExpectedExtraFiles' => []],
 			'no extra file (2)' => ['aFilesToCreate' => ['config-itop.php', 'itop-dump.sql', 'delta.xml', 'production-modules/test/module.test.php'], 'aExpectedExtraFiles' => []],
 			'one extra file' => ['aFilesToCreate' => ['config-itop.php', 'itop-dump.sql', 'delta.xml', 'production-modules/test/module.test.php', 'collectors/ldap/conf/params.local.xml'], 'aExpectedExtraFiles' => ['collectors/ldap/conf/params.local.xml']],
+			'sensitive parameters classification overrides' => ['aFilesToCreate' => ['config-itop.php', 'itop-dump.sql', 'data/sensitive.parameters.env.local'], 'aExpectedExtraFiles' => ['data/sensitive.parameters.env.local']],
 		];
 	}
 

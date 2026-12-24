@@ -118,10 +118,13 @@ If it remains in YAML, the configuration editor warns that this value is ignored
 and asks the system administrator to run `--fix`. The warning disappears once
 the files have been reconciled; saving through the editor does not modify YAML.
 
-With `--backup`, the tool creates timestamped `.backup-*` files next to the originals
-before replacing either file (none by default), with private permissions. Those files
+With `--backup`, the tool creates timestamped `.backup-*` files before replacing either file
+(none by default), with private permissions. They are all created in the directory of the
+sensitive configuration file (`<ITOP_SENSITIVE_CONFIG_PATH>/<env>/`, `conf/<env>/` by default),
+including the backup of `config-itop.php`, which may hold sensitive values. Those files
 contain the original values and must be protected or moved to a system-controlled backup location.
-They are excluded from iTop application backups. `data/sensitive.parameters.env`
+They are excluded from iTop application backups, which include `data/sensitive.parameters.env.local`
+(names only, restored in place) but never the sensitive configuration file. `data/sensitive.parameters.env`
 and its `.local` overrides are never modified by `--fix` alone (only `--add` / `--remove` change the latter).
 
 YAML is normalized without resolving placeholders. Run with sufficient OS

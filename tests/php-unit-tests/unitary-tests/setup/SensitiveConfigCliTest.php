@@ -75,7 +75,9 @@ class SensitiveConfigCliTest extends TestCase
 		$this->assertStringNotContainsString('WITNESS', $sOutput);
 		$this->assertSame([], (new ClassicConfigFile(file_get_contents($this->sConfigFile)))->GetKeys());
 		$this->assertSame('WITNESS_CLASSIC', (new SensitiveConfigStore($this->sYamlPath))->GetRawValues()['db_pwd']);
-		$this->assertCount(1, glob($this->sConfigFile.'.backup-*'));
+		// Every backup is created next to the sensitive values, none next to the configuration file
+		$this->assertSame([], glob($this->sConfigFile.'.backup-*'));
+		$this->assertCount(1, glob(dirname($this->sYamlPath).'/config-itop.php.backup-*'));
 		$this->assertCount(1, glob($this->sYamlPath.'.backup-*'));
 	}
 
@@ -106,10 +108,8 @@ class SensitiveConfigCliTest extends TestCase
 		$sLocal = file_get_contents(SensitiveParameters::GetDefaultLocalFilePath());
 		$this->assertStringContainsString("+app_icon_url\n", $sLocal);
 		$this->assertStringContainsString("-db_tls.ca\n", $sLocal);
-		$this->assertNotSame([], glob(SensitiveParameters::GetDefaultLocalFilePath().'.backup-*'));
-		foreach (glob(SensitiveParameters::GetDefaultLocalFilePath().'.backup-*') ?: [] as $sBackup) {
-			unlink($sBackup);
-		}
+		$this->assertSame([], glob(SensitiveParameters::GetDefaultLocalFilePath().'.backup-*'));
+		$this->assertCount(1, glob(dirname($this->sYamlPath).'/'.SensitiveParameters::LOCAL_FILE_NAME.'.backup-*'));
 	}
 
 	/** @since 3.2.5 N°10293 */
@@ -179,7 +179,7 @@ class SensitiveConfigCliTest extends TestCase
 		$oBackup = (new ReflectionClass(DBBackup::class))->newInstanceWithoutConstructor();
 		$oMethod = new ReflectionMethod(DBBackup::class, 'IsSensitiveConfigFile');
 		$oMethod->setAccessible(true);
-		foreach ([$this->sConfigFile.'.backup-20261130-120000', $this->sYamlPath.'.backup-20261130-120000', dirname($this->sConfigFile).'/.itop-config-example'] as $sPath) {
+		foreach ([dirname($this->sYamlPath).'/config-itop.php.backup-20261130-120000', $this->sYamlPath.'.backup-20261130-120000', dirname($this->sYamlPath).'/'.SensitiveParameters::LOCAL_FILE_NAME.'.backup-20261130-120000', dirname($this->sConfigFile).'/.itop-config-example'] as $sPath) {
 			$this->assertTrue($oMethod->invoke($oBackup, $sPath));
 		}
 	}

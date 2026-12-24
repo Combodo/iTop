@@ -18,6 +18,7 @@
 //   along with iTop. If not, see <http://www.gnu.org/licenses/>
 
 use Combodo\iTop\Core\Config\Sensitive\SensitiveConfigStore;
+use Combodo\iTop\Core\Config\Sensitive\SensitiveParameters;
 use Combodo\iTop\Service\InterfaceDiscovery\InterfaceDiscovery;
 
 require_once(APPROOT.'core/tar-itop.class.inc.php');
@@ -261,6 +262,10 @@ class DBBackup
 			SetupUtils::copydir($sExtraDir, $sFile);
 			$aRet[] = $sFile;
 		}
+		$sFile = $this->PrepareSensitiveParametersLocalFile($sTmpFolder);
+		if ($sFile !== null) {
+			$aRet[] = $sFile;
+		}
 
 		$aExtraFiles = [];
 		if (MetaModel::GetConfig() !== null) { // During unattended install config file may be absent
@@ -309,6 +314,29 @@ class DBBackup
 	}
 
 	/**
+	 * The classification overrides of the sensitive parameters hold no value: they are archived under their own path
+	 * (data/sensitive.parameters.env.local), so that the restore puts them back in place as any extra file
+	 *
+	 * @return string|null copied file, null if there is no classification overrides file
+	 * @since 3.2.5 N°10293
+	 */
+	protected function PrepareSensitiveParametersLocalFile(string $sTmpFolder): ?string
+	{
+		$sLocalFile = SensitiveParameters::GetDefaultLocalFilePath();
+		if (!is_file($sLocalFile)) {
+			return null;
+		}
+		$sFile = $sTmpFolder.'/data/'.SensitiveParameters::LOCAL_FILE_NAME;
+		$this->LogInfo("backup: adding resource '$sLocalFile'");
+		@mkdir(dirname($sFile), 0755, true);
+		if (!copy($sLocalFile, $sFile)) {
+			throw new BackupException("Cannot backup: unable to copy '$sLocalFile'");
+		}
+
+		return $sFile;
+	}
+
+	/**
 	 * N°10293: the sensitive store and reconciliation backups must never be archived
 	 *
 	 * @since 3.2.5 N°10293
@@ -319,6 +347,7 @@ class DBBackup
 		if ($sName === SensitiveConfigStore::FILE_NAME
 			|| str_starts_with($sName, SensitiveConfigStore::FILE_NAME.'.backup-')
 			|| str_starts_with($sName, 'config-itop.php.backup-')
+			|| str_starts_with($sName, SensitiveParameters::LOCAL_FILE_NAME.'.backup-')
 			|| str_starts_with($sName, '.itop-config-')) {
 			return true;
 		}
@@ -330,6 +359,7 @@ class DBBackup
 		if ($sRealName === SensitiveConfigStore::FILE_NAME
 			|| str_starts_with($sRealName, SensitiveConfigStore::FILE_NAME.'.backup-')
 			|| str_starts_with($sRealName, 'config-itop.php.backup-')
+			|| str_starts_with($sRealName, SensitiveParameters::LOCAL_FILE_NAME.'.backup-')
 			|| str_starts_with($sRealName, '.itop-config-')) {
 			return true;
 		}

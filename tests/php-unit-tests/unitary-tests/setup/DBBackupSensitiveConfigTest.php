@@ -7,15 +7,21 @@
 
 namespace Combodo\iTop\Test\UnitTest\Setup;
 
+use Combodo\iTop\Core\Config\Sensitive\SensitiveParameters;
+use Combodo\iTop\Test\UnitTest\Core\SensitiveConfig\SensitiveConfigLocalFileTrait;
 use Combodo\iTop\Test\UnitTest\ItopTestCase;
 use DBBackup;
 use ReflectionClass;
+
+require_once dirname(__DIR__).'/core/SensitiveConfig/SensitiveConfigLocalFileTrait.php';
 
 /**
  * N°10293: the sensitive store must never be part of an iTop backup
  */
 class DBBackupSensitiveConfigTest extends ItopTestCase
 {
+	use SensitiveConfigLocalFileTrait;
+
 	private string $sDir;
 
 	protected function setUp(): void
@@ -34,6 +40,7 @@ class DBBackupSensitiveConfigTest extends ItopTestCase
 
 	protected function tearDown(): void
 	{
+		$this->RestoreInstanceLocalFile();
 		exec('rm -rf '.escapeshellarg($this->sDir));
 		parent::tearDown();
 	}
@@ -63,5 +70,16 @@ class DBBackupSensitiveConfigTest extends ItopTestCase
 		$this->assertFalse(is_link($this->sDir.'/copy/conf/alias.txt') || file_exists($this->sDir.'/copy/conf/alias.txt'));
 		// Source is left untouched
 		$this->assertFileExists($this->sDir.'/src/conf/production/sensitive-config-itop.yml');
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testPrepareSensitiveParametersLocalFile(): void
+	{
+		$this->SetInstanceSensitiveConfigPath($this->sDir.'/src/conf');
+		$sTmpFolder = $this->sDir.'/archive';
+		$sArchived = $this->InvokeNonPublicMethod(DBBackup::class, 'PrepareSensitiveParametersLocalFile', $this->GetBackup(), [$sTmpFolder]);
+
+		$this->assertSame($sTmpFolder.'/data/'.SensitiveParameters::LOCAL_FILE_NAME, $sArchived);
+		$this->assertSame(file_get_contents(SensitiveParameters::GetDefaultLocalFilePath()), file_get_contents($sArchived));
 	}
 }
