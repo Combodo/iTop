@@ -124,6 +124,7 @@ We would like to give a special thank you 🤗 to the people from the community 
 
 ### Aliases
 
+- AlxFrst
 - chifu1234
 - cprobst
 - DudekArtur
