@@ -5026,6 +5026,20 @@ abstract class DBObject implements iDisplay
 					continue;
 				}
 
+				// Match CMDBObject::RecordAttChange(): only these attributes create child history entries.
+				// Without one, the parent link-set tune would have no change to describe.
+				$bHasTrackedAttributeChanges = false;
+				foreach ($aValues as $sAttCode => $value) {
+					$oAttDef = MetaModel::GetAttributeDef(get_class($this), $sAttCode);
+					if (!$oAttDef::IsExternalField() && !$oAttDef::IsLinkSet() && $oAttDef->GetTrackingLevel() !== ATTRIBUTE_TRACKING_NONE) {
+						$bHasTrackedAttributeChanges = true;
+						break;
+					}
+				}
+				if (!$bHasTrackedAttributeChanges) {
+					continue;
+				}
+
 				$iLinkSetOwnerId  = $this->Get($sExtKeyAttCode);
 				$oMyChangeOp = $this->PrepareChangeOpLinkSet($iLinkSetOwnerId, $oLinkSet, 'CMDBChangeOpSetAttributeLinksTune');
 				if ($oMyChangeOp) {
