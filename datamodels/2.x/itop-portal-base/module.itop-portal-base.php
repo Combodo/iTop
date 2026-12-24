@@ -21,7 +21,7 @@
 /** @noinspection PhpUnhandledExceptionInspection */
 SetupWebPage::AddModule(
 	__FILE__, // Path to the current file, all other file names are relative to the directory containing this file
-	'itop-portal-base/3.2.3',
+	'itop-portal-base/3.2.4',
 	[
 	// Identification
 	'label' => 'Portal Development Library',
