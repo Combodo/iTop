@@ -67,16 +67,27 @@ final class SensitiveConfigReconciler
 		$aClassicKeys = $this->oClassic->GetKeys();
 		$aDefaults = $oDefaults->ToArray();
 		$aKnown = array_unique(array_merge(array_keys($aDefaults), $aClassicKeys, $oParameters->GetBaseline(), $oParameters->GetAdded()));
-		foreach (array_unique(array_merge($oParameters->GetEffective(), array_keys($this->aYamlValues))) as $sId) {
+		// The wildcards designate the matching keys of the config file and of the sensitive configuration file
+		$aIds = SensitiveId::Expand($oParameters->GetEffective(), $this->oClassic->GetModuleSettingsKeys(), array_keys($this->aYamlValues));
+		foreach (array_unique(array_merge($aIds, array_keys($this->aYamlValues))) as $sId) {
+			$sName = SensitiveId::GetName($sId);
 			$bSensitive = $oParameters->IsSensitive($sId);
-			$bClassic = in_array($sId, $aClassicKeys, true);
+			try {
+				$bClassic = $this->oClassic->Has($sId);
+			} catch (ConfigException $e) {
+				$this->aErrors[] = $e->getMessage().': '.$sId;
+				continue;
+			}
 			$bYaml = array_key_exists($sId, $this->aYamlValues);
-			if ($bSensitive && !$oDefaults->IsProperty($sId) && !in_array($sId, SensitiveParameters::LEGACY_BASELINE, true)
-				&& (!str_contains($sId, '.') || array_key_exists($sId, $aDefaults))) {
+			// Only the value of a module setting can contain sensitive keys
+			$bModule = !$oDefaults->IsProperty($sName) && !in_array($sName, SensitiveParameters::LEGACY_BASELINE, true)
+				&& str_contains($sName, '.') && !array_key_exists($sName, $aDefaults);
+			if (SensitiveId::IsPattern($sId) || (SensitiveId::HasPath($sId) && !$bModule)
+				|| ($bSensitive && !$oDefaults->IsProperty($sId) && !in_array($sId, SensitiveParameters::LEGACY_BASELINE, true) && !$bModule)) {
 				$this->aErrors[] = 'Parameter cannot be routed to the sensitive store: '.$sId;
 				continue;
 			}
-			if (!$oDefaults->IsProperty($sId) && !in_array($sId, $aKnown, true)) {
+			if (!$oDefaults->IsProperty($sId) && !in_array($sId, $aKnown, true) && !$bClassic && !self::IsCovered($sId, array_merge($oParameters->GetBaseline(), $oParameters->GetAdded(), $oParameters->GetRemoved()))) {
 				$this->aErrors[] = 'Unknown parameter requires manual correction: '.$sId;
 				continue;
 			}
@@ -134,6 +145,22 @@ final class SensitiveConfigReconciler
 				];
 			}
 		}
+	}
+
+	/**
+	 * @param string[] $aIds identifiers, possibly patterns
+	 *
+	 * @return bool true if one of the identifiers designates the parameter or one of its parents
+	 */
+	private static function IsCovered(string $sId, array $aIds): bool
+	{
+		foreach ($aIds as $sCovering) {
+			if (SensitiveId::Covers($sCovering, $sId)) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	/** @return array<int, array{action: string, key: string, target: string}> */

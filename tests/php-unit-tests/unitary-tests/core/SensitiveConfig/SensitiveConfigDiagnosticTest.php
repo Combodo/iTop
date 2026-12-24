@@ -8,6 +8,7 @@
 namespace Combodo\iTop\Test\UnitTest\Core\SensitiveConfig;
 
 use Combodo\iTop\Core\Config\Sensitive\SensitiveConfigDiagnostic;
+use Combodo\iTop\Core\Config\Sensitive\SensitiveParameters;
 use Combodo\iTop\Test\UnitTest\ItopTestCase;
 
 require_once __DIR__.'/SensitiveConfigTestTrait.php';
@@ -222,5 +223,83 @@ class SensitiveConfigDiagnosticTest extends ItopTestCase
 		$this->assertStringContainsString('[WARNING] W_PERMS_WRITABLE', $sOutput);
 		$this->assertStringContainsString('[PLAN] CONFLICT db_pwd', $sOutput);
 		$this->assertStringNotContainsString('WITNESS', $sOutput);
+	}
+
+	// Keys inside the value of a module setting ("<module>.<setting>[<key>]"), see SensitiveId
+
+	/** @since 3.2.5 N°10293 */
+	public function testKeysInsideAValue(): void
+	{
+		$aModuleSettings = [
+			'test-nested' => [
+				'settings' => ['api_key' => 'file_api', 'url' => 'u'],
+				'providers' => [
+					'Google' => ['keys' => ['id' => 'i', 'secret' => 'same']],
+					'Keycloak' => ['keys' => ['secret' => 'file_keycloak']],
+					'NoKeys' => ['enabled' => true],
+				],
+			],
+		];
+		$oDiagnostic = $this->Diagnose(
+			['db_pwd' => 'p'],
+			$aModuleSettings,
+			$this->GetDBYaml()."db_pwd: p\nencryption_key: k\n"
+			."test-nested.providers[Google][keys][secret]: same\n"
+			."test-nested.providers[Absent][keys][secret]: x\n"
+			."test-nested.settings[url]: not_sensitive\n"
+			."test-nested.settings[api_key][sub]: covered\n",
+			"+test-nested.settings[api_key]\n+test-nested.providers[*][keys][secret]\n"
+		);
+		$aCodes = $this->Codes($oDiagnostic);
+		$this->assertContains('W_MISPLACED test-nested.settings[api_key]', $aCodes);
+		$this->assertContains('W_MISPLACED test-nested.providers[Keycloak][keys][secret]', $aCodes);
+		$this->assertContains('W_DUPLICATE test-nested.providers[Google][keys][secret]', $aCodes);
+		$this->assertNotContains('W_ORPHAN test-nested.providers[Absent][keys][secret]', $aCodes, 'Matched by the wildcard');
+		$this->assertContains('W_ORPHAN test-nested.settings[url]', $aCodes);
+		$this->assertContains('W_ORPHAN test-nested.settings[api_key][sub]', $aCodes, 'Inside a value managed as a whole: ignored');
+		$this->assertNotContains('W_UNKNOWN test-nested.settings[url]', $aCodes);
+		$this->assertSame([
+			'MOVE test-nested.providers[Keycloak][keys][secret]',
+			'MOVE test-nested.settings[api_key]',
+			'DEDUPE test-nested.providers[Google][keys][secret]',
+		], $this->SortedNestedPlan($oDiagnostic));
+		$this->assertStringNotContainsString('file_', serialize($oDiagnostic->Run()), 'Names only');
+
+		$oDiagnostic = new SensitiveConfigDiagnostic($this->WriteConfigFile(['db_pwd' => 'p'], $aModuleSettings), $this->CreateStore($this->GetDBYaml()."db_pwd: p\nencryption_key: k\n", "+test-nested.settings[api_key]\n+test-nested.providers[*][keys][secret]\n"));
+		$this->assertSame([
+			'test-nested.providers[Google][keys][secret]',
+			'test-nested.providers[Keycloak][keys][secret]',
+			'test-nested.settings[api_key]',
+		], array_values(array_filter($oDiagnostic->GetMisplacedParameters(), static fn ($s) => str_starts_with($s, 'test-nested'))));
+	}
+
+	/**
+	 * @return string[] plan of the test module, moves first
+	 */
+	private function SortedNestedPlan(SensitiveConfigDiagnostic $oDiagnostic): array
+	{
+		$aPlan = array_values(array_filter($this->Plan($oDiagnostic), static fn ($s) => str_contains($s, 'test-nested')));
+		usort($aPlan, static fn ($a, $b) => [!str_starts_with($a, 'MOVE'), $a] <=> [!str_starts_with($b, 'MOVE'), $b]);
+
+		return $aPlan;
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testInvalidIdentifiersInTheStoreAreUnknown(): void
+	{
+		$aCodes = $this->Codes($this->Diagnose(['db_pwd' => 'p'], [], $this->GetDBYaml()."db_pwd: p\nencryption_key: k\nm.s[*]: x\nm.s[a: x\ndb_pwd[a]: x\n"));
+		$this->assertContains('W_UNKNOWN m.s[*]', $aCodes);
+		$this->assertContains('W_UNKNOWN m.s[a', $aCodes);
+		$this->assertContains('W_UNKNOWN db_pwd[a]', $aCodes);
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testMissingStoreListsTheKeysInsideAValueDeclaredByModules(): void
+	{
+		// Settings declared as sensitive by the installed modules, as recorded by the setup
+		(new SensitiveParameters(['test-nested.providers[*][keys][secret]']))->WriteMaterializedFile($this->sFixtureDir.'/'.SensitiveParameters::MATERIALIZED_FILE_NAME, null);
+		$aCodes = $this->Codes($this->Diagnose(['db_pwd' => 'p'], ['test-nested' => ['providers' => ['Google' => ['keys' => ['id' => 'i', 'secret' => 's']], 'NoKeys' => []]]], null));
+		$this->assertContains('PLAINTEXT_SENSITIVE test-nested.providers[Google][keys][secret]', $aCodes);
+		$this->assertCount(1, array_filter($aCodes, static fn ($s) => str_contains($s, 'test-nested')));
 	}
 }

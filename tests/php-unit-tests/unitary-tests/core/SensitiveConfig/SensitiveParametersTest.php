@@ -209,4 +209,71 @@ class SensitiveParametersTest extends ItopTestCase
 		$this->expectException(\ConfigException::class);
 		$oParameters->BuildLocalContent(null, ['bad name'], []);
 	}
+
+	// Keys inside the value of a module setting ("<module>.<setting>[<key>]"), see SensitiveId
+
+	/** @since 3.2.5 N°10293 */
+	public function testLocalLinesWithKeysInsideAValue(): void
+	{
+		$oParameters = new SensitiveParameters(['db_pwd'], "+m.s[api_key]\n+m.providers[*][keys][secret]\n-m.t[a]\n+m.s[\n+m.s[a b]\n+m.s[]\n");
+		$this->assertSame(['m.s[api_key]', 'm.providers[*][keys][secret]'], $oParameters->GetAdded());
+		$this->assertSame(['m.t[a]'], $oParameters->GetRemoved());
+		$this->assertSame([4 => '+m.s[', 5 => '+m.s[a b]', 6 => '+m.s[]'], $oParameters->GetInvalidLines());
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testIsSensitiveCoversTheKeysInsideASensitiveValue(): void
+	{
+		$oParameters = new SensitiveParameters(['db_pwd', 'm.whole'], "+m.s[api_key]\n+m.providers[*][keys][secret]\n");
+		$this->assertTrue($oParameters->IsSensitive('m.s[api_key]'));
+		$this->assertTrue($oParameters->IsSensitive('m.s[api_key][nested]'));
+		$this->assertTrue($oParameters->IsSensitive('m.providers[Google][keys][secret]'));
+		$this->assertTrue($oParameters->IsSensitive('m.providers[*][keys][secret]'));
+		$this->assertTrue($oParameters->IsSensitive('m.whole[any][key]'), 'Inside a sensitive setting');
+		$this->assertFalse($oParameters->IsSensitive('m.s'));
+		$this->assertFalse($oParameters->IsSensitive('m.s[url]'));
+		$this->assertFalse($oParameters->IsSensitive('m.providers[Google][keys]'));
+		$this->assertFalse($oParameters->IsSensitive('m.providers[Google][keys][id]'));
+		$this->assertTrue($oParameters->IsSensitive('db_pwd[a]'), 'Inside a sensitive value (Config refuses such an identifier anyway)');
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testRemovedKeyInsideAValue(): void
+	{
+		$oParameters = new SensitiveParameters(['m.providers[*][keys][secret]', 'm.s[api_key]'], "-m.providers[*][keys][secret]\n");
+		$this->assertFalse($oParameters->IsSensitive('m.providers[Google][keys][secret]'));
+		$this->assertTrue($oParameters->IsSensitive('m.s[api_key]'));
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testExtractModuleDeclaredKeysInsideAValue(): void
+	{
+		$aModuleInfo = [
+			'settings_definitions' => [
+				'settings[api_key]' => ['sensitive' => true],
+				'providers[*][keys][secret]' => ['sensitive' => true],
+				'settings[url]' => ['sensitive' => false],
+				'settings[bad key]' => ['sensitive' => true],
+			],
+		];
+		$this->assertSame(['my-module.providers[*][keys][secret]', 'my-module.settings[api_key]'], SensitiveParameters::ExtractModuleDeclaredKeys('my-module', $aModuleInfo));
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testBuildLocalContentWithKeysInsideAValue(): void
+	{
+		$oParameters = new SensitiveParameters(['m.s[api_key]']);
+		$this->assertSame("+m.providers[*][keys][secret]\n-m.s[api_key]\n", $oParameters->BuildLocalContent(null, ['m.providers[*][keys][secret]'], ['m.s[api_key]']));
+		$this->expectException(\ConfigException::class);
+		$oParameters->BuildLocalContent(null, ['m.s[a'], []);
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testMaterializedBaselineKeepsKeysInsideAValue(): void
+	{
+		$sPath = $this->sFixtureDir.'/sensitive.parameters.env';
+		$oParameters = new SensitiveParameters(['db_pwd', 'm.providers[*][keys][secret]']);
+		$this->assertTrue($oParameters->WriteMaterializedFile($sPath, $this->sFixtureDir.'/store.yml'));
+		$this->assertContains('m.providers[*][keys][secret]', SensitiveParameters::ReadMaterializedBaseline($sPath));
+	}
 }

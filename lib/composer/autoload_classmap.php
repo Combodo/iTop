@@ -424,6 +424,7 @@ return array(
     'Combodo\\iTop\\Core\\Config\\Sensitive\\SensitiveConfigDiagnostic' => $baseDir . '/sources/Core/Config/Sensitive/SensitiveConfigDiagnostic.php',
     'Combodo\\iTop\\Core\\Config\\Sensitive\\SensitiveConfigReconciler' => $baseDir . '/sources/Core/Config/Sensitive/SensitiveConfigReconciler.php',
     'Combodo\\iTop\\Core\\Config\\Sensitive\\SensitiveConfigStore' => $baseDir . '/sources/Core/Config/Sensitive/SensitiveConfigStore.php',
+    'Combodo\\iTop\\Core\\Config\\Sensitive\\SensitiveId' => $baseDir . '/sources/Core/Config/Sensitive/SensitiveId.php',
     'Combodo\\iTop\\Core\\Config\\Sensitive\\SensitiveParameters' => $baseDir . '/sources/Core/Config/Sensitive/SensitiveParameters.php',
     'Combodo\\iTop\\Core\\DbConnectionWrapper' => $baseDir . '/core/DbConnectionWrapper.php',
     'Combodo\\iTop\\Core\\Email\\EMailSymfony' => $baseDir . '/sources/Core/Email/EmailSymfony.php',

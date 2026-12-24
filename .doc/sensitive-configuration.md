@@ -186,3 +186,31 @@ declassifies it). Notes:
   its value stays in the configuration file, with the usual warning, until the next setup or `--fix` moves it.
 - The identifiers are only known at runtime from `data/sensitive.parameters.env`. If this file is lost,
   the setup (or any other module installation) has to be run again to record them.
+
+## Keys inside the value of a module setting
+
+When only part of the value of a module setting is secret (an API key inside an array of settings),
+the identifier designates that key: `<module>.<setting>[<key>][<key>]...`. A key can be `*` to designate
+every key at its level:
+
+```
++combodo-saml.sp[privateKey]
++combodo-hybridauth.providers[*][keys][secret]
+```
+
+Brackets are used instead of dots, as setting names and keys may contain dots
+(`combodo-cloud-client.cloud.ws.pwd`). Keys are made of letters, digits, `_`, `-` and `.`; a list item is
+designated by its index (`[0]`). The same syntax is accepted in `data/sensitive.parameters.env.local`,
+by `--add` / `--remove` and in the `settings_definitions` of a module (`'providers[*][keys][secret]' => ['sensitive' => true]`).
+
+- The sensitive configuration file always holds concrete identifiers, one per secret, the wildcards being
+  expanded on the keys found in both files: `combodo-hybridauth.providers[Google][keys][secret]: ...`.
+  When iTop loads the configuration, these values are merged into the value of the setting; the rest of the
+  setting stays in the configuration file.
+- The reconciliation tool and the setup move only the designated keys. An array left empty by the move is
+  removed from the configuration file; a declassified key moves back inside its setting.
+- A whole setting that is sensitive includes its keys: a key inside it is not read from the sensitive
+  configuration file (`W_ORPHAN`).
+- A key inside a value computed by PHP code cannot be moved: it requires manual reconciliation.
+- In the editor, the line of the setting is marked when one of its keys is still in the configuration file,
+  and adding such a key is refused.

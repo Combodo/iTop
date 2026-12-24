@@ -292,4 +292,181 @@ class SensitiveConfigReconcilerTest extends TestCase
 		$this->assertStringContainsString("\t\t'x' => 1,\n\t\t'y' => array (\n\t\t  'k' => 'v',\n\t\t),\n\t),\n\t'mod-b' => array (\n\t\t'z' => 2,\n\t),\n);\n", $sRendered);
 		$this->assertSame('h', (new ClassicConfigFile($sRendered))->Get('db_host'));
 	}
+
+	// Keys inside the value of a module setting ("<module>.<setting>[<key>]"), see SensitiveId
+
+	private const NESTED_LOCAL = "+test-nested.settings[api_key]\n+test-nested.providers[*][keys][secret]\n";
+
+	/** @return array<string, array<string, mixed>> */
+	private function GetNestedModuleSettings(): array
+	{
+		return [
+			'test-nested' => [
+				'settings' => ['api_key' => 'file_api', 'url' => 'https://nested.example.com'],
+				'providers' => [
+					'Google' => ['keys' => ['id' => 'google_id', 'secret' => 'file_google'], 'enabled' => true],
+					'Keycloak' => ['keys' => ['secret' => 'file_keycloak']],
+					'NoKeys' => ['enabled' => false],
+				],
+			],
+			'only-secret' => ['settings' => ['api_key' => 'only_api']],
+		];
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testKeysInsideValuesMoveToTheStore(): void
+	{
+		$sConfig = $this->WriteConfigFile([], $this->GetNestedModuleSettings());
+		$oStore = $this->CreateStore($this->GetDBYaml()."db_pwd: p\nencryption_key: k\n", self::NESTED_LOCAL."+only-secret.settings[api_key]\n");
+		$oReconciler = new SensitiveConfigReconciler($sConfig, $oStore);
+		$this->assertSame([], $oReconciler->GetErrors());
+		$this->assertSame([
+			'only-secret.settings[api_key]',
+			'test-nested.providers[Google][keys][secret]',
+			'test-nested.providers[Keycloak][keys][secret]',
+			'test-nested.settings[api_key]',
+		], array_column($oReconciler->GetPlan(), 'key'), 'Concrete names, the wildcard being expanded on the config file');
+		$this->assertSame(['yaml'], array_values(array_unique(array_column($oReconciler->GetPlan(), 'target'))));
+
+		$oReconciler->Apply('APPLY', false);
+		$sContent = file_get_contents($sConfig);
+		foreach (['file_api', 'file_google', 'file_keycloak', 'only_api'] as $sSecret) {
+			$this->assertStringNotContainsString($sSecret, $sContent);
+		}
+		$aYaml = (new SensitiveConfigStore($oStore->GetPath()))->GetRawValues();
+		$this->assertSame('file_api', $aYaml['test-nested.settings[api_key]']);
+		$this->assertSame('file_google', $aYaml['test-nested.providers[Google][keys][secret]']);
+		$this->assertSame('file_keycloak', $aYaml['test-nested.providers[Keycloak][keys][secret]']);
+		$this->assertSame('only_api', $aYaml['only-secret.settings[api_key]']);
+
+		$oClassic = new ClassicConfigFile($sContent);
+		$this->assertSame(['url' => 'https://nested.example.com'], $oClassic->Get('test-nested.settings'));
+		$this->assertSame([
+			'Google' => ['keys' => ['id' => 'google_id'], 'enabled' => true],
+			'NoKeys' => ['enabled' => false],
+		], $oClassic->Get('test-nested.providers'), 'The arrays emptied by the move are removed');
+		$this->assertNotContains('only-secret.settings', $oClassic->GetKeys(), 'Setting emptied by the move');
+
+		$oAgain = new SensitiveConfigReconciler($sConfig, $oStore);
+		$this->assertSame([], $oAgain->GetPlan(), 'Nothing left to move');
+		$this->assertSame([], $oAgain->GetErrors());
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testKeysInsideValuesInBothFilesAreDeduplicatedOrInConflict(): void
+	{
+		$sConfig = $this->WriteConfigFile([], $this->GetNestedModuleSettings());
+		$oStore = $this->CreateStore(
+			$this->GetDBYaml()."db_pwd: p\nencryption_key: k\ntest-nested.settings[api_key]: file_api\ntest-nested.providers[Google][keys][secret]: other_google\n",
+			self::NESTED_LOCAL
+		);
+		$oReconciler = new SensitiveConfigReconciler($sConfig, $oStore);
+		$this->assertSame(['test-nested.providers[Google][keys][secret]'], array_keys($oReconciler->GetConflicts()));
+		$this->assertStringNotContainsString('other_google', serialize($oReconciler->GetConflicts()), 'Fingerprints only');
+		$this->assertContains(
+			['action' => 'DEDUPE', 'key' => 'test-nested.settings[api_key]', 'target' => 'yaml'],
+			$oReconciler->GetPlan()
+		);
+		$this->AssertApplyRefusedWithoutChanges($oReconciler, $sConfig, $oStore);
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testDeclassifiedKeysInsideValuesMoveBackIntoTheirSetting(): void
+	{
+		$sConfig = $this->WriteFile('config-itop.php', <<<'PHP'
+<?php
+// Keep this comment
+$MySettings = array(
+	'app_root_url' => 'http://localhost/',
+);
+$MyModuleSettings = array(
+	'test-nested' => array (
+		'providers' => array (
+			'Google' => array (
+				'keys' => array (
+					'id' => 'google_id',
+				),
+				'enabled' => true,
+			),
+			'Inline' => array('enabled' => false),
+		),
+		'level' => 3,
+	),
+);
+PHP);
+		$oStore = $this->CreateStore(
+			$this->GetDBYaml()."db_pwd: p\nencryption_key: k\n"
+			."test-nested.providers[Google][keys][secret]: yaml_google\n"
+			."test-nested.providers[Inline][keys][secret]: yaml_inline\n"
+			."test-nested.providers[New][keys][secret]: yaml_new\n"
+			."test-nested.settings[api_key]: yaml_api\n"
+			."other-module.settings[list][0]: yaml_first\n",
+			"-test-nested.providers[*][keys][secret]\n-test-nested.settings[api_key]\n-other-module.settings[list][0]\n"
+		);
+		$oReconciler = new SensitiveConfigReconciler($sConfig, $oStore);
+		$this->assertSame([], $oReconciler->GetErrors());
+		$this->assertSame(['classic'], array_values(array_unique(array_column($oReconciler->GetPlan(), 'target'))));
+		$oReconciler->Apply('APPLY', false);
+
+		$sContent = file_get_contents($sConfig);
+		$this->assertStringContainsString("// Keep this comment\n", $sContent);
+		$oClassic = new ClassicConfigFile($sContent);
+		$this->assertSame([
+			'Google' => ['keys' => ['id' => 'google_id', 'secret' => 'yaml_google'], 'enabled' => true],
+			'Inline' => ['enabled' => false, 'keys' => ['secret' => 'yaml_inline']],
+			'New' => ['keys' => ['secret' => 'yaml_new']],
+		], $oClassic->Get('test-nested.providers'));
+		$this->assertSame(['api_key' => 'yaml_api'], $oClassic->Get('test-nested.settings'));
+		$this->assertSame(3, $oClassic->Get('test-nested.level'));
+		$this->assertSame(['list' => ['yaml_first']], $oClassic->Get('other-module.settings'));
+		$this->assertSame(['db_host', 'db_name', 'db_pwd', 'db_subname', 'db_user', 'encryption_key'], array_keys((new SensitiveConfigStore($oStore->GetPath()))->GetRawValues()), 'Declassified keys removed from the sensitive configuration file');
+
+		// The file is still valid PHP with the same values
+		$MyModuleSettings = [];
+		include $sConfig;
+		$this->assertSame('yaml_google', $MyModuleSettings['test-nested']['providers']['Google']['keys']['secret']);
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testComputedValueContainingASensitiveKeyIsRefusedWithoutExecution(): void
+	{
+		$sMarker = $this->sFixtureDir.'/must-not-exist';
+		$sConfig = $this->WriteFile('config-itop.php', "<?php\n\$MySettings = [];\n"
+			."\$MyModuleSettings = ['test-nested' => ['settings' => ['api_key' => file_put_contents(".var_export($sMarker, true).", 'marker'), 'url' => 'u']]];\n");
+		$oStore = $this->CreateStore($this->GetDBYaml()."db_pwd: p\nencryption_key: k\n", self::NESTED_LOCAL);
+		$oReconciler = new SensitiveConfigReconciler($sConfig, $oStore);
+		$this->assertStringContainsString('Computed parameter', implode("\n", $oReconciler->GetErrors()));
+		$this->AssertApplyRefusedWithoutChanges($oReconciler, $sConfig, $oStore);
+		$this->assertFileDoesNotExist($sMarker);
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testKeyInsideAValueThatIsNotAnArrayIsIgnored(): void
+	{
+		$sConfig = $this->WriteConfigFile([], ['test-nested' => ['settings' => 'not an array', 'providers' => 'neither']]);
+		$oStore = $this->CreateStore($this->GetDBYaml()."db_pwd: p\nencryption_key: k\n", self::NESTED_LOCAL);
+		$oReconciler = new SensitiveConfigReconciler($sConfig, $oStore);
+		$this->assertSame([], $oReconciler->GetErrors());
+		$this->assertSame([], $oReconciler->GetPlan());
+	}
+
+	/**
+	 * @since 3.2.5 N°10293
+	 * @dataProvider KeysThatCannotBeRoutedProvider
+	 */
+	public function testKeysInsideValuesThatCannotBeRouted(string $sYaml, string $sLocal): void
+	{
+		$sConfig = $this->WriteConfigFile([]);
+		$oStore = $this->CreateStore($this->GetDBYaml()."db_pwd: p\nencryption_key: k\n".$sYaml, $sLocal);
+		$this->assertStringContainsString('cannot be routed', implode("\n", (new SensitiveConfigReconciler($sConfig, $oStore))->GetErrors()));
+	}
+
+	public static function KeysThatCannotBeRoutedProvider(): array
+	{
+		return [
+			'key inside a core parameter' => ["db_pwd[a]: x\n", "+db_pwd[a]\n"],
+			'key inside the encryption key' => ["encryption_key[a]: x\n", ''],
+			'wildcard in the sensitive configuration file' => ["test-nested.providers[*][keys][secret]: x\n", self::NESTED_LOCAL],
+		];
+	}
 }

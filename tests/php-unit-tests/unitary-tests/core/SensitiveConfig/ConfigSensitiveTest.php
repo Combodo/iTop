@@ -581,4 +581,279 @@ PHP);
 		$this->assertSame('file_ldap', $oReloaded->GetModuleSetting('authent-ldap', 'default_pwd'));
 		$this->assertSame([], $oReloaded->GetShadowedSensitiveKeys());
 	}
+
+	// Keys inside the value of a module setting ("<module>.<setting>[<key>]"), see SensitiveId
+
+	private const NESTED_LOCAL = "+test-nested.settings[api_key]\n+test-nested.providers[*][keys][secret]\n";
+	private const NESTED_MODULE_SETTINGS = [
+		'test-nested' => [
+			'settings' => ['api_key' => 'file_api', 'url' => 'https://nested.example.com'],
+			'providers' => [
+				'Google' => ['keys' => ['id' => 'google_id', 'secret' => 'file_google'], 'enabled' => true],
+				'Keycloak' => ['keys' => ['id' => 'keycloak_id', 'secret' => 'file_keycloak']],
+				'NoKeys' => ['enabled' => false],
+			],
+			'level' => 3,
+		],
+	];
+	private const NESTED_YAML = self::STORE_YAML."test-nested.settings[api_key]: yaml_api\ntest-nested.providers[Google][keys][secret]: yaml_google\n";
+
+	/**
+	 * @param string[] $aKeys
+	 *
+	 * @return string[] keys of the test module only (the fixture also has core sensitive parameters)
+	 */
+	private static function NestedKeys(array $aKeys): array
+	{
+		return array_values(array_filter($aKeys, static fn (string $sKey): bool => str_starts_with($sKey, 'test-nested.')));
+	}
+
+	private function LoadNestedConfig(?string $sYaml = self::NESTED_YAML, array $aModuleSettings = self::NESTED_MODULE_SETTINGS): Config
+	{
+		return $this->LoadConfig($sYaml, self::NESTED_LOCAL, self::FILE_SETTINGS, $aModuleSettings);
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testKeysInsideAValueAreSensitive(): void
+	{
+		$oConfig = $this->LoadNestedConfig();
+		$this->assertTrue($oConfig->IsSensitive('test-nested.settings[api_key]'));
+		$this->assertTrue($oConfig->IsSensitive('test-nested.providers[Any][keys][secret]'));
+		$this->assertTrue($oConfig->IsSensitive('test-nested.settings[api_key][sub]'), 'Inside a sensitive value');
+		$this->assertFalse($oConfig->IsSensitive('test-nested.settings'), 'Only the key is sensitive, not the whole setting');
+		$this->assertFalse($oConfig->IsSensitive('test-nested.settings[url]'));
+		$this->assertFalse($oConfig->IsSensitive('test-nested.providers[Google][keys][id]'));
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testKeysInsideAValueAreReadFromTheStoreAndMergedIntoTheSetting(): void
+	{
+		$oConfig = $this->LoadNestedConfig();
+		$this->assertSame(['api_key' => 'yaml_api', 'url' => 'https://nested.example.com'], $oConfig->GetModuleSetting('test-nested', 'settings'));
+		$aProviders = $oConfig->GetModuleSetting('test-nested', 'providers');
+		$this->assertSame(['keys' => ['id' => 'google_id', 'secret' => 'yaml_google'], 'enabled' => true], $aProviders['Google']);
+		$this->assertSame(['keys' => ['id' => 'keycloak_id', 'secret' => 'file_keycloak']], $aProviders['Keycloak'], 'Absent from the store: still read from the config file');
+		$this->assertSame(['enabled' => false], $aProviders['NoKeys']);
+		$this->assertSame(3, $oConfig->GetModuleSetting('test-nested', 'level'));
+		$this->assertSame([
+			'test-nested.providers[Google][keys][secret]',
+			'test-nested.providers[Keycloak][keys][secret]',
+			'test-nested.settings[api_key]',
+		], self::NestedKeys($oConfig->GetShadowedSensitiveKeys()), 'Concrete names, the wildcard being expanded on the config file');
+		$this->assertSame(['test-nested.providers[Keycloak][keys][secret]'], self::NestedKeys($oConfig->GetSensitiveKeysReadFromConfigFile()));
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testKeyInsideAValueOnlyInTheStoreCreatesTheSetting(): void
+	{
+		$oConfig = $this->LoadNestedConfig(self::NESTED_YAML."test-nested.providers[GitHub][keys][secret]: yaml_github\n", ['test-nested' => ['level' => 3]]);
+		$this->assertSame(['api_key' => 'yaml_api'], $oConfig->GetModuleSetting('test-nested', 'settings'));
+		$this->assertEquals(['Google' => ['keys' => ['secret' => 'yaml_google']], 'GitHub' => ['keys' => ['secret' => 'yaml_github']]], $oConfig->GetModuleSetting('test-nested', 'providers'), 'The wildcard matches the keys of the store');
+		$this->assertSame([], self::NestedKeys($oConfig->GetShadowedSensitiveKeys()));
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testRenderRemovesOnlyTheSensitiveKeysInsideAValue(): void
+	{
+		$oStore = $this->CreateStore(self::NESTED_YAML, self::NESTED_LOCAL);
+		$oConfig = new Config($this->WriteConfigFile(self::FILE_SETTINGS, self::NESTED_MODULE_SETTINGS), true, $oStore);
+		$sContent = $oConfig->RenderFileContent();
+		foreach (['file_api', 'yaml_api', 'file_google', 'yaml_google', 'file_keycloak'] as $sSecret) {
+			$this->assertStringNotContainsString($sSecret, $sContent, 'The text of the setting in the loaded file must not be reused');
+		}
+		foreach (['google_id', 'keycloak_id', 'https://nested.example.com', "'NoKeys'"] as $sKept) {
+			$this->assertStringContainsString($sKept, $sContent);
+		}
+
+		$oReloaded = new Config($this->WriteFile('rewritten.php', $sContent), true, $oStore);
+		$this->assertSame([], self::NestedKeys($oReloaded->GetShadowedSensitiveKeys()));
+		$this->assertEquals(['api_key' => 'yaml_api', 'url' => 'https://nested.example.com'], $oReloaded->GetModuleSetting('test-nested', 'settings'));
+		$this->assertEquals(['id' => 'google_id', 'secret' => 'yaml_google'], $oReloaded->GetModuleSetting('test-nested', 'providers')['Google']['keys']);
+		$this->assertSame(['id' => 'keycloak_id'], $oReloaded->GetModuleSetting('test-nested', 'providers')['Keycloak']['keys'], 'Not preserved: dropped');
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testPreservedKeyInsideAValueIsWrittenBack(): void
+	{
+		$oConfig = $this->LoadNestedConfig();
+		$oConfig->PreserveShadowedSensitiveKeys($oConfig->GetSensitiveKeysReadFromConfigFile());
+		$sContent = $oConfig->RenderFileContent();
+		$this->assertStringContainsString('file_keycloak', $sContent, 'Not in the sensitive configuration file yet: the value must not be lost');
+		foreach (['file_api', 'yaml_api', 'file_google', 'yaml_google'] as $sSecret) {
+			$this->assertStringNotContainsString($sSecret, $sContent);
+		}
+		$oReloaded = new Config($this->WriteFile('rewritten.php', $sContent), true, $this->CreateStore(self::NESTED_YAML, self::NESTED_LOCAL));
+		$this->assertSame(['test-nested.providers[Keycloak][keys][secret]'], self::NestedKeys($oReloaded->GetSensitiveKeysReadFromConfigFile()));
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testSettingWithOnlySensitiveKeysIsOmitted(): void
+	{
+		$oConfig = $this->LoadNestedConfig(self::NESTED_YAML, ['test-nested' => ['settings' => ['api_key' => 'file_api']], 'other-module' => ['empty' => []]]);
+		$sContent = $oConfig->RenderFileContent();
+		$this->assertStringNotContainsString("'test-nested'", $sContent);
+		$this->assertStringContainsString("'other-module'", $sContent, 'Empty values that are not due to sensitive keys are kept');
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testToArrayHasNoSensitiveKeyInsideAValue(): void
+	{
+		$aArray = $this->LoadNestedConfig()->ToArray();
+		$sExport = var_export($aArray, true);
+		foreach (['file_api', 'yaml_api', 'file_google', 'yaml_google', 'file_keycloak'] as $sSecret) {
+			$this->assertStringNotContainsString($sSecret, $sExport);
+		}
+		$this->assertSame(['url' => 'https://nested.example.com'], $aArray['module_settings']['test-nested']['settings']);
+		$this->assertSame(['id' => 'google_id'], $aArray['module_settings']['test-nested']['providers']['Google']['keys']);
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testSetModuleSettingIsGuardedForKeysInsideTheValue(): void
+	{
+		$oConfig = $this->LoadNestedConfig();
+		$oConfig->SetModuleSetting('test-nested', 'settings', ['api_key' => 'yaml_api', 'url' => 'https://changed.example.com']);
+		$this->assertSame(['api_key' => 'yaml_api', 'url' => 'https://changed.example.com'], $oConfig->GetModuleSetting('test-nested', 'settings'));
+
+		$oConfig->SetModuleSetting('test-nested', 'settings', ['url' => 'https://other.example.com']);
+		$this->assertSame(['url' => 'https://other.example.com', 'api_key' => 'yaml_api'], $oConfig->GetModuleSetting('test-nested', 'settings'), 'A missing key keeps its managed value');
+
+		$this->expectException(ConfigException::class);
+		$oConfig->SetModuleSetting('test-nested', 'settings', ['api_key' => 'changed', 'url' => 'https://other.example.com']);
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testSetModuleSettingIsGuardedForKeysMatchingAWildcard(): void
+	{
+		$oConfig = $this->LoadNestedConfig();
+		$this->expectException(ConfigException::class);
+		$oConfig->SetModuleSetting('test-nested', 'providers', ['New' => ['keys' => ['secret' => 'new_secret']]]);
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testGetSensitiveValuesForStoreExtractsTheKeysInsideTheValues(): void
+	{
+		$oConfig = $this->LoadConfig(null, null, self::FILE_SETTINGS, self::NESTED_MODULE_SETTINGS);
+		$this->assertSame([
+			'test-nested.providers[Google][keys][secret]' => 'file_google',
+			'test-nested.providers[Keycloak][keys][secret]' => 'file_keycloak',
+			'test-nested.settings[api_key]' => 'file_api',
+		], $oConfig->GetSensitiveValuesForStore(['test-nested.settings[api_key]', 'test-nested.providers[*][keys][secret]', 'test-nested.settings[absent]', 'test-nested.absent[*]']));
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testMoveKeysInsideValuesToNewStore(): void
+	{
+		$oConfig = $this->LoadConfig(null, null, self::FILE_SETTINGS, self::NESTED_MODULE_SETTINGS);
+		$oStore = $this->CreateStore(null, self::NESTED_LOCAL);
+		$oStore->Initialize($oConfig->GetSensitiveValuesForStore($oConfig->LoadSensitiveParameters($oStore->GetLocalFilePath())->GetEffective()));
+		$oConfig->BindSensitiveConfigStore($oStore);
+		$sContent = $oConfig->RenderFileContent();
+		foreach (['file_api', 'file_google', 'file_keycloak'] as $sSecret) {
+			$this->assertStringNotContainsString($sSecret, $sContent);
+		}
+
+		$oReloaded = new Config($this->WriteFile('rewritten.php', $sContent), true, $oStore);
+		// Same values, the keys read from the sensitive configuration file being merged at the end of their array
+		$this->assertEquals(self::NESTED_MODULE_SETTINGS['test-nested']['settings'], $oReloaded->GetModuleSetting('test-nested', 'settings'));
+		$this->assertEquals(self::NESTED_MODULE_SETTINGS['test-nested']['providers'], $oReloaded->GetModuleSetting('test-nested', 'providers'));
+		$this->assertSame([], self::NestedKeys($oReloaded->GetShadowedSensitiveKeys()));
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testWholeSensitiveSettingWinsOverItsKeys(): void
+	{
+		$oConfig = $this->LoadConfig(
+			self::STORE_YAML."test-nested.settings:\n  api_key: whole\ntest-nested.settings[api_key]: ignored\n",
+			"+test-nested.settings\n+test-nested.settings[api_key]\n",
+			self::FILE_SETTINGS,
+			['test-nested' => ['settings' => ['api_key' => 'file_api']]]
+		);
+		$this->assertSame(['api_key' => 'whole'], $oConfig->GetModuleSetting('test-nested', 'settings'));
+		$this->assertSame(['test-nested.settings'], self::NestedKeys($oConfig->GetShadowedSensitiveKeys()), 'The key is part of the value of the setting');
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testDeclassifiedKeysInsideAValue(): void
+	{
+		$oConfig = $this->LoadConfig(self::NESTED_YAML, self::NESTED_LOCAL."-test-nested.providers[*][keys][secret]\n", self::FILE_SETTINGS, self::NESTED_MODULE_SETTINGS);
+		$this->assertSame(['test-nested.providers[Google][keys][secret]'], $oConfig->GetDeclassifiedKeysInSensitiveStore());
+		$this->assertSame('file_google', $oConfig->GetModuleSetting('test-nested', 'providers')['Google']['keys']['secret'], 'Declassified: read from the config file');
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testAddedKeyInsideAValueMissingFromStore(): void
+	{
+		$oConfig = $this->LoadConfig(self::STORE_YAML, self::NESTED_LOCAL, self::FILE_SETTINGS, ['test-nested' => ['level' => 3]]);
+		$this->assertSame(['test-nested.settings[api_key]', 'test-nested.providers[*][keys][secret]'], $oConfig->GetAddedSensitiveKeysMissingFromStore());
+		$this->assertSame([], $this->LoadNestedConfig()->GetAddedSensitiveKeysMissingFromStore());
+	}
+
+	private function WriteNestedDeclaringModule(): string
+	{
+		$sDir = 'data/test-sensitive-module-'.bin2hex(random_bytes(4));
+		mkdir(APPROOT.$sDir.'/test-nested-declared', 0700, true);
+		file_put_contents(APPROOT.$sDir.'/test-nested-declared/module.test-nested-declared.php', <<<'PHP'
+<?php
+SetupWebPage::AddModule(
+	__FILE__,
+	'test-nested-declared/1.0.0',
+	[
+		'label' => 'Module declaring a sensitive key inside a setting',
+		'dependencies' => [],
+		'mandatory' => false,
+		'visible' => true,
+		'datamodel' => [],
+		'data.struct' => [],
+		'data.sample' => [],
+		'doc.manual_setup' => '',
+		'doc.more_information' => '',
+		'settings' => [
+			'settings' => ['api_key' => 'default_key', 'url' => 'https://default.example.com'],
+		],
+		'settings_definitions' => [
+			'settings[api_key]' => ['sensitive' => true],
+		],
+	]
+);
+PHP);
+
+		return $sDir;
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testUpdateIncludesDoesNotUseTheDefaultValueOfSensitiveKeysInsideAValue(): void
+	{
+		$this->RequireOnceItopFile('setup/runtimeenv.class.inc.php');
+		$sModulesDir = $this->WriteNestedDeclaringModule();
+		try {
+			$oConfig = $this->LoadConfig(self::STORE_YAML, null, self::FILE_SETTINGS, []);
+			$oConfig->UpdateIncludes($sModulesDir, ['test-nested-declared']);
+			$this->assertSame(['test-nested-declared.settings[api_key]'], $oConfig->GetModuleSensitiveKeys());
+			$this->assertSame(['url' => 'https://default.example.com'], $oConfig->GetModuleSetting('test-nested-declared', 'settings'));
+			$this->assertStringNotContainsString('default_key', $oConfig->RenderFileContent());
+		} finally {
+			ModuleDiscovery::ResetCache();
+			$this->RemoveDir(APPROOT.$sModulesDir);
+		}
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testUpdateIncludesCompletesASettingOnlyDefinedInTheStore(): void
+	{
+		$this->RequireOnceItopFile('setup/runtimeenv.class.inc.php');
+		$sModulesDir = $this->WriteNestedDeclaringModule();
+		try {
+			$oConfig = $this->LoadConfig(self::STORE_YAML."test-nested-declared.settings[api_key]: yaml_key\n", "+test-nested-declared.settings[api_key]\n", self::FILE_SETTINGS, []);
+			$this->assertSame(['api_key' => 'yaml_key'], $oConfig->GetModuleSetting('test-nested-declared', 'settings'));
+			$oConfig->UpdateIncludes($sModulesDir, ['test-nested-declared']);
+			$this->assertSame(['url' => 'https://default.example.com', 'api_key' => 'yaml_key'], $oConfig->GetModuleSetting('test-nested-declared', 'settings'));
+			$sContent = $oConfig->RenderFileContent();
+			$this->assertStringContainsString('https://default.example.com', $sContent);
+			$this->assertStringNotContainsString('yaml_key', $sContent);
+			$this->assertStringNotContainsString('default_key', $sContent);
+		} finally {
+			ModuleDiscovery::ResetCache();
+			$this->RemoveDir(APPROOT.$sModulesDir);
+		}
+	}
 }

@@ -36,7 +36,8 @@ final class SensitiveParameters
 	 * 'settings_definitions' => ['<setting>' => ['sensitive' => true]]. Older versions of iTop ignore it.
 	 */
 	public const MODULE_DECLARATION_KEY = 'settings_definitions';
-	public const ID_PATTERN = '/^[A-Za-z0-9_][A-Za-z0-9_.\-]*$/';
+	/** @see SensitiveId for the syntax, including the keys inside the value of a module setting ("<module>.<setting>[<key>]") */
+	public const ID_PATTERN = SensitiveId::PATTERN;
 	public const MATERIALIZED_HEADER = '# GENERATED FILE - DO NOT EDIT - overrides go to '.self::LOCAL_FILE_NAME;
 	/** Root directory of the sensitive store, only read from the .local file, as "ITOP_SENSITIVE_CONFIG_PATH=/absolute/path" */
 	public const CONFIG_PATH_KEY = 'ITOP_SENSITIVE_CONFIG_PATH';
@@ -310,9 +311,30 @@ final class SensitiveParameters
 		return array_values($aNames);
 	}
 
+	/**
+	 * @param string $sId concrete identifier
+	 *
+	 * @return bool true if the parameter is in the effective set, or is a key inside the value of a parameter of the effective set
+	 *   (possibly through a wildcard): "x.sp[privateKey]" is sensitive when "x.sp" or "x.sp[privateKey]" or "x.sp[*]" is.
+	 * @since 3.2.5 N°10293 keys inside the value of a module setting
+	 */
 	public function IsSensitive(string $sId): bool
 	{
-		return in_array($sId, $this->GetEffective(), true);
+		$aEffective = $this->GetEffective();
+		if (in_array($sId, $aEffective, true)) {
+			return true;
+		}
+		if (!SensitiveId::HasPath($sId)) {
+			// Only a key inside a value can be covered by another identifier
+			return false;
+		}
+		foreach ($aEffective as $sEffectiveId) {
+			if (SensitiveId::Covers($sEffectiveId, $sId)) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	/**

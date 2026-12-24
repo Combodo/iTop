@@ -430,7 +430,7 @@ var EditorUtils = (function() {
 	    $('#submit_button').prop('disabled', isSameContent || !hasNoError);
 	};
 	
-	// N°10293: warning icon on the lines of the sensitive parameters that are still in the file
+	// N°10293: warning icon on the lines of the sensitive parameters that are still in the file, or of the settings containing them
 	var highlightSensitiveLines = function(editor, aKeys) {
 		var oSession = editor.getSession();
 		var Range = ace.require('ace/range').Range;
@@ -465,7 +465,8 @@ var EditorUtils = (function() {
 						sId = sModule + '.' + aMatch[1];
 					}
 				}
-				if (sId !== null && aKeys.indexOf(sId) !== -1) {
+				// A key inside the value ("module.setting[key]") marks the line of the setting
+				if (sId !== null && aKeys.some(function(sKey) { return (sKey === sId) || (sKey.indexOf(sId + '[') === 0); })) {
 					oSession.addGutterDecoration(iRow, 'cfg-sensitive-line');
 					aDecorated.push(iRow);
 					aMarkers.push(oSession.addMarker(new Range(iRow, 0, iRow, 1), 'cfg-sensitive-marker', 'fullLine'));

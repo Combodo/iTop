@@ -123,24 +123,58 @@ final class ClassicConfigFile
 		$aItems[$sId] = $oItem;
 	}
 
-	/** @return string[] */
+	/** @return string[] identifiers of the parameters, without the keys inside their value */
 	public function GetKeys(): array
 	{
 		return array_keys($this->GetItems());
 	}
 
+	/**
+	 * @param string $sId identifier, possibly with keys inside the value of a module setting (see {@see SensitiveId})
+	 *
+	 * @throws \ConfigException if the value containing the key is computed
+	 * @since 3.2.5 N°10293 keys inside the value
+	 */
+	public function Has(string $sId): bool
+	{
+		[$sName, $aPath] = SensitiveId::Split($sId);
+		$oItem = $this->GetItems()[$sName] ?? null;
+
+		return ($oItem !== null) && ($this->FindValueNode($oItem->value, $aPath, $sId) !== null);
+	}
+
+	/**
+	 * @param string $sId identifier of a parameter of the file, possibly with keys inside the value of a module setting (see {@see SensitiveId})
+	 *
+	 * @throws \ConfigException if the value is computed
+	 * @since 3.2.5 N°10293 keys inside the value
+	 */
 	public function Get(string $sId): mixed
 	{
+		[$sName, $aPath] = SensitiveId::Split($sId);
+		$oItem = $this->GetItems()[$sName] ?? null;
+		$oValue = ($oItem === null) ? null : $this->FindValueNode($oItem->value, $aPath, $sId);
+		if ($oValue === null) {
+			throw new ConfigException('Missing parameter', ['key' => $sId]);
+		}
 		try {
-			return (new ConstExprEvaluator())->evaluateDirectly($this->GetItems()[$sId]->value);
+			return (new ConstExprEvaluator())->evaluateDirectly($oValue);
 		} catch (ConstExprEvaluationException $e) {
 			throw new ConfigException('Computed parameter requires manual reconciliation', ['key' => $sId]);
 		}
 	}
 
+	/**
+	 * Remove a parameter. When a key inside the value of a module setting is removed, the arrays left empty are removed as well, up to the setting.
+	 *
+	 * @param string $sId identifier, possibly with keys inside the value of a module setting (see {@see SensitiveId})
+	 *
+	 * @since 3.2.5 N°10293 keys inside the value
+	 */
 	public function Remove(string $sId): void
 	{
-		[$sArray, $sModule, $sProperty] = $this->SplitId($sId);
+		[$sName, $aPath] = SensitiveId::Split($sId);
+		[$sArray, $sModule, $sProperty] = $this->SplitId($sName);
 		$oArray = $this->aArrays[$sArray];
 		if ($sModule !== null) {
 			foreach ($oArray->items as $oModule) {
@@ -150,15 +184,141 @@ final class ClassicConfigFile
 				}
 			}
 		}
-		$oArray->items = array_values(array_filter($oArray->items, static fn ($oItem) => $oItem->key->value !== $sProperty));
+		$this->RemoveFromArray($oArray, array_merge([$sProperty], $aPath), $sId);
 	}
 
 	/**
-	 * The parameter is written when rendering, formatted as the setup does it (description, default value, order)
+	 * The parameter is written when rendering, formatted as the setup does it (description, default value, order).
+	 * A key inside the value of a module setting is added to the array of the setting.
+	 *
+	 * @param string $sId identifier, possibly with keys inside the value of a module setting (see {@see SensitiveId})
+	 *
+	 * @since 3.2.5 N°10293 keys inside the value
 	 */
 	public function Set(string $sId, mixed $value): void
 	{
 		$this->aAdditions[$sId] = $value;
+	}
+
+	/**
+	 * Keys of the module settings, to expand the wildcards of the identifiers (see {@see SensitiveId::Expand()}) without evaluating the file.
+	 * Only the keys of the literal arrays are listed: any other value is null.
+	 *
+	 * @return array<string, array<string, mixed>> module => setting => keys tree
+	 * @since 3.2.5 N°10293
+	 */
+	public function GetModuleSettingsKeys(): array
+	{
+		$aResult = [];
+		foreach ($this->GetItems() as $sId => $oItem) {
+			[$sArray, $sModule, $sProperty] = $this->SplitId($sId);
+			if ($sArray === 'MyModuleSettings') {
+				$aResult[$sModule][$sProperty] = self::GetKeysTree($oItem->value);
+			}
+		}
+
+		return $aResult;
+	}
+
+	private static function GetKeysTree(Expr $oValue): mixed
+	{
+		if (!$oValue instanceof Expr\Array_) {
+			return null;
+		}
+		try {
+			$aItems = self::GetArrayItems($oValue, '');
+		} catch (ConfigException $e) {
+			// Keys not known without evaluating the file: no key to expand
+			return null;
+		}
+
+		return array_map(static fn (Expr\ArrayItem $oItem) => self::GetKeysTree($oItem->value), $aItems);
+	}
+
+	/**
+	 * @return array<string, Expr\ArrayItem> items of a literal array, indexed by their key as PHP computes it
+	 * @throws \ConfigException if a key is computed
+	 */
+	private static function GetArrayItems(Expr\Array_ $oArray, string $sId): array
+	{
+		$aItems = [];
+		$iNext = 0;
+		foreach ($oArray->items as $oItem) {
+			if ($oItem === null || $oItem->byRef || $oItem->unpack) {
+				throw new ConfigException('Computed parameter requires manual reconciliation', ['key' => $sId]);
+			}
+			if ($oItem->key === null) {
+				$sKey = (string)$iNext;
+			} elseif ($oItem->key instanceof String_ || $oItem->key instanceof Node\Scalar\LNumber) {
+				$sKey = (string)$oItem->key->value;
+			} else {
+				throw new ConfigException('Computed parameter requires manual reconciliation', ['key' => $sId]);
+			}
+			if (preg_match('/^-?\d+$/D', $sKey) && ((string)(int)$sKey === $sKey)) {
+				$iNext = max($iNext, (int)$sKey + 1);
+			}
+			$aItems[$sKey] = $oItem;
+		}
+
+		return $aItems;
+	}
+
+	/**
+	 * @param string[] $aPath keys inside the value
+	 *
+	 * @return Expr|null value at the path, null if absent
+	 * @throws \ConfigException if a value on the path is computed
+	 */
+	private function FindValueNode(Expr $oValue, array $aPath, string $sId): ?Expr
+	{
+		foreach ($aPath as $sKey) {
+			if (!$oValue instanceof Expr\Array_) {
+				if (self::IsScalarLiteral($oValue)) {
+					return null;
+				}
+				throw new ConfigException('Computed parameter requires manual reconciliation', ['key' => $sId]);
+			}
+			$oItem = self::GetArrayItems($oValue, $sId)[$sKey] ?? null;
+			if ($oItem === null) {
+				return null;
+			}
+			$oValue = $oItem->value;
+		}
+
+		return $oValue;
+	}
+
+	private static function IsScalarLiteral(Expr $oValue): bool
+	{
+		return $oValue instanceof Node\Scalar\String_ || $oValue instanceof Node\Scalar\LNumber || $oValue instanceof Node\Scalar\DNumber
+			|| ($oValue instanceof Expr\ConstFetch && in_array(strtolower($oValue->name->toString()), ['true', 'false', 'null'], true));
+	}
+
+	/**
+	 * @param string[] $aPath keys, the first one being the setting
+	 *
+	 * @return bool true if the array is left empty
+	 */
+	private function RemoveFromArray(Expr\Array_ $oArray, array $aPath, string $sId): bool
+	{
+		$sKey = array_shift($aPath);
+		$oItem = self::GetArrayItems($oArray, $sId)[$sKey] ?? null;
+		if ($oItem === null) {
+			return false;
+		}
+		if ($aPath === []) {
+			$oArray->items = array_values(array_filter($oArray->items, static fn ($oOther) => $oOther !== $oItem));
+
+			return $oArray->items === [];
+		}
+		if (!$oItem->value instanceof Expr\Array_) {
+			return false;
+		}
+		if ($this->RemoveFromArray($oItem->value, $aPath, $sId)) {
+			$oArray->items = array_values(array_filter($oArray->items, static fn ($oOther) => $oOther !== $oItem));
+		}
+
+		return $oArray->items === [];
 	}
 
 	/** @return array{string, ?string, string} */
@@ -187,7 +347,8 @@ final class ClassicConfigFile
 	 */
 	private function InsertParameter(string $sContent, string $sId, mixed $value): string
 	{
-		[$sArray, $sModule, $sProperty] = $this->SplitId($sId);
+		[$sName, $aPath] = SensitiveId::Split($sId);
+		[$sArray, $sModule, $sProperty] = $this->SplitId($sName);
 		$aNodes = $this->ParseContent($sContent);
 		$oArray = $this->FindArray($aNodes, $sArray);
 		if ($oArray === null) {
@@ -206,6 +367,18 @@ final class ClassicConfigFile
 					$oModuleArray = $oModule->value;
 					break;
 				}
+			}
+			if ($aPath !== [] && $oModuleArray !== null) {
+				$oSetting = self::GetArrayItems($oModuleArray, $sId)[$sProperty] ?? null;
+				if ($oSetting !== null) {
+					return $this->InsertInsideValue($sContent, $oSetting->value, $aPath, $value, $sId);
+				}
+			}
+			if ($aPath !== []) {
+				// The setting is not in the file: it is added with the key only
+				$valueWithPath = null;
+				SensitiveId::SetIn($valueWithPath, $aPath, $value);
+				$value = $valueWithPath;
 			}
 			if ($oModuleArray === null) {
 				$sEntry = "\t".var_export($sModule, true)." => array (\n".$this->oDefaults->RenderParameterForFile($sProperty, $value, $sModule)."\t),\n";
@@ -237,6 +410,34 @@ final class ClassicConfigFile
 	}
 
 	/**
+	 * Insert a key inside the value of a module setting, creating the missing arrays
+	 *
+	 * @param string[] $aPath keys inside the value
+	 * @throws \ConfigException if the key is already there or if a value on the path is not a literal array
+	 */
+	private function InsertInsideValue(string $sContent, Expr $oValue, array $aPath, mixed $value, string $sId): string
+	{
+		$sIndent = "\t\t\t";
+		foreach ($aPath as $i => $sKey) {
+			if (!$oValue instanceof Expr\Array_) {
+				throw new ConfigException('Parameter inside a value that is not an array requires manual reconciliation', ['key' => $sId]);
+			}
+			$oItem = self::GetArrayItems($oValue, $sId)[$sKey] ?? null;
+			if ($oItem === null) {
+				$valueToInsert = null;
+				SensitiveId::SetIn($valueToInsert, array_slice($aPath, $i + 1), $value);
+				$sExport = str_replace("\n", "\n".$sIndent, var_export($valueToInsert, true));
+				$sEntry = $sIndent.var_export(preg_match('/^(0|-?[1-9]\d*)$/D', $sKey) ? (int)$sKey : $sKey, true).' => '.$sExport.",\n";
+
+				return $this->InsertAtEnd($sContent, $oValue, $sEntry);
+			}
+			$oValue = $oItem->value;
+			$sIndent .= "\t";
+		}
+		throw new ConfigException('Repeated configuration parameter requires manual reconciliation', ['key' => $sId]);
+	}
+
+	/**
 	 * @param string $sEntry lines to add, indented, ending with a line break
 	 */
 	private function InsertAtEnd(string $sContent, Expr\Array_ $oArray, string $sEntry): string
@@ -247,7 +448,11 @@ final class ClassicConfigFile
 			$iPos--;
 		}
 		if ($iPos === 0 || $sContent[$iPos - 1] !== "\n") {
-			$sEntry = "\n".$sEntry;
+			// Array on a single line: the closing bracket goes on its own line, indented as the line of the array
+			$iLineStart = strrpos(substr($sContent, 0, $iClose), "\n");
+			$iLineStart = ($iLineStart === false) ? 0 : $iLineStart + 1;
+			preg_match('/^[ \t]*/', substr($sContent, $iLineStart, $iClose - $iLineStart), $aIndent);
+			$sEntry = "\n".$sEntry.$aIndent[0];
 			$iPos = $iClose;
 		}
 		$oLast = end($oArray->items) ?: null;

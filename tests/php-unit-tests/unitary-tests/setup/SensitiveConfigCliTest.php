@@ -126,6 +126,36 @@ class SensitiveConfigCliTest extends TestCase
 	}
 
 	/** @since 3.2.5 N°10293 */
+	public function testAddKeysInsideAValue(): void
+	{
+		file_put_contents($this->sConfigFile, "<?php\n\$MySettings = ['db_pwd' => 'WITNESS_CLASSIC', 'encryption_key' => 'WITNESS_KEY', 'db_host' => 'localhost', 'db_user' => 'itop', 'db_name' => 'itop', 'db_subname' => ''];\n"
+			."\$MyModuleSettings = ['test-nested' => ['providers' => ['Google' => ['keys' => ['id' => 'google_id', 'secret' => 'WITNESS_GOOGLE']], 'NoKeys' => ['enabled' => true]]]];\n\$MyModules = [];\n");
+		[$iCode, $sOutput] = $this->RunCli(['--add=test-nested.providers[*][keys][secret]'], "APPLY\n");
+		$this->assertContains($iCode, [0, 1]); // A non-root account must still remediate ownership.
+		$this->assertStringContainsString('test-nested.providers[Google][keys][secret]', $sOutput, 'The plan names the concrete key');
+		$this->assertStringContainsString('Files reconciled', $sOutput);
+		$this->assertStringNotContainsString('WITNESS', $sOutput);
+		$this->assertSame('WITNESS_GOOGLE', (new SensitiveConfigStore($this->sYamlPath))->GetRawValues()['test-nested.providers[Google][keys][secret]']);
+		$this->assertSame(
+			['Google' => ['keys' => ['id' => 'google_id']], 'NoKeys' => ['enabled' => true]],
+			(new ClassicConfigFile(file_get_contents($this->sConfigFile)))->Get('test-nested.providers')
+		);
+		$this->assertStringContainsString("+test-nested.providers[*][keys][secret]\n", file_get_contents(SensitiveParameters::GetDefaultLocalFilePath()));
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testAddInvalidKeyInsideAValueIsRefused(): void
+	{
+		$sLocalBefore = file_get_contents(SensitiveParameters::GetDefaultLocalFilePath());
+		foreach (['--add=test-nested.settings[api_key', '--add=test-nested.settings[]', "--remove=test-nested.settings['api_key']"] as $sOption) {
+			[$iCode, $sOutput] = $this->RunCli([$sOption]);
+			$this->assertSame(2, $iCode, $sOption);
+			$this->assertStringContainsString('Invalid parameter name', $sOutput);
+		}
+		$this->assertSame($sLocalBefore, file_get_contents(SensitiveParameters::GetDefaultLocalFilePath()));
+	}
+
+	/** @since 3.2.5 N°10293 */
 	public function testCancellationLeavesFilesUnchanged(): void
 	{
 		$sBefore = file_get_contents($this->sConfigFile);
