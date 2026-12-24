@@ -10,11 +10,11 @@ namespace Combodo\iTop\Test\UnitTest\Setup;
 use Combodo\iTop\Core\Config\Sensitive\ClassicConfigFile;
 use Combodo\iTop\Core\Config\Sensitive\SensitiveConfigStore;
 use Combodo\iTop\Core\Config\Sensitive\SensitiveParameters;
+use Combodo\iTop\Test\UnitTest\Core\SensitiveConfig\SensitiveConfigLocalFileTrait;
 use DBBackup;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
 use ReflectionMethod;
-use Combodo\iTop\Test\UnitTest\Core\SensitiveConfig\SensitiveConfigLocalFileTrait;
 
 require_once dirname(__DIR__).'/core/SensitiveConfig/SensitiveConfigLocalFileTrait.php';
 
@@ -96,7 +96,7 @@ class SensitiveConfigCliTest extends TestCase
 	{
 		file_put_contents($this->sConfigFile, "<?php\n\$MySettings = ['db_pwd' => 'WITNESS_CLASSIC', 'encryption_key' => 'WITNESS_KEY', 'db_host' => 'localhost', 'db_user' => 'itop', 'db_name' => 'itop', 'db_subname' => '', 'app_icon_url' => 'https://example.com/icon.png'];\n\$MyModuleSettings = [];\n\$MyModules = [];\n");
 		file_put_contents($this->sYamlPath, '');
-		[$iCode, $sOutput] = $this->RunCli(['--add=app_icon_url', '--remove=db_core_transactions_enabled', '--backup'], "APPLY\n");
+		[$iCode, $sOutput] = $this->RunCli(['--add=app_icon_url', '--remove=db_tls.ca', '--backup'], "APPLY\n");
 		$this->assertContains($iCode, [0, 1]); // A non-root account must still remediate ownership.
 		$this->assertStringContainsString('[PLAN] classify', $sOutput);
 		$this->assertStringContainsString('Files reconciled', $sOutput);
@@ -105,7 +105,7 @@ class SensitiveConfigCliTest extends TestCase
 		$this->assertNotContains('app_icon_url', (new ClassicConfigFile(file_get_contents($this->sConfigFile)))->GetKeys());
 		$sLocal = file_get_contents(SensitiveParameters::GetDefaultLocalFilePath());
 		$this->assertStringContainsString("+app_icon_url\n", $sLocal);
-		$this->assertStringContainsString("-db_core_transactions_enabled\n", $sLocal);
+		$this->assertStringContainsString("-db_tls.ca\n", $sLocal);
 		$this->assertNotSame([], glob(SensitiveParameters::GetDefaultLocalFilePath().'.backup-*'));
 		foreach (glob(SensitiveParameters::GetDefaultLocalFilePath().'.backup-*') ?: [] as $sBackup) {
 			unlink($sBackup);
