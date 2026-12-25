@@ -285,6 +285,22 @@ class RestResultWithObjectSets extends RestResultWithObjects
 		$oObjRes = ObjectResult::FromDBObject($oObject, $aFieldSpec, $bExtendedOutput, $iCode, $sMessage);
 		$this->current_object[$sObjectAlias] = $oObjRes;
 	}
+
+	/**
+	 * Each item of $objects is a set of objects (alias => ObjectResult), not an ObjectResult
+	 *
+	 * @since 3.3.1
+	 */
+	public function SanitizeContent()
+	{
+		RestResult::SanitizeContent();
+
+		foreach ($this->objects ?? [] as $aObjectSet) {
+			foreach ($aObjectSet as $oObjRes) {
+				$oObjRes->SanitizeContent();
+			}
+		}
+	}
 }
 
 /**
