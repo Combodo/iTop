@@ -20,6 +20,7 @@
 
 namespace Combodo\iTop\Portal\Helper;
 
+use Combodo\iTop\Portal\Attribute\PortalObjectFactory;
 use LogChannels;
 use UserRights;
 use IssueLog;
@@ -30,6 +31,7 @@ use DBObjectSet;
 use FieldExpression;
 use VariableExpression;
 use BinaryExpression;
+use ReflectionMethod;
 
 /**
  * SecurityHelper class
@@ -67,6 +69,27 @@ class SecurityHelper
 		$this->oScopeValidator = $oScopeValidator;
 		$this->oLifecycleValidator = $oLifecycleValidator;
 		$this->bDebug = $bDebug;
+	}
+
+	/**
+	 * Only public static methods carrying the {@see \Combodo\iTop\Portal\Attribute\PortalObjectFactory} attribute can be used as factories.
+	 * Dynamically handled methods are not factory methods.
+	 *
+	 * @since 3.2.5 3.3.2 N°9505
+	 */
+	public function IsFactoryMethodAllowed(string $sMethodName): bool
+	{
+		$aMethodNameParts = explode('::', $sMethodName);
+		if (count($aMethodNameParts) !== 2 || !is_callable($sMethodName) || !method_exists($aMethodNameParts[0], $aMethodNameParts[1])) {
+			return false;
+		}
+
+		$oMethod = new ReflectionMethod($aMethodNameParts[0], $aMethodNameParts[1]);
+		if (!$oMethod->isPublic() || !$oMethod->isStatic() || $oMethod->isAbstract() || !$oMethod->isUserDefined() || str_starts_with($oMethod->getName(), '__')) {
+			return false;
+		}
+
+		return count($oMethod->getAttributes(PortalObjectFactory::class)) > 0;
 	}
 
 	/**

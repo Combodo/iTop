@@ -52,6 +52,7 @@ use FileUploadException;
 use IssueLog;
 use JSButtonItem;
 use ListExpression;
+use LogChannels;
 use MetaModel;
 use ScalarExpression;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -398,6 +399,8 @@ class ObjectController extends BrickController
 	/**
 	 * Creates an cmdbAbstractObject of a class determined by the method encoded in $sEncodedMethodName.
 	 * This method use an origin DBObject in order to determine the created cmdbAbstractObject.
+	 * The factory must be a public static method carrying the PortalObjectFactory attribute, the origin object must be readable in the portal and the target object class must be creatable in the portal.
+	 * Factory calls do not require a brick.
 	 *
 	 * @param \Symfony\Component\HttpFoundation\Request $oRequest
 	 * @param string                                    $sObjectClass       Class of the origin object
@@ -408,38 +411,64 @@ class ObjectController extends BrickController
 	 *
 	 * @throws \ArchivedObjectException
 	 * @throws \CoreException
+	 *
+	 * @since 3.2.5 3.3.2 N°9505 The factory must carry the PortalObjectFactory attribute
 	 */
 	public function CreateFromFactoryAction(Request $oRequest, $sObjectClass, $sObjectId, $sEncodedMethodName)
 	{
-		$sMethodName = base64_decode($sEncodedMethodName);
+		$sMethodName = base64_decode($sEncodedMethodName, true);
 
 		// Checking that the factory method is valid
-		if (!is_callable($sMethodName)) {
-			IssueLog::Error(__METHOD__.' at line '.__LINE__.' : Invalid factory method "'.$sMethodName.'" used when creating an object.');
-			throw new HttpException(
-				Response::HTTP_INTERNAL_SERVER_ERROR,
-				'Invalid factory method "'.$sMethodName.'" used when creating an object'
-			);
+		if ($sMethodName === false || !$this->oSecurityHelper->IsFactoryMethodAllowed($sMethodName)) {
+			IssueLog::Warning(__METHOD__.': Invalid factory method used when creating an object.', LogChannels::SECURITY, [
+				'factory_method' => $sMethodName,
+				'origin_object_class' => $sObjectClass,
+				'origin_object_id' => $sObjectId,
+			]);
+			throw new HttpException(Response::HTTP_BAD_REQUEST, Dict::S('UI:Error:ActionNotAllowed'));
 		}
 
-		// Retrieving origin object
-		// Note : AllowAllData set to true here instead of checking scope's flag because we are displaying a value that has been set and validated
-		$oOriginObject = MetaModel::GetObject($sObjectClass, $sObjectId, true, true);
+		if (!$this->oSecurityHelper->IsActionAllowed(UR_ACTION_READ, $sObjectClass, $sObjectId)) {
+			IssueLog::Warning(__METHOD__.': Origin object is not allowed to be read for object creation.', LogChannels::SECURITY, [
+				'origin_object_class' => $sObjectClass,
+				'origin_object_id' => $sObjectId,
+			]);
+			throw new HttpException(Response::HTTP_NOT_FOUND, Dict::S('UI:ObjectDoesNotExist'));
+		}
 
-		// Retrieving target object (We check if the method is a simple function or if it's part of a class in which case only static function are supported)
-		if (!strpos($sMethodName, '::')) {
-			$oTargetObject = $sMethodName($oOriginObject);
-		} else {
-			$aMethodNameParts = explode('::', $sMethodName);
-			$sMethodClass = $aMethodNameParts[0];
-			$sMethodName = $aMethodNameParts[1];
-			$oTargetObject = $sMethodClass::$sMethodName($oOriginObject);
+		// The portal scope decides whether organization silos apply to the origin object.
+		$oOriginObject = MetaModel::GetObject(
+			$sObjectClass,
+			$sObjectId,
+			false,
+			$this->oScopeValidatorHelper->IsAllDataAllowedForScope(UserRights::ListProfiles(), $sObjectClass)
+		);
+		if ($oOriginObject === null) {
+			throw new HttpException(Response::HTTP_NOT_FOUND, Dict::S('UI:ObjectDoesNotExist'));
+		}
+
+		$oTargetObject = $sMethodName($oOriginObject);
+		if (!$oTargetObject instanceof DBObject) {
+			IssueLog::Error(__METHOD__.': Factory method did not return a DBObject.', LogChannels::PORTAL, [
+				'factory_method' => $sMethodName,
+				'origin_object_class' => $sObjectClass,
+				'origin_object_id' => $sObjectId,
+			]);
+			throw new HttpException(Response::HTTP_INTERNAL_SERVER_ERROR, Dict::S('UI:FatalErrorMessage'));
+		}
+
+		$sTargetClass = get_class($oTargetObject);
+		if (!$this->oSecurityHelper->IsActionAllowed(UR_ACTION_CREATE, $sTargetClass)) {
+			IssueLog::Warning(__METHOD__.': Target class is not allowed for object creation.', LogChannels::SECURITY, [
+				'target_object_class' => $sTargetClass,
+			]);
+			throw new HttpException(Response::HTTP_NOT_FOUND, Dict::S('UI:ObjectDoesNotExist'));
 		}
 
 		// Preparing redirection
 		// - Route
 		$aRouteParams = [
-			'sObjectClass' => get_class($oTargetObject),
+			'sObjectClass' => $sTargetClass,
 		];
 
 		return $this->ForwardToRoute('p_object_create', $aRouteParams, $oRequest->query->all());
