@@ -65,6 +65,13 @@ class SymfonyPHPMailTransport extends AbstractTransport
 			$sHeaders .= $header->toString()."\r\n";
 		}
 
+		// Symfony removes Bcc from the prepared headers, but mail() expects Cc and Bcc recipients in the additional headers:
+		// sendmail (-t) reads them there and removes the Bcc header before delivery. So add it back.
+		$oBccHeader = $oRawEmail->getHeaders()->get('Bcc');
+		if ($oBccHeader !== null) {
+			$sHeaders .= $oBccHeader->toString()."\r\n";
+		}
+
 		// Remove trailing line break
 		$sHeaders = rtrim($sHeaders, "\r\n");
 		return $sHeaders;
