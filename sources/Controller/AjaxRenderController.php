@@ -952,8 +952,9 @@ EOF
 		foreach ($aPHPSettings as $sPHPVar) {
 			$oPage->add('PHPSetting/'.$sPHPVar.': '.ini_get($sPHPVar)."\n");
 		}
+		// Some settings may not exist, e.g. query_cache_size was removed in MySQL 8.0
 		foreach ($aMySQLSettings as $sMySQLVar) {
-			$oPage->add('MySQLSetting/'.$sMySQLVar.': '.$aMySQLVars[$sMySQLVar]."\n");
+			$oPage->add('MySQLSetting/'.$sMySQLVar.': '.($aMySQLVars[$sMySQLVar] ?? 'n/a')."\n");
 		}
 		foreach ($aMySQLStatuses as $sMySQLStatus) {
 			$oPage->add('MySQLStatus/'.$sMySQLStatus.': '.$aMySQLStats[$sMySQLStatus]."\n");
