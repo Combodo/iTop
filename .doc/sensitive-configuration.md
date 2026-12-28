@@ -142,7 +142,8 @@ default value (in YAML syntax), so that the system administrator does not need t
 email_transport_smtp.port: 25
 ```
 
-Module settings have no definition at that point: they are written without comments.
+Module settings are described the same way when their module gives a definition
+(see [Settings declared as sensitive by a module](#settings-declared-as-sensitive-by-a-module)).
 Comments added by hand are not kept by `--fix`. Run with sufficient OS
 privileges to apply file ownership and read-only permissions; otherwise the tool
 prints remediation commands and returns a non-zero exit code. Parent directories
@@ -174,6 +175,35 @@ entry next to `settings` (same shape as the `'sensitive' => true` flag of the co
 
 `settings` is unchanged, and iTop versions older than 3.2.5 ignore the unknown `settings_definitions` key:
 the same module can be installed on them (the setting is then a regular one).
+
+A definition can also give the `type`, `description` and `default` of the setting (all optional), as the core parameters do:
+
+```php
+'settings_definitions' => [
+	'api_key' => [
+		'sensitive' => true,
+		'type' => 'string',
+		'description' => 'Key of the remote API',
+		'default' => '',
+	],
+],
+```
+
+They are written as comments above the setting in the sensitive configuration file, both by the setup and by `--fix`:
+
+```yaml
+modules:
+  my-module:
+    # my-module.api_key: Key of the remote API
+    #	type: string
+    #	default: ''
+    api_key: your-api-key
+```
+
+They are documentation only: `GetModuleSetting()` neither casts the value nor returns this default. The default values
+of `settings` are not used in these comments, as a module may compute them (e.g. a generated key). The setup records the definitions in
+`data/sensitive.parameters.env`, where `--fix` reads them: never put a secret in `default` or `description`.
+The setup does not rewrite the settings that are already in the sensitive configuration file: run `--fix` to describe them.
 
 A setting is sensitive as a whole, whatever its value: a key inside an array cannot be declared separately. When only one key is secret
 (e.g. an API key among other options), either the whole setting is sensitive, or the module holds the secret in a setting of its own.

@@ -232,7 +232,7 @@ final class SensitiveConfigReconciler
 		$sYaml = "# Sensitive configuration of iTop, managed by the system administrator.\n"
 			."# Values support the %env(VAR)% and %server(VAR)% placeholders.\n"
 			."# Each parameter is preceded by its description, type and default value, when they are known.\n\n"
-			.SensitiveConfigStore::RenderValues($this->aYamlValues, $this->oDefaults);
+			.SensitiveConfigStore::RenderValues($this->aYamlValues, $this->oDefaults, $this->oDefaults->GetModuleSettingsDefinitions($this->oStore->GetLocalFilePath()));
 		$sClassic = $this->oClassic->Render();
 		$this->AssertUnchanged();
 

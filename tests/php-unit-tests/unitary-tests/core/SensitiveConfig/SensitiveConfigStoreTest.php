@@ -80,6 +80,63 @@ class SensitiveConfigStoreTest extends ItopTestCase
 		$this->assertSame('', SensitiveConfigStore::RenderValues([], $oDefinitions));
 	}
 
+	private const MODULE_DEFINITIONS = [
+		'my-module.api_key' => ['description' => "Key of the API\nmodules: not an entry", 'type' => 'string', 'default' => ''],
+		'my-module.providers' => ['type' => 'array'],
+		'my-module.tokens' => ['description' => 'List', 'default' => ['a']],
+	];
+	private const MODULE_VALUES = [
+		'db_host' => 'h',
+		'my-module.api_key' => "multi\n\n  line\n",
+		'my-module.other' => " leading\nspace\n\n",
+		'my-module.0' => 'numeric',
+		'my-module.providers' => ['Google' => ['secret' => 's: #1']],
+		'my-module.tokens' => ['x', 'y'],
+	];
+	private const MODULE_SECTION = "modules:\n  my-module:\n    '0': numeric\n"
+		."    # my-module.api_key: Key of the API\n    # modules: not an entry\n    #\ttype: string\n    #\tdefault: ''\n    api_key: |\n";
+
+	/** @since 3.2.5 N°10293 */
+	public function testRenderValuesDescribesTheModuleSettings(): void
+	{
+		$sRendered = SensitiveConfigStore::RenderValues(self::MODULE_VALUES, new \Config(null, false), self::MODULE_DEFINITIONS);
+
+		$this->assertStringContainsString(self::MODULE_SECTION, $sRendered);
+		$this->assertStringContainsString("    # my-module.providers\n    #\ttype: array\n    providers:\n      Google:\n        secret: 's: #1'\n", $sRendered);
+		$this->assertStringContainsString("    # my-module.tokens: List\n    #\tdefault: [a]\n    tokens:\n", $sRendered);
+		$oStore = new SensitiveConfigStore($this->WriteFile('render/'.SensitiveConfigStore::FILE_NAME, $sRendered));
+		$this->assertEquals(self::MODULE_VALUES, $oStore->GetRawValues(), 'Comments do not change the values');
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testRenderValuesWithAnInvalidDescription(): void
+	{
+		$sRendered = SensitiveConfigStore::RenderValues(['my-module.api_key' => 'k'], new \Config(null, false), ['my-module.api_key' => ['description' => "cl\xe9"]]);
+		$oStore = new SensitiveConfigStore($this->WriteFile('render/'.SensitiveConfigStore::FILE_NAME, $sRendered));
+		$this->assertSame(['my-module.api_key' => 'k'], $oStore->GetRawValues(), 'The file stays readable');
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testInitializeDescribesTheModuleSettings(): void
+	{
+		$oStore = $this->CreateStore(null);
+		$oStore->Initialize(self::MODULE_VALUES, self::MODULE_DEFINITIONS);
+		$this->assertStringContainsString(self::MODULE_SECTION, file_get_contents($oStore->GetPath()));
+		$this->assertEquals(self::MODULE_VALUES, $oStore->GetRawValues());
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testAddMissingDescribesTheModuleSettings(): void
+	{
+		$oStore = $this->CreateStore("modules:\n  my-module:\n    other: o\n");
+		if (!$oStore->CanBeUpdated()) {
+			$this->markTestSkipped('The file cannot be updated by this process');
+		}
+		$oStore->AddMissing(['my-module.api_key' => 'k'], ['my-module.api_key' => ['description' => 'Key', 'type' => 'string', 'default' => null]]);
+		$this->assertStringEndsWith("# my-module.api_key: Key\n#\ttype: string\n#\tdefault: null\nmy-module.api_key: k\n", file_get_contents($oStore->GetPath()));
+		$this->assertEquals(['my-module.other' => 'o', 'my-module.api_key' => 'k'], $oStore->GetRawValues());
+	}
+
 	/** @since 3.2.5 N°10293 */
 	public function testAddMissingRequiresAnExistingFile(): void
 	{

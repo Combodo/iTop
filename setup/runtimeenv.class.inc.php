@@ -356,7 +356,7 @@ class RunTimeEnvironment
 		} else {
 			$oParameters = $oConfig->LoadSensitiveParameters($oSensitiveStore->GetLocalFilePath());
 		}
-		if (!$oParameters->WriteMaterializedFile(SensitiveParameters::GetDefaultMaterializedFilePath(), $oSensitiveStore->GetPath())) {
+		if (!$oParameters->WriteMaterializedFile(SensitiveParameters::GetDefaultMaterializedFilePath(), $oSensitiveStore->GetPath(), $oConfig->GetModuleSettingsDefinitions($oSensitiveStore->GetLocalFilePath()))) {
 			SetupLog::Warning('Could not write '.SensitiveParameters::GetDefaultMaterializedFilePath());
 		}
 	}
@@ -396,7 +396,7 @@ class RunTimeEnvironment
 		try {
 			$oParameters = $oConfig->LoadSensitiveParameters($oSensitiveStore->GetLocalFilePath());
 			$aValues = $oConfig->GetSensitiveValuesForStore($oParameters->GetEffective());
-			$oSensitiveStore->Initialize($aValues);
+			$oSensitiveStore->Initialize($aValues, $oConfig->GetModuleSettingsDefinitions($oSensitiveStore->GetLocalFilePath()));
 			// Names only, never values
 			SetupLog::Info('Sensitive configuration file created: '.$oSensitiveStore->GetPath(), null, ['keys' => array_keys($aValues)]);
 		} catch (ConfigException $e) {

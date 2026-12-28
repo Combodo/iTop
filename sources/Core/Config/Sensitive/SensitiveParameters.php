@@ -36,6 +36,8 @@ final class SensitiveParameters
 	 * 'settings_definitions' => ['<setting>' => ['sensitive' => true]]. Older versions of iTop ignore it.
 	 */
 	public const MODULE_DECLARATION_KEY = 'settings_definitions';
+	/** Start of the lines of the materialized file holding the definition (description, type, default value) of a module setting, as JSON */
+	private const DEFINITION_LINE_PREFIX = '#definition ';
 	/** "<parameter>" or "<module>.<setting>" */
 	public const ID_PATTERN = '/^[A-Za-z0-9_][A-Za-z0-9_.\-]*$/D';
 	public const MATERIALIZED_HEADER = '# GENERATED FILE - DO NOT EDIT - overrides go to '.self::LOCAL_FILE_NAME;
@@ -115,6 +117,22 @@ final class SensitiveParameters
 	}
 
 	/**
+	 * Description, type and default value of the settings of a module, given next to the 'sensitive' flag:
+	 * 'settings_definitions' => ['<setting>' => ['sensitive' => true, 'type' => 'string', 'description' => '...', 'default' => '']].
+	 * They only document the setting in the sensitive configuration file. The default values of 'settings' are not used on purpose:
+	 * they may be computed (e.g. a generated key), and then be the actual value of the setting.
+	 *
+	 * @param string $sModuleName name of the module, without version
+	 * @param array<string, mixed> $aModuleInfo arguments given to the module declaration
+	 *
+	 * @return array<string, array{description?: string, type?: string, default?: mixed}> by identifier, without the settings having none of them
+	 */
+	public static function ExtractModuleDefinitions(string $sModuleName, array $aModuleInfo): array
+	{
+		return array_filter(array_map(self::FilterDefinition(...), self::GetDeclaredSettings($sModuleName, $aModuleInfo)));
+	}
+
+	/**
 	 * @param array<string, mixed> $aModuleInfo arguments given to the module declaration
 	 *
 	 * @return array<string, array<int|string, mixed>> definitions as declared, by identifier "<module>.<setting>"
@@ -135,6 +153,26 @@ final class SensitiveParameters
 		}
 
 		return $aSettings;
+	}
+
+	/**
+	 * @param array<int|string, mixed> $aDefinition
+	 *
+	 * @return array{description?: string, type?: string, default?: mixed}
+	 */
+	private static function FilterDefinition(array $aDefinition): array
+	{
+		$aKept = [];
+		foreach (['description', 'type'] as $sKey) {
+			if (is_string($aDefinition[$sKey] ?? null)) {
+				$aKept[$sKey] = $aDefinition[$sKey];
+			}
+		}
+		if (array_key_exists('default', $aDefinition)) {
+			$aKept['default'] = $aDefinition['default'];
+		}
+
+		return $aKept;
 	}
 
 	private function ParseLocalContent(string $sContent): void
@@ -321,6 +359,34 @@ final class SensitiveParameters
 		return array_values($aNames);
 	}
 
+	/**
+	 * Read the definitions of the module settings recorded by the last setup in the materialized file.
+	 *
+	 * @param string $sPath materialized file
+	 *
+	 * @return array<string, array{description?: string, type?: string, default?: mixed}> by identifier, see {@see ExtractModuleDefinitions()}
+	 */
+	public static function ReadMaterializedDefinitions(string $sPath): array
+	{
+		$sContent = (is_file($sPath) && is_readable($sPath)) ? file_get_contents($sPath) : false;
+		if ($sContent === false) {
+			return [];
+		}
+		$aDefinitions = [];
+		foreach (explode("\n", $sContent) as $sLine) {
+			if (!str_starts_with($sLine, self::DEFINITION_LINE_PREFIX)) {
+				continue;
+			}
+			[$sId, $sJson] = explode(' ', substr($sLine, strlen(self::DEFINITION_LINE_PREFIX)), 2) + [1 => ''];
+			$aDefinition = json_decode($sJson, true);
+			if (preg_match(self::ID_PATTERN, $sId) && is_array($aDefinition)) {
+				$aDefinitions[$sId] = self::FilterDefinition($aDefinition);
+			}
+		}
+
+		return $aDefinitions;
+	}
+
 	public function IsSensitive(string $sId): bool
 	{
 		return in_array($sId, $this->GetEffective(), true);
@@ -329,11 +395,13 @@ final class SensitiveParameters
 	/**
 	 * Regenerate the materialized file: the effective location of the sensitive store, whether or not it is set in the .local file,
 	 * then the baseline list of sensitive parameters, the settings of the modules (including the ones declared by the installed modules)
-	 * being at the end, after a comment. Only the ones declared by the modules are read back by iTop (see {@see \Config::GetModuleSensitiveKeys()}), the rest is informative.
+	 * being at the end, after a comment. Only the ones declared by the modules, and their definitions, are read back by iTop
+	 * (see {@see \Config::GetModuleSensitiveKeys()} and {@see \Config::GetModuleSettingsDefinitions()}), the rest is informative.
 	 *
 	 * @param string|null $sStorePath sensitive store of the environment being set up (<root>/<environment>/<file>)
+	 * @param array<string, array{description?: string, type?: string, default?: mixed}> $aModuleDefinitions see {@see ExtractModuleDefinitions()}
 	 */
-	public function WriteMaterializedFile(string $sPath, ?string $sStorePath = null): bool
+	public function WriteMaterializedFile(string $sPath, ?string $sStorePath = null, array $aModuleDefinitions = []): bool
 	{
 		$sContent = self::MATERIALIZED_HEADER."\n"
 			.'# It lists the location of the sensitive configuration file ('.self::CONFIG_PATH_KEY.', default: conf/)'
@@ -356,6 +424,14 @@ final class SensitiveParameters
 		$sContent .= implode("\n", $aCoreKeys)."\n";
 		if ($aModuleKeys !== []) {
 			$sContent .= "# Settings of the modules\n".implode("\n", $aModuleKeys)."\n";
+		}
+		ksort($aModuleDefinitions);
+		foreach ($aModuleDefinitions as $sId => $aDefinition) {
+			// Non ASCII characters and line breaks are escaped: always a single line
+			$sJson = json_encode($aDefinition, JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION | JSON_INVALID_UTF8_SUBSTITUTE);
+			if ($sJson !== false) {
+				$sContent .= self::DEFINITION_LINE_PREFIX.$sId.' '.$sJson."\n";
+			}
 		}
 
 		return file_put_contents($sPath, $sContent, LOCK_EX) !== false;

@@ -397,7 +397,7 @@ SetupWebPage::AddModule(
 			'url' => 'https://example.com',
 		],
 		'settings_definitions' => [
-			'api_key' => ['sensitive' => true],
+			'api_key' => ['sensitive' => true, 'type' => 'string', 'description' => 'Key of the API', 'default' => ''],
 			'url' => ['sensitive' => false],
 		],
 	]
@@ -416,6 +416,7 @@ PHP);
 			$oConfig->UpdateIncludes($sModulesDir, ['test-declared']);
 			$this->assertSame(['test-declared.api_key'], $oConfig->GetModuleSensitiveKeys());
 			$this->assertContains('test-declared.api_key', $oConfig->GetSensitiveBaselineKeys());
+			$this->assertSame(['test-declared.api_key' => ['description' => 'Key of the API', 'type' => 'string', 'default' => '']], $oConfig->GetModuleSettingsDefinitions());
 			$this->assertSame('default_key', $oConfig->GetModuleSetting('test-declared', 'api_key'), 'No store yet: the default is defined, then moved by the setup');
 
 			$oConfig->UpdateIncludes($sModulesDir, ['another-module']);

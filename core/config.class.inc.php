@@ -123,6 +123,8 @@ class Config
 	private array $aPreservedSensitiveKeys = [];
 	/** @var string[]|null sensitive settings declared by the installed modules, null when this instance has not discovered the modules */
 	private ?array $aModuleSensitiveKeys = null;
+	/** @var array<string, array{description?: string, type?: string, default?: mixed}>|null definitions of the module settings, null until discovered by the setup */
+	private ?array $aModuleSettingsDefinitions = null;
 
 	/**
 	 * New way to store the settings !
@@ -2565,6 +2567,21 @@ class Config
 	}
 
 	/**
+	 * Description, type and default value given by the installed modules for their settings. They only document the settings in the
+	 * sensitive configuration file: {@see GetModuleSetting()} does not use them.
+	 * Discovered and recorded by the setup like the sensitive keys, see {@see GetModuleSensitiveKeys()}.
+	 *
+	 * @param string|null $sLocalFile see {@see GetModuleSensitiveKeys()}
+	 *
+	 * @return array<string, array{description?: string, type?: string, default?: mixed}> by identifier
+	 * @since 3.2.5 N°10293
+	 */
+	public function GetModuleSettingsDefinitions(?string $sLocalFile = null): array
+	{
+		return $this->aModuleSettingsDefinitions ?? SensitiveParameters::ReadMaterializedDefinitions(SensitiveParameters::GetMaterializedFilePathFor($sLocalFile));
+	}
+
+	/**
 	 * @param string|null $sLocalFile see {@see GetModuleSensitiveKeys()}
 	 *
 	 * @return string[] settings classified as sensitive by the code, core and modules, before the overrides of the system administrator
@@ -3570,13 +3587,16 @@ class Config
 
 		$aModules = ModuleDiscovery::GetAvailableModules([APPROOT.$sModulesDir]);
 		$aModuleSensitiveKeys = [];
+		$aModuleSettingsDefinitions = [];
 		foreach ($aModules as $sModuleId => $aModuleInfo) {
 			list($sModuleName) = ModuleDiscovery::GetModuleName($sModuleId);
 			if (is_null($aSelectedModules) || in_array($sModuleName, $aSelectedModules)) {
 				$aModuleSensitiveKeys = array_merge($aModuleSensitiveKeys, SensitiveParameters::ExtractModuleDeclaredKeys($sModuleName, $aModuleInfo));
+				$aModuleSettingsDefinitions = array_merge($aModuleSettingsDefinitions, SensitiveParameters::ExtractModuleDefinitions($sModuleName, $aModuleInfo));
 			}
 		}
 		$this->SetModuleSensitiveKeys($aModuleSensitiveKeys);
+		$this->aModuleSettingsDefinitions = $aModuleSettingsDefinitions;
 
 		foreach ($aModules as $sModuleId => $aModuleInfo) {
 			list($sModuleName, $sModuleVersion) = ModuleDiscovery::GetModuleName($sModuleId);

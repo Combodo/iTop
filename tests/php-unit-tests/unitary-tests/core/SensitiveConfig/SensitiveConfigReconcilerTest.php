@@ -10,6 +10,7 @@ namespace Combodo\iTop\Test\UnitTest\Core\SensitiveConfig;
 use Combodo\iTop\Core\Config\Sensitive\ClassicConfigFile;
 use Combodo\iTop\Core\Config\Sensitive\SensitiveConfigReconciler;
 use Combodo\iTop\Core\Config\Sensitive\SensitiveConfigStore;
+use Combodo\iTop\Core\Config\Sensitive\SensitiveParameters;
 use ConfigException;
 use PHPUnit\Framework\TestCase;
 
@@ -34,6 +35,22 @@ class SensitiveConfigReconcilerTest extends TestCase
 	{
 		$this->RemoveFixtureDir();
 		parent::tearDown();
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testApplyDescribesTheModuleSettings(): void
+	{
+		$sConfig = $this->WriteConfigFile(['encryption_key' => 'k', 'db_pwd' => 'p'] + $this->GetDBSettings(), ['my-module' => ['api_key' => 'secret']]);
+		$oStore = $this->CreateStore($this->GetDBYaml());
+		(new SensitiveParameters(['my-module.api_key']))->WriteMaterializedFile(
+			SensitiveParameters::GetMaterializedFilePathFor($oStore->GetLocalFilePath()),
+			null,
+			['my-module.api_key' => ['description' => 'Key of the API', 'type' => 'string', 'default' => '']]
+		);
+
+		(new SensitiveConfigReconciler($sConfig, $oStore))->Apply('APPLY');
+
+		$this->assertStringContainsString("    # my-module.api_key: Key of the API\n    #\ttype: string\n    #\tdefault: ''\n    api_key: secret\n", file_get_contents($oStore->GetPath()));
 	}
 
 	/** @since 3.2.5 N°10293 */

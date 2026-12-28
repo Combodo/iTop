@@ -98,6 +98,36 @@ class SensitiveParametersTest extends ItopTestCase
 		$this->assertSame([], SensitiveParameters::ExtractModuleDeclaredKeys('my-module', ['settings_definitions' => 'api_key']));
 	}
 
+	/** @since 3.2.5 N°10293 */
+	public function testModuleDefinitionsAreExtractedAndRecorded(): void
+	{
+		$aModuleInfo = [
+			'settings' => ['api_key' => 'generated', 'secret' => 'generated'],
+			'settings_definitions' => [
+				'api_key' => ['sensitive' => true, 'type' => 'string', 'description' => "Clé Å\nof \"x\"", 'default' => null, 'unknown' => 1],
+				'secret' => ['sensitive' => true],
+				'ratio' => ['type' => 'float', 'default' => 1.0],
+				'options' => ['sensitive' => true, 'description' => ['not a string'], 'type' => 'array', 'default' => ['type' => 'a']],
+				'not valid!' => ['type' => 'string'],
+			],
+		];
+		$aExpected = [
+			'my-module.api_key' => ['description' => "Clé Å\nof \"x\"", 'type' => 'string', 'default' => null],
+			'my-module.ratio' => ['type' => 'float', 'default' => 1.0],
+			'my-module.options' => ['type' => 'array', 'default' => ['type' => 'a']],
+		];
+		$aDefinitions = SensitiveParameters::ExtractModuleDefinitions('my-module', $aModuleInfo);
+		$this->assertSame($aExpected, $aDefinitions, 'The default values of the settings are not used: they may be secret');
+		$this->assertSame([], SensitiveParameters::ExtractModuleDefinitions('my-module', ['settings' => ['api_key' => '']]));
+
+		$sPath = $this->sFixtureDir.'/sensitive.parameters.env';
+		$oParameters = new SensitiveParameters($this->GetCoreKeys());
+		$this->assertTrue($oParameters->WriteMaterializedFile($sPath, null, $aDefinitions));
+		$this->assertEquals($aExpected, SensitiveParameters::ReadMaterializedDefinitions($sPath));
+		$this->assertSame(self::BASELINE, SensitiveParameters::ReadMaterializedBaseline($sPath), 'A definition does not classify the setting');
+		$this->assertSame([], SensitiveParameters::ReadMaterializedDefinitions($this->sFixtureDir.'/missing.env'));
+	}
+
 	public function testRemovalWinsOverAddition(): void
 	{
 		$oParameters = new SensitiveParameters($this->GetCoreKeys(), "-foo.bar\n+foo.bar\n");

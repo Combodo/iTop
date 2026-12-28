@@ -222,10 +222,11 @@ final class SensitiveConfigStore
 	 * The file is made read-only (0440), as the config file written by the setup.
 	 *
 	 * @param array<string, mixed> $aValues identifier => value
+	 * @param array<string, array{description?: string, type?: string, default?: mixed}> $aModuleDefinitions see {@see \Config::GetModuleSettingsDefinitions()}
 	 *
 	 * @throws \ConfigException if the file already exists or cannot be written
 	 */
-	public function Initialize(array $aValues): void
+	public function Initialize(array $aValues, array $aModuleDefinitions = []): void
 	{
 		if (file_exists($this->sPath)) {
 			throw new ConfigException('The sensitive configuration file already exists', ['file' => $this->sPath]);
@@ -243,7 +244,7 @@ final class SensitiveConfigStore
 		$sContent = "# Sensitive configuration of iTop, managed by the system administrator.\n"
 			."# Parameters listed here are ignored in config-itop.php and cannot be modified from the iTop console.\n"
 			."# Values support the %env(VAR)% and %server(VAR)% placeholders.\n"
-			.self::DumpValues($aValues, 4);
+			.self::DumpValues($aValues, 4, true, $aModuleDefinitions);
 
 		// Written aside then renamed: the file is never visible partially written nor with loose permissions
 		$sTmpFile = @tempnam($sDir, '.'.self::FILE_NAME.'.');
@@ -299,11 +300,12 @@ final class SensitiveConfigStore
 	 * and the file keeps its owner and group, and is read-only (0440).
 	 *
 	 * @param array<string, mixed> $aValues identifier => value
+	 * @param array<string, array{description?: string, type?: string, default?: mixed}> $aModuleDefinitions see {@see \Config::GetModuleSettingsDefinitions()}
 	 *
 	 * @return string[] identifiers added
 	 * @throws \ConfigException if the file does not exist or cannot be replaced
 	 */
-	public function AddMissing(array $aValues): array
+	public function AddMissing(array $aValues, array $aModuleDefinitions = []): array
 	{
 		if (!is_file($this->sPath)) {
 			throw new ConfigException('The sensitive configuration file does not exist', ['file' => $this->sPath]);
@@ -323,7 +325,7 @@ final class SensitiveConfigStore
 		ksort($aMissing);
 		// The "modules" section cannot be declared twice: when the file has one, the new settings of the modules stay flat
 		$sContent = rtrim($sContent, "\r\n")."\n\n# Added by the setup, see the documentation about the sensitive parameters.\n"
-			.self::DumpValues($aMissing, 4, !$this->bHasModulesSection);
+			.self::DumpValues($aMissing, 4, !$this->bHasModulesSection, $aModuleDefinitions);
 
 		$aStat = stat($this->sPath);
 		$sTmpFile = @tempnam(dirname($this->sPath), '.'.self::FILE_NAME.'.');
@@ -350,22 +352,23 @@ final class SensitiveConfigStore
 	 *
 	 * @param array<string, mixed> $aValues identifier => raw value (placeholders not resolved)
 	 * @param \Config $oDefinitions configuration holding the definitions of the parameters (description, type, default)
+	 * @param array<string, array{description?: string, type?: string, default?: mixed}> $aModuleDefinitions see {@see \Config::GetModuleSettingsDefinitions()}
 	 *
 	 * @return string entries separated by an empty line, empty without values
 	 * @since 3.2.5 N°10293
 	 */
-	public static function RenderValues(array $aValues, Config $oDefinitions): string
+	public static function RenderValues(array $aValues, Config $oDefinitions, array $aModuleDefinitions = []): string
 	{
 		ksort($aValues);
 		[$aFlatValues, $aModules] = self::SplitFlatAndModules($aValues, $oDefinitions, true);
 		$aEntries = [];
 		foreach ($aFlatValues as $sId => $value) {
-			$aDefinition = $oDefinitions->IsProperty($sId) ? $oDefinitions->GetDescription($sId) : [];
+			$aDefinition = $oDefinitions->IsProperty($sId) ? $oDefinitions->GetDescription($sId) : ($aModuleDefinitions[$sId] ?? []);
 			$aEntries[] = self::RenderDefinition($sId, $aDefinition)
 				.Yaml::dump([$sId => $value], 20, 2, Yaml::DUMP_EXCEPTION_ON_INVALID_TYPE | Yaml::DUMP_MULTI_LINE_LITERAL_BLOCK);
 		}
 		if ($aModules !== []) {
-			$aEntries[] = self::RenderModulesSection($aModules);
+			$aEntries[] = self::RenderModulesSection($aModules, $aModuleDefinitions);
 		}
 
 		return implode("\n", $aEntries);
@@ -373,35 +376,40 @@ final class SensitiveConfigStore
 
 	/**
 	 * Dump identifier => value as YAML. The settings of the modules ("<module>.<setting>") are written
-	 * in a "modules" section, as in the configuration file:
+	 * in a "modules" section, as in the configuration file, preceded by their definition, if any, as comments:
 	 * modules:\n  <module>:\n    <setting>: value
 	 *
 	 * @param array<string, mixed> $aValues
 	 * @param int $iInline level from which the flat entries are written inline
 	 * @param bool $bAllowModulesSection false if the file already has one: it cannot be declared twice
+	 * @param array<string, array{description?: string, type?: string, default?: mixed}> $aModuleDefinitions see {@see \Config::GetModuleSettingsDefinitions()}
 	 */
-	private static function DumpValues(array $aValues, int $iInline, bool $bAllowModulesSection = true): string
+	private static function DumpValues(array $aValues, int $iInline, bool $bAllowModulesSection = true, array $aModuleDefinitions = []): string
 	{
 		[$aFlatValues, $aModules] = self::SplitFlatAndModules($aValues, new Config(null, false), $bAllowModulesSection);
 		$sContent = '';
 		foreach ($aFlatValues as $sId => $value) {
-			$sContent .= Yaml::dump([$sId => $value], $iInline, 2, Yaml::DUMP_EXCEPTION_ON_INVALID_TYPE | Yaml::DUMP_MULTI_LINE_LITERAL_BLOCK);
+			$sContent .= self::RenderDefinition($sId, ($aModuleDefinitions[$sId] ?? []))
+				.Yaml::dump([$sId => $value], $iInline, 2, Yaml::DUMP_EXCEPTION_ON_INVALID_TYPE | Yaml::DUMP_MULTI_LINE_LITERAL_BLOCK);
 		}
 
-		return $sContent.(($aModules === []) ? '' : self::RenderModulesSection($aModules));
+		return $sContent.(($aModules === []) ? '' : self::RenderModulesSection($aModules, $aModuleDefinitions));
 	}
 
 	/**
 	 * @param array<string, array<string, mixed>> $aModules values of the settings, by module
+	 * @param array<string, array{description?: string, type?: string, default?: mixed}> $aModuleDefinitions see {@see \Config::GetModuleSettingsDefinitions()}
 	 */
-	private static function RenderModulesSection(array $aModules): string
+	private static function RenderModulesSection(array $aModules, array $aModuleDefinitions): string
 	{
 		$sContent = self::MODULES_SECTION.":\n";
 		foreach ($aModules as $sModule => $aSettings) {
 			$sContent .= '  '.Yaml::dump((string)$sModule).":\n";
 			foreach ($aSettings as $sSetting => $value) {
+				$sId = $sModule.'.'.$sSetting;
 				// The key is written apart: a numeric one would be dumped as the item of a list, which cannot be mixed with the other keys
-				$sEntry = Yaml::dump((string)$sSetting).substr(Yaml::dump(['k' => $value], 20, 2, Yaml::DUMP_EXCEPTION_ON_INVALID_TYPE | Yaml::DUMP_MULTI_LINE_LITERAL_BLOCK), 1);
+				$sEntry = self::RenderDefinition($sId, $aModuleDefinitions[$sId] ?? [])
+					.Yaml::dump((string)$sSetting).substr(Yaml::dump(['k' => $value], 20, 2, Yaml::DUMP_EXCEPTION_ON_INVALID_TYPE | Yaml::DUMP_MULTI_LINE_LITERAL_BLOCK), 1);
 				$sContent .= preg_replace('/^(?=[^\n])/m', '    ', $sEntry);
 			}
 		}
@@ -478,7 +486,8 @@ final class SensitiveConfigStore
 	{
 		return implode('', array_map(
 			fn (string $sLine): string => '#'.(str_starts_with($sLine, "\t") ? '' : ' ').$sLine."\n",
-			preg_split('/\r\n|\r|\n/', $sText)
+			// Invalid UTF-8 would make the whole file unreadable
+			preg_split('/\r\n|\r|\n/', mb_scrub($sText, 'UTF-8'))
 		));
 	}
 
