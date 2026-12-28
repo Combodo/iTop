@@ -31,7 +31,7 @@ require_once(APPROOT.'core/mutex.class.inc.php');
 
 class AjaxBackupException extends CoreException
 {
-	public function __construct(array $aContextData = null, Exception $oPreviousException = null)
+	public function __construct(?array $aContextData = null, ?Exception $oPreviousException = null)
 	{
 		parent::__construct('Backup/Restore exception occurred', $aContextData, oPrevious: $oPreviousException);
 	}
@@ -39,7 +39,7 @@ class AjaxBackupException extends CoreException
 
 class AjaxBackupInvalidFileException extends AjaxBackupException
 {
-	public function __construct(array $aContextData = null, Exception $oPreviousException = null)
+	public function __construct(?array $aContextData = null, ?Exception $oPreviousException = null)
 	{
 		parent::__construct($aContextData, oPreviousException: $oPreviousException);
 	}
