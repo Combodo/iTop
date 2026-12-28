@@ -201,16 +201,36 @@ every key at its level:
 Brackets are used instead of dots, as setting names and keys may contain dots
 (`combodo-cloud-client.cloud.ws.pwd`). Keys are made of letters, digits, `_`, `-` and `.`; a list item is
 designated by its index (`[0]`). The same syntax is accepted in `data/sensitive.parameters.env.local`,
-by `--add` / `--remove` and in the `settings_definitions` of a module (`'providers[*][keys][secret]' => ['sensitive' => true]`).
+by `--add` / `--remove` and in the `settings_definitions` of a module, either with the bracket syntax
+(`'providers[*][keys][secret]' => ['sensitive' => true]`) or by nesting the definition as the value is shaped:
+
+```php
+'settings_definitions' => [
+	'ai_engine.configuration' => [
+		'api_key' => ['sensitive' => true],
+	],
+],
+```
 
 - The sensitive configuration file always holds concrete identifiers, one per secret, the wildcards being
-  expanded on the keys found in both files: `combodo-hybridauth.providers[Google][keys][secret]: ...`.
+  expanded on the keys found in both files. The settings of the modules are written as in the configuration
+  file, in a `modules` section (the flat form `'<module>.<setting>': ...` is read too):
+
+  ```yaml
+  modules:
+    itomig-ai-base:
+      ai_engine.configuration:
+        api_key: your-api-key
+  ```
+
   When iTop loads the configuration, these values are merged into the value of the setting; the rest of the
-  setting stays in the configuration file.
+  setting stays in the configuration file. The core parameters (`db_pwd`, `email_transport_smtp.password`...) and
+  the module settings whose value is an array stay flat entries: the `modules` section only holds scalar values.
+  When the file already has a `modules` section, the setup adds the new settings of the modules as flat entries.
 - The reconciliation tool and the setup move only the designated keys. An array left empty by the move is
   removed from the configuration file; a declassified key moves back inside its setting.
 - A whole setting that is sensitive includes its keys: a key inside it is not read from the sensitive
   configuration file (`W_ORPHAN`).
 - A key inside a value computed by PHP code cannot be moved: it requires manual reconciliation.
-- In the editor, the line of the setting is marked when one of its keys is still in the configuration file,
+- In the editor, the line of the exact key (`'api_key' => ...`) is marked when it is still in the configuration file,
   and adding such a key is refused.

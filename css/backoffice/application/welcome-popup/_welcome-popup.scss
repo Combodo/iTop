@@ -139,4 +139,9 @@ $ibo-welcome-popup--message-title--margin-bottom: $ibo-spacing-700 !default;
   > svg {
     height: auto;
   }
+
+  /* Raw svg has its own height: forcing a square would letterbox it with blank space above and below */
+  &.ibo-svg-illustration--container {
+    aspect-ratio: auto;
+  }
 }

@@ -18,7 +18,9 @@ use Symfony\Component\Yaml\Yaml;
  * At runtime the file is only read. New installations create it with {@see Initialize()};
  * existing installations require explicit activation and are never split automatically.
  *
- * The file is YAML (no code execution), a flat mapping "identifier => value".
+ * The file is YAML (no code execution), a mapping "identifier => value". The settings of the modules are written as in the
+ * configuration file, in a "modules" section: modules:\n  <module>:\n    <setting>:\n      <key>: value
+ * ("<module>.<setting>[<key>]" for a key inside the value of a setting, see {@see SensitiveId}). Both forms are read.
  * Error messages NEVER contain any excerpt of the file content.
  *
  * @since 3.2.5 N°10293
@@ -26,11 +28,14 @@ use Symfony\Component\Yaml\Yaml;
 final class SensitiveConfigStore
 {
 	public const FILE_NAME = 'sensitive-config-itop.yml';
+	/** Top level key of the YAML file holding the settings of the modules */
+	public const MODULES_SECTION = 'modules';
 	private const ENV_NAME_PATTERN = '/^[A-Za-z0-9_\-]+$/';
 
 	/** @var array<string, mixed>|null raw values, loaded lazily */
 	private ?array $aRawValues = null;
 	private ?array $aResolvedValues = null;
+	private bool $bHasModulesSection = false;
 
 	/**
 	 * @param string $sPath YAML file
@@ -238,7 +243,7 @@ final class SensitiveConfigStore
 		$sContent = "# Sensitive configuration of iTop, managed by the system administrator.\n"
 			."# Parameters listed here are ignored in config-itop.php and cannot be modified from the iTop console.\n"
 			."# Values support the %env(VAR)% and %server(VAR)% placeholders.\n"
-			.(($aValues === []) ? '' : Yaml::dump($aValues, 4, 2, Yaml::DUMP_EXCEPTION_ON_INVALID_TYPE | Yaml::DUMP_MULTI_LINE_LITERAL_BLOCK));
+			.self::DumpValues($aValues, 4);
 
 		// Written aside then renamed: the file is never visible partially written nor with loose permissions
 		$sTmpFile = @tempnam($sDir, '.'.self::FILE_NAME.'.');
@@ -316,8 +321,9 @@ final class SensitiveConfigStore
 		}
 
 		ksort($aMissing);
+		// The "modules" section cannot be declared twice: when the file has one, the new settings of the modules stay flat
 		$sContent = rtrim($sContent, "\r\n")."\n\n# Added by the setup, see the documentation about the sensitive parameters.\n"
-			.Yaml::dump($aMissing, 4, 2, Yaml::DUMP_EXCEPTION_ON_INVALID_TYPE | Yaml::DUMP_MULTI_LINE_LITERAL_BLOCK);
+			.self::DumpValues($aMissing, 4, !$this->bHasModulesSection);
 
 		$aStat = stat($this->sPath);
 		$sTmpFile = @tempnam(dirname($this->sPath), '.'.self::FILE_NAME.'.');
@@ -351,8 +357,9 @@ final class SensitiveConfigStore
 	public static function RenderValues(array $aValues, Config $oDefinitions): string
 	{
 		ksort($aValues);
+		[$aFlatValues, $aModules] = self::SplitFlatAndModules($aValues, $oDefinitions, true);
 		$aEntries = [];
-		foreach ($aValues as $sId => $value) {
+		foreach ($aFlatValues as $sId => $value) {
 			$sEntry = '';
 			if ($oDefinitions->IsProperty($sId)) {
 				$aDefinition = $oDefinitions->GetDescription($sId);
@@ -363,8 +370,120 @@ final class SensitiveConfigStore
 			$sEntry .= Yaml::dump([$sId => $value], 20, 2, Yaml::DUMP_EXCEPTION_ON_INVALID_TYPE | Yaml::DUMP_MULTI_LINE_LITERAL_BLOCK);
 			$aEntries[] = $sEntry;
 		}
+		if ($aModules !== []) {
+			$aEntries[] = Yaml::dump([self::MODULES_SECTION => $aModules], 20, 2, Yaml::DUMP_EXCEPTION_ON_INVALID_TYPE | Yaml::DUMP_MULTI_LINE_LITERAL_BLOCK);
+		}
 
 		return implode("\n", $aEntries);
+	}
+
+	/**
+	 * Dump identifier => value as YAML. The settings of the modules ("<module>.<setting>", "<module>.<setting>[<key>]") are written
+	 * in a "modules" section, as in the configuration file:
+	 * modules:\n  <module>:\n    <setting>:\n      <key>: value
+	 *
+	 * @param array<string, mixed> $aValues
+	 * @param int $iInline level from which the flat entries are written inline
+	 * @param bool $bAllowModulesSection false if the file already has one: it cannot be declared twice
+	 */
+	private static function DumpValues(array $aValues, int $iInline, bool $bAllowModulesSection = true): string
+	{
+		[$aFlatValues, $aModules] = self::SplitFlatAndModules($aValues, new Config(null, false), $bAllowModulesSection);
+		$iFlags = Yaml::DUMP_EXCEPTION_ON_INVALID_TYPE | Yaml::DUMP_MULTI_LINE_LITERAL_BLOCK;
+
+		return (($aFlatValues === []) ? '' : Yaml::dump($aFlatValues, $iInline, 2, $iFlags))
+			.(($aModules === []) ? '' : Yaml::dump([self::MODULES_SECTION => $aModules], 20, 2, $iFlags));
+	}
+
+	/**
+	 * @param array<string, mixed> $aValues identifier => value
+	 * @param \Config $oDefinitions configuration, to tell the core parameters from the module ones
+	 *
+	 * @return array{0: array<string, mixed>, 1: array<string, array>} entries written as they are, and the settings by module.
+	 * A value that is an array is kept flat, as a section only holds scalar values: the keys inside it would be read as identifiers.
+	 */
+	private static function SplitFlatAndModules(array $aValues, Config $oDefinitions, bool $bAllowModulesSection): array
+	{
+		$aFlatValues = [];
+		$aModules = [];
+		foreach ($aValues as $sId => $value) {
+			[$sName, $aPath] = SensitiveId::Split($sId);
+			$iDot = strpos($sName, '.');
+			if (!$bAllowModulesSection || is_array($value) || $iDot === false || $iDot === 0 || $oDefinitions->IsProperty($sName)
+				|| !self::SetInModules($aModules, substr($sName, 0, $iDot), array_merge([substr($sName, $iDot + 1)], $aPath), $value)) {
+				$aFlatValues[$sId] = $value;
+			}
+		}
+
+		return [$aFlatValues, $aModules];
+	}
+
+	/**
+	 * @param array<string, array> $aModules
+	 * @param string[] $aPath setting name, then the keys inside its value
+	 *
+	 * @return bool false (nothing changed) if the position is already used by another value, or is inside a scalar
+	 */
+	private static function SetInModules(array &$aModules, string $sModule, array $aPath, mixed $value): bool
+	{
+		$aNewModules = $aModules;
+		$aNode = &$aNewModules[$sModule];
+		$aNode ??= [];
+		$sLast = array_pop($aPath);
+		foreach ($aPath as $sKey) {
+			if (isset($aNode[$sKey]) && !is_array($aNode[$sKey])) {
+				return false;
+			}
+			$aNode = &$aNode[$sKey];
+			$aNode ??= [];
+		}
+		if (array_key_exists($sLast, $aNode)) {
+			return false;
+		}
+		$aNode[$sLast] = $value;
+		unset($aNode);
+		$aModules = $aNewModules;
+
+		return true;
+	}
+
+	/**
+	 * @param array<string, mixed> $aData content of the file
+	 *
+	 * @return array<string, mixed> identifiers, the "modules" section being flattened:
+	 * modules: { <module>: { <setting>: { <key>: value } } } => "<module>.<setting>[<key>]"
+	 */
+	private static function FlattenModules(array $aData): array
+	{
+		$aValues = [];
+		foreach ($aData as $sKey => $value) {
+			if ($sKey !== self::MODULES_SECTION || !is_array($value) || array_is_list($value)) {
+				$aValues[$sKey] = $value;
+				continue;
+			}
+			foreach ($value as $sModule => $aSettings) {
+				foreach (is_array($aSettings) ? $aSettings : [] as $sSetting => $aSettingValue) {
+					self::FlattenValue($sModule.'.'.$sSetting, $aSettingValue, $aValues);
+				}
+			}
+		}
+
+		return $aValues;
+	}
+
+	/**
+	 * @param array<string, mixed> $aValues identifiers found (output)
+	 */
+	private static function FlattenValue(string $sId, mixed $value, array &$aValues): void
+	{
+		if (!is_array($value) || $value === []) {
+			$aValues[$sId] = $value;
+
+			return;
+		}
+		foreach ($value as $sKey => $child) {
+			self::FlattenValue($sId.'['.$sKey.']', $child, $aValues);
+		}
 	}
 
 	/**
@@ -407,7 +526,8 @@ final class SensitiveConfigStore
 				throw new ConfigException('The sensitive configuration file contains a non-string key', ['file' => $this->sPath]);
 			}
 		}
+		$this->bHasModulesSection = array_key_exists(self::MODULES_SECTION, $aData);
 
-		return $aData;
+		return self::FlattenModules($aData);
 	}
 }

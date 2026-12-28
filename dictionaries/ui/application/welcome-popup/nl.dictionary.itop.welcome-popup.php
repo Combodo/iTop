@@ -52,13 +52,11 @@ Dict::Add('NL NL', 'Dutch', 'Nederlands', [
 <div>With support for <b>multiple languages</b>, you have now complete control over your notifications display.</div>
 <br>
 <div>Configure it today and see how much more efficient your alerts process can be!</div>~~',
-	'UI:WelcomePopup:Message:325_01_SensitiveConfig_AdminOnly:Title' => 'Sensitive configuration managed by the system administrator~~',
-	'UI:WelcomePopup:Message:325_01_SensitiveConfig_AdminOnly:Description' => '<div>The sensitive parameters of the configuration (passwords, keys, certificates...) are now stored in a dedicated file managed by the system administrator.</div>
-<br>
-<div>They can no longer be viewed nor modified in the <a href="%1$s">configuration editor</a>:</div>
+	'UI:WelcomePopup:Message:325_01_SensitiveConfig_AdminOnly:Title' => 'Sensitive parameters~~',
+	'UI:WelcomePopup:Message:325_01_SensitiveConfig_AdminOnly:Description' => '<div>They are now managed by the system administrator and no longer available in the <a href="%1$s">configuration editor</a>:</div>
 <div>%2$s</div>~~',
-	'UI:WelcomePopup:Message:325_02_SensitiveConfigAvailable_AdminOnly:Title' => 'Separate administration of sensitive configuration~~',
-	'UI:WelcomePopup:Message:325_02_SensitiveConfigAvailable_AdminOnly:Description' => '<div>The sensitive parameters of the configuration (passwords, keys, certificates...) can now be stored in a dedicated file managed by the system administrator, outside of the <a href="%1$s">configuration editor</a>.</div>
+	'UI:WelcomePopup:Message:325_02_SensitiveConfigAvailable_AdminOnly:Title' => 'Sensitive parameters~~',
+	'UI:WelcomePopup:Message:325_02_SensitiveConfigAvailable_AdminOnly:Description' => '<div>Passwords, keys and other sensitive parameters can now be stored in a file managed by the system administrator, outside the <a href="%1$s">configuration editor</a>.</div>
 <br>
-<div>This mode is not enabled on this instance: the configuration behaves as before. Contact your system administrator to organize the switch.</div>~~',
+<div>Not enabled yet. Contact your system administrator to enable it.</div>~~',
 ]);

@@ -19,6 +19,9 @@ class SensitiveParametersTest extends ItopTestCase
 	use SensitiveConfigTestTrait;
 
 	private const BASELINE = [
+		'apc_cache.enabled',
+		'apc_cache.query_ttl',
+		'apc_cache_emulation.max_entries',
 		'authent-ldap.default_pwd',
 		'combodo-saml.privatekey',
 		'combodo-saml.x509cert',
@@ -29,8 +32,11 @@ class SensitiveParametersTest extends ItopTestCase
 		'db_tls.ca',
 		'db_tls.enabled',
 		'db_user',
+		'email_transport_smtp.allow_self_signed',
 		'email_transport_smtp.password',
+		'email_transport_smtp.verify_peer',
 		'encryption_key',
+		'php_path',
 	];
 
 	protected function setUp(): void
@@ -124,7 +130,9 @@ class SensitiveParametersTest extends ItopTestCase
 		$sContent = file_get_contents($sPath);
 		$this->assertStringStartsWith(SensitiveParameters::MATERIALIZED_HEADER."\n#", $sContent);
 		$this->assertStringContainsString("\nITOP_SENSITIVE_CONFIG_PATH=/etc/itop\n# Sensitive configuration file: /etc/itop/production/sensitive-config-itop.yml\n", $sContent);
-		$this->assertStringEndsWith("\n".implode("\n", self::BASELINE)."\n", $sContent);
+		$aModuleKeys = ['authent-ldap.default_pwd', 'combodo-saml.privatekey', 'combodo-saml.x509cert'];
+		$aCoreKeys = array_values(array_diff(self::BASELINE, $aModuleKeys));
+		$this->assertStringEndsWith("\n".implode("\n", $aCoreKeys)."\n# Settings of the modules\n".implode("\n", $aModuleKeys)."\n", $sContent);
 		$this->assertStringNotContainsString('hand.edit', $sContent);
 	}
 
@@ -257,6 +265,29 @@ class SensitiveParametersTest extends ItopTestCase
 			],
 		];
 		$this->assertSame(['my-module.providers[*][keys][secret]', 'my-module.settings[api_key]'], SensitiveParameters::ExtractModuleDeclaredKeys('my-module', $aModuleInfo));
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testExtractModuleDeclaredKeysWithNestedDefinitions(): void
+	{
+		$aModuleInfo = [
+			'settings_definitions' => [
+				'ai_engine.configuration' => [
+					'api_key' => ['sensitive' => true],
+					'url' => ['sensitive' => false],
+					'model' => ['description' => 'no flag'],
+				],
+				'providers' => [
+					'*' => ['keys' => ['secret' => ['sensitive' => true]]],
+				],
+				'whole' => ['sensitive' => true, 'inner' => ['sensitive' => true]],
+				'bad' => ['bad key' => ['sensitive' => true]],
+			],
+		];
+		$this->assertSame(
+			['my-module.ai_engine.configuration[api_key]', 'my-module.providers[*][keys][secret]', 'my-module.whole', 'my-module.whole[inner]'],
+			SensitiveParameters::ExtractModuleDeclaredKeys('my-module', $aModuleInfo)
+		);
 	}
 
 	/** @since 3.2.5 N°10293 */

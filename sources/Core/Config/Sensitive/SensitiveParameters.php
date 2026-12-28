@@ -100,10 +100,13 @@ final class SensitiveParameters
 	/**
 	 * Sensitive settings declared by a module in its module.<name>.php: 'settings_definitions' => ['<setting>' => ['sensitive' => true]]
 	 *
+	 * A key inside the value of a setting is declared either by nesting the definition, as the value is shaped
+	 * ('<setting>' => ['<key>' => ['sensitive' => true]]), or with the bracket syntax of {@see SensitiveId} ('<setting>[<key>]' => ['sensitive' => true]).
+	 *
 	 * @param string $sModuleName name of the module, without version
 	 * @param array<string, mixed> $aModuleInfo arguments given to the module declaration
 	 *
-	 * @return string[] sorted identifiers, as "<module>.<setting>"
+	 * @return string[] sorted identifiers, as "<module>.<setting>" or "<module>.<setting>[<key>]"
 	 */
 	public static function ExtractModuleDeclaredKeys(string $sModuleName, array $aModuleInfo): array
 	{
@@ -114,17 +117,30 @@ final class SensitiveParameters
 
 		$aKeys = [];
 		foreach ($aDefinitions as $sSetting => $aDefinition) {
-			if (!is_string($sSetting) || !is_array($aDefinition) || (($aDefinition['sensitive'] ?? false) !== true)) {
-				continue;
-			}
-			$sId = $sModuleName.'.'.$sSetting;
-			if (preg_match(self::ID_PATTERN, $sId)) {
-				$aKeys[$sId] = $sId;
+			if (is_string($sSetting) && is_array($aDefinition)) {
+				self::CollectDeclaredKeys($sModuleName.'.'.$sSetting, $aDefinition, $aKeys);
 			}
 		}
 		sort($aKeys);
 
 		return array_values($aKeys);
+	}
+
+	/**
+	 * @param string $sId identifier of the setting, or of the key inside its value, that $aDefinition describes
+	 * @param array<int|string, mixed> $aDefinition 'sensitive' flag, and/or definitions of the keys inside the value
+	 * @param array<string, string> $aKeys identifiers found so far (output)
+	 */
+	private static function CollectDeclaredKeys(string $sId, array $aDefinition, array &$aKeys): void
+	{
+		if (($aDefinition['sensitive'] ?? false) === true && preg_match(self::ID_PATTERN, $sId)) {
+			$aKeys[$sId] = $sId;
+		}
+		foreach ($aDefinition as $key => $aChild) {
+			if ($key !== 'sensitive' && is_array($aChild)) {
+				self::CollectDeclaredKeys($sId.'['.$key.']', $aChild, $aKeys);
+			}
+		}
 	}
 
 	private function ParseLocalContent(string $sContent): void
@@ -339,8 +355,8 @@ final class SensitiveParameters
 
 	/**
 	 * Regenerate the materialized file: the effective location of the sensitive store, whether or not it is set in the .local file,
-	 * then the baseline list of sensitive parameters, including the ones declared by the installed modules.
-	 * Only the ones declared by the modules are read back by iTop (see {@see \Config::GetModuleSensitiveKeys()}), the rest is informative.
+	 * then the baseline list of sensitive parameters, the settings of the modules (including the ones declared by the installed modules)
+	 * being at the end, after a comment. Only the ones declared by the modules are read back by iTop (see {@see \Config::GetModuleSensitiveKeys()}), the rest is informative.
 	 *
 	 * @param string|null $sStorePath sensitive store of the environment being set up (<root>/<environment>/<file>)
 	 */
@@ -353,7 +369,21 @@ final class SensitiveParameters
 			$sContent .= self::CONFIG_PATH_KEY.'='.dirname($sStorePath, 2)."\n"
 				."# Sensitive configuration file: $sStorePath\n";
 		}
-		$sContent .= implode("\n", $this->aBaseline)."\n";
+		// Same distinction as \Config::GetModuleSensitiveKeys(): a module setting is "<module>.<setting>" and not a core parameter
+		$oDefinitions = new \Config(null, false);
+		$aCoreKeys = [];
+		$aModuleKeys = [];
+		foreach ($this->aBaseline as $sId) {
+			if (str_contains($sId, '.') && !$oDefinitions->IsProperty(SensitiveId::GetName($sId))) {
+				$aModuleKeys[] = $sId;
+			} else {
+				$aCoreKeys[] = $sId;
+			}
+		}
+		$sContent .= implode("\n", $aCoreKeys)."\n";
+		if ($aModuleKeys !== []) {
+			$sContent .= "# Settings of the modules\n".implode("\n", $aModuleKeys)."\n";
+		}
 
 		return file_put_contents($sPath, $sContent, LOCK_EX) !== false;
 	}

@@ -446,27 +446,39 @@ var EditorUtils = (function() {
 			aDecorated = [];
 			aMarkers = [];
 			var sSection = '';
-			var sModule = '';
+			// Keys of the arrays opened on the previous lines of the current section
+			var aStack = [];
 			oSession.getDocument().getAllLines().forEach(function(sLine, iRow) {
 				var aMatch;
 				if ((aMatch = /^\$(MySettings|MyModuleSettings|MyModules)\b/.exec(sLine)) !== null) {
 					sSection = aMatch[1];
-					sModule = '';
+					aStack = [];
 					return;
 				}
-				var sId = null;
-				if (sSection === 'MySettings') {
-					aMatch = /^\s*['"]([^'"]+)['"]\s*=>/.exec(sLine);
-					sId = aMatch ? aMatch[1] : null;
-				} else if (sSection === 'MyModuleSettings') {
-					if ((aMatch = /^\t['"]([^'"]+)['"]\s*=>\s*array/.exec(sLine)) !== null) {
-						sModule = aMatch[1];
-					} else if ((aMatch = /^\t\t['"]([^'"]+)['"]\s*=>/.exec(sLine)) !== null) {
-						sId = sModule + '.' + aMatch[1];
-					}
+				if (sSection !== 'MySettings' && sSection !== 'MyModuleSettings') {
+					return;
 				}
-				// A key inside the value ("module.setting[key]") marks the line of the setting
-				if (sId !== null && aKeys.some(function(sKey) { return (sKey === sId) || (sKey.indexOf(sId + '[') === 0); })) {
+				if (/^\s*[)\]][,;]?\s*$/.test(sLine)) {
+					aStack.pop();
+					return;
+				}
+				if ((aMatch = /^\s*(?:['"]([^'"]+)['"]|(\d+))\s*=>\s*(.*)$/.exec(sLine)) === null) {
+					return;
+				}
+				var sKeyName = (aMatch[1] !== undefined) ? aMatch[1] : aMatch[2];
+				var bOpensArray = /[(\[]\s*$/.test(aMatch[3]);
+				var aPath = aStack.concat([sKeyName]);
+				if (bOpensArray) {
+					aStack.push(sKeyName);
+				}
+				// "<setting>" in MySettings, "<module>.<setting>" in MyModuleSettings, then "[<key>]" for each level inside the value
+				var iNameLevels = (sSection === 'MyModuleSettings') ? 2 : 1;
+				if (aPath.length < iNameLevels) {
+					return;
+				}
+				var sId = aPath.slice(0, iNameLevels).join('.') + aPath.slice(iNameLevels).map(function(sKey) { return '[' + sKey + ']'; }).join('');
+				// The exact parameter is marked. The line of a setting holding keys on a single line ("array('key' => 'value')") is marked too
+				if (aKeys.some(function(sKey) { return (sKey === sId) || (!bOpensArray && sKey.indexOf(sId + '[') === 0); })) {
 					oSession.addGutterDecoration(iRow, 'cfg-sensitive-line');
 					aDecorated.push(iRow);
 					aMarkers.push(oSession.addMarker(new Range(iRow, 0, iRow, 1), 'cfg-sensitive-marker', 'fullLine'));

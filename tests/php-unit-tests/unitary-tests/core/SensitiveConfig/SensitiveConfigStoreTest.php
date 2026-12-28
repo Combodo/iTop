@@ -71,7 +71,7 @@ class SensitiveConfigStoreTest extends ItopTestCase
 			"# app_root_url: $sAppRootUrl\n#\ttype: string\n#\tdefault: ''\napp_root_url: '%env(ITOP_URL)%'\n"
 			."\n# db_host\n#\ttype: string\n#\tdefault: null\ndb_host: h\n"
 			."\n# db_tls.enabled: If true then the connection to the DB will be encrypted\n#\ttype: bool\n#\tdefault: false\ndb_tls.enabled: true\n"
-			."\nmy-module.api_key: k\n",
+			."\nmodules:\n  my-module:\n    api_key: k\n",
 			$sRendered,
 			'Sorted by name, known parameters described like in the configuration file'
 		);
@@ -182,6 +182,65 @@ class SensitiveConfigStoreTest extends ItopTestCase
 		$this->assertFalse($oStore->Has('encryption_key'));
 	}
 
+	/** @since 3.2.5 N°10293 */
+	public function testModuleSettingsAreReadFromTheModulesSection(): void
+	{
+		$oStore = $this->CreateStore("modules:\n  itomig-ai-base:\n    ai_engine.configuration:\n      api_key: k3y\n    token: t\nauthent-ldap.default_pwd: ldap\n'combodo-saml.sp[privateKey]': pk\n");
+
+		$this->assertSame(['authent-ldap.default_pwd', 'combodo-saml.sp[privateKey]', 'itomig-ai-base.ai_engine.configuration[api_key]', 'itomig-ai-base.token'], $this->Sorted($oStore->GetKeys()));
+		$this->assertSame('k3y', $oStore->Get('itomig-ai-base.ai_engine.configuration[api_key]'));
+		$this->assertSame('t', $oStore->Get('itomig-ai-base.token'));
+		$this->assertSame('pk', $oStore->Get('combodo-saml.sp[privateKey]'));
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testModuleSettingsAreWrittenInTheModulesSection(): void
+	{
+		$oStore = $this->CreateStore(null);
+		$aValues = [
+			'db_pwd' => 'p',
+			'email_transport_smtp.password' => 'smtp',
+			'authent-ldap.default_pwd' => 'ldap',
+			'itomig-ai-base.ai_engine.configuration[api_key]' => 'k3y',
+			'itomig-ai-base.ai_engine.configuration[token]' => 't',
+			'my-module.items[tokens]' => ['a', 'b'],
+		];
+		$oStore->Initialize($aValues);
+
+		$sContent = file_get_contents($oStore->GetPath());
+		$this->assertStringContainsString("modules:\n  authent-ldap:\n    default_pwd: ldap\n  itomig-ai-base:\n    ai_engine.configuration:\n      api_key: k3y\n      token: t\n", $sContent);
+		$this->assertStringContainsString('email_transport_smtp.password: smtp', $sContent, 'A core parameter stays flat');
+		$this->assertStringContainsString("'my-module.items[tokens]':", $sContent, 'An array value stays flat');
+		$aRead = $oStore->GetRawValues();
+		ksort($aValues);
+		ksort($aRead);
+		$this->assertSame($aValues, $aRead);
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testAddMissingDeclaresTheModulesSectionOnce(): void
+	{
+		$oStore = $this->CreateStore("modules:\n  itomig-ai-base:\n    ai_engine.configuration:\n      url: u\n");
+		if (!$oStore->CanBeUpdated()) {
+			$this->markTestSkipped('The file cannot be updated by this process');
+		}
+
+		$oStore->AddMissing(['itomig-ai-base.ai_engine.configuration[api_key]' => 'k3y']);
+
+		$sContent = file_get_contents($oStore->GetPath());
+		$this->assertSame(1, substr_count($sContent, 'modules:'), 'The section is not declared twice');
+		$this->assertStringContainsString("'itomig-ai-base.ai_engine.configuration[api_key]': k3y", $sContent);
+		$this->assertSame('k3y', $oStore->Get('itomig-ai-base.ai_engine.configuration[api_key]'));
+		$this->assertSame('u', $oStore->Get('itomig-ai-base.ai_engine.configuration[url]'));
+	}
+
+	private function Sorted(array $aValues): array
+	{
+		sort($aValues);
+
+		return $aValues;
+	}
+
 	public function testEmptyFileIsAnEmptyMapping(): void
 	{
 		$oStore = $this->CreateStore('');
@@ -249,7 +308,7 @@ class SensitiveConfigStoreTest extends ItopTestCase
 		$oStore->Initialize(['encryption_key' => 'k3y', 'db_pwd' => '%env(ITOP_DB_PWD)%', 'authent-ldap.default_pwd' => "multi\nline"]);
 
 		$this->assertTrue($oStore->Exists());
-		$this->assertSame(['authent-ldap.default_pwd', 'db_pwd', 'encryption_key'], $oStore->GetKeys());
+		$this->assertSame(['authent-ldap.default_pwd', 'db_pwd', 'encryption_key'], $this->Sorted($oStore->GetKeys()));
 		$this->assertSame('%env(ITOP_DB_PWD)%', $oStore->Get('db_pwd'));
 		$this->assertSame("multi\nline", $oStore->Get('authent-ldap.default_pwd'));
 		$this->assertSame('k3y', $oStore->Get('encryption_key'));
