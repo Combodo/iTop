@@ -57,7 +57,7 @@ final class SensitiveConfigDiagnostic
 		if (!$this->oStore->Exists()) {
 			$this->Add(self::SEVERITY_ERROR, 'E_STORE_MISSING', '', 'Sensitive configuration file missing: '.$this->oStore->GetPath());
 			$oParameters = new SensitiveParameters($oDefaults->GetSensitiveBaselineKeys($this->sLocalFile ?? $this->oStore->GetLocalFilePath()));
-			foreach (SensitiveId::Expand($oParameters->GetBaseline(), $aFileModuleSettings) as $sId) {
+			foreach ($oParameters->GetBaseline() as $sId) {
 				if ($this->IsInFile($sId, $aFileSettings, $aFileModuleSettings)) {
 					$this->Add(self::SEVERITY_INFO, 'PLAINTEXT_SENSITIVE', $sId, 'Sensitive parameter still stored in the standard configuration file');
 				}
@@ -84,8 +84,7 @@ final class SensitiveConfigDiagnostic
 			$this->Add(self::SEVERITY_WARNING, 'W_LOCAL_SYNTAX', 'line '.$iLine, 'Invalid line ignored in '.SensitiveParameters::LOCAL_FILE_NAME);
 		}
 
-		// Concrete identifiers: the wildcards designate the matching keys of both files
-		$aEffective = $this->GetConcreteIds($oParameters, $aFileModuleSettings, $aStoreRaw);
+		$aEffective = $oParameters->GetEffective();
 		foreach ($aEffective as $sId) {
 			$bInStore = array_key_exists($sId, $aStoreRaw);
 			$bInFile = $this->IsInFile($sId, $aFileSettings, $aFileModuleSettings);
@@ -109,14 +108,11 @@ final class SensitiveConfigDiagnostic
 
 		$bPlaceholdersEnabled = $this->ArePlaceholdersEnabled();
 		foreach ($aStoreRaw as $sId => $value) {
-			$bKnown = $oDefaults->IsProperty($sId) || in_array($sId, SensitiveParameters::LEGACY_BASELINE, true)
-				|| (SensitiveId::IsValid($sId) && !SensitiveId::IsPattern($sId) && preg_match('/^[^.\[]+\.[^.\[]/', $sId)
-					&& !$oDefaults->IsProperty(SensitiveId::GetName($sId)));
+			$bKnown = $oDefaults->IsProperty($sId) || in_array($sId, SensitiveParameters::LEGACY_BASELINE, true) || preg_match('/^[^.]+\.[^.].*$/', $sId);
 			if (!$bKnown) {
 				$this->Add(self::SEVERITY_WARNING, 'W_UNKNOWN', $sId, 'Unknown parameter (probable typo)');
 			}
 			if (!in_array($sId, $aEffective, true)) {
-				// Also a key inside the value of a parameter stored as a whole
 				$this->Add(self::SEVERITY_WARNING, 'W_ORPHAN', $sId, 'Not in the effective sensitive set: ignored');
 			}
 			if (!$bPlaceholdersEnabled && $this->ContainsPlaceholder($value)) {
@@ -171,24 +167,13 @@ final class SensitiveConfigDiagnostic
 		$aStoreRaw = $this->oStore->GetRawValues();
 
 		$aMisplaced = [];
-		foreach ($this->GetConcreteIds($oParameters, $aFileModuleSettings, $aStoreRaw) as $sId) {
+		foreach ($oParameters->GetEffective() as $sId) {
 			if (!array_key_exists($sId, $aStoreRaw) && $this->IsInFile($sId, $aFileSettings, $aFileModuleSettings)) {
 				$aMisplaced[] = $sId;
 			}
 		}
 
 		return $aMisplaced;
-	}
-
-	/**
-	 * @param array $aFileModuleSettings $MyModuleSettings of the config file
-	 * @param array<string, mixed> $aStoreRaw values of the sensitive store
-	 *
-	 * @return string[] effective sensitive parameters, the wildcards being expanded on the keys of both files
-	 */
-	private function GetConcreteIds(SensitiveParameters $oParameters, array $aFileModuleSettings, array $aStoreRaw): array
-	{
-		return SensitiveId::Expand($oParameters->GetEffective(), $aFileModuleSettings, array_keys($aStoreRaw));
 	}
 
 	/**
@@ -273,17 +258,16 @@ final class SensitiveConfigDiagnostic
 	}
 
 	/**
-	 * @return array{0: string, 1?: string, 2?: string, 3?: string[]} ['setting'] | ['module', module, property, keys inside the value]
+	 * @return array{0: string, 1?: string, 2?: string}
 	 */
 	private function SplitId(string $sId): array
 	{
-		[$sName, $aPath] = SensitiveId::Split($sId);
-		if ($this->oDefaults->IsProperty($sId) || in_array($sId, SensitiveParameters::LEGACY_BASELINE, true) || !str_contains($sName, '.')) {
+		if ($this->oDefaults->IsProperty($sId) || in_array($sId, SensitiveParameters::LEGACY_BASELINE, true) || !str_contains($sId, '.')) {
 			return ['setting'];
 		}
-		[$sModule, $sProperty] = explode('.', $sName, 2);
+		[$sModule, $sProperty] = explode('.', $sId, 2);
 
-		return ['module', $sModule, $sProperty, $aPath];
+		return ['module', $sModule, $sProperty];
 	}
 
 	private function IsInFile(string $sId, array $aFileSettings, array $aFileModuleSettings): bool
@@ -293,15 +277,14 @@ final class SensitiveConfigDiagnostic
 			return array_key_exists($sId, $aFileSettings);
 		}
 
-		return isset($aFileModuleSettings[$aSplit[1]]) && is_array($aFileModuleSettings[$aSplit[1]]) && array_key_exists($aSplit[2], $aFileModuleSettings[$aSplit[1]])
-			&& SensitiveId::HasIn($aFileModuleSettings[$aSplit[1]][$aSplit[2]], $aSplit[3]);
+		return isset($aFileModuleSettings[$aSplit[1]]) && is_array($aFileModuleSettings[$aSplit[1]]) && array_key_exists($aSplit[2], $aFileModuleSettings[$aSplit[1]]);
 	}
 
 	private function GetFileValue(string $sId, array $aFileSettings, array $aFileModuleSettings): mixed
 	{
 		$aSplit = $this->SplitId($sId);
 
-		return ($aSplit[0] === 'setting') ? $aFileSettings[$sId] : SensitiveId::GetIn($aFileModuleSettings[$aSplit[1]][$aSplit[2]], $aSplit[3]);
+		return ($aSplit[0] === 'setting') ? $aFileSettings[$sId] : $aFileModuleSettings[$aSplit[1]][$aSplit[2]];
 	}
 
 	private function IsTypeCompatible(string $sType, mixed $value): bool

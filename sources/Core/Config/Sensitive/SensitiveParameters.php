@@ -36,8 +36,8 @@ final class SensitiveParameters
 	 * 'settings_definitions' => ['<setting>' => ['sensitive' => true]]. Older versions of iTop ignore it.
 	 */
 	public const MODULE_DECLARATION_KEY = 'settings_definitions';
-	/** @see SensitiveId for the syntax, including the keys inside the value of a module setting ("<module>.<setting>[<key>]") */
-	public const ID_PATTERN = SensitiveId::PATTERN;
+	/** "<parameter>" or "<module>.<setting>" */
+	public const ID_PATTERN = '/^[A-Za-z0-9_][A-Za-z0-9_.\-]*$/D';
 	public const MATERIALIZED_HEADER = '# GENERATED FILE - DO NOT EDIT - overrides go to '.self::LOCAL_FILE_NAME;
 	/** Root directory of the sensitive store, only read from the .local file, as "ITOP_SENSITIVE_CONFIG_PATH=/absolute/path" */
 	public const CONFIG_PATH_KEY = 'ITOP_SENSITIVE_CONFIG_PATH';
@@ -99,48 +99,42 @@ final class SensitiveParameters
 
 	/**
 	 * Sensitive settings declared by a module in its module.<name>.php: 'settings_definitions' => ['<setting>' => ['sensitive' => true]]
-	 *
-	 * A key inside the value of a setting is declared either by nesting the definition, as the value is shaped
-	 * ('<setting>' => ['<key>' => ['sensitive' => true]]), or with the bracket syntax of {@see SensitiveId} ('<setting>[<key>]' => ['sensitive' => true]).
+	 * A setting is sensitive as a whole: the keys inside its value cannot be declared.
 	 *
 	 * @param string $sModuleName name of the module, without version
 	 * @param array<string, mixed> $aModuleInfo arguments given to the module declaration
 	 *
-	 * @return string[] sorted identifiers, as "<module>.<setting>" or "<module>.<setting>[<key>]"
+	 * @return string[] sorted identifiers, as "<module>.<setting>"
 	 */
 	public static function ExtractModuleDeclaredKeys(string $sModuleName, array $aModuleInfo): array
 	{
-		$aDefinitions = $aModuleInfo[self::MODULE_DECLARATION_KEY] ?? null;
-		if (!is_array($aDefinitions) || str_contains($sModuleName, '.')) {
-			return [];
-		}
-
-		$aKeys = [];
-		foreach ($aDefinitions as $sSetting => $aDefinition) {
-			if (is_string($sSetting) && is_array($aDefinition)) {
-				self::CollectDeclaredKeys($sModuleName.'.'.$sSetting, $aDefinition, $aKeys);
-			}
-		}
+		$aKeys = array_keys(array_filter(self::GetDeclaredSettings($sModuleName, $aModuleInfo), fn (array $aDefinition): bool => ($aDefinition['sensitive'] ?? false) === true));
 		sort($aKeys);
 
-		return array_values($aKeys);
+		return $aKeys;
 	}
 
 	/**
-	 * @param string $sId identifier of the setting, or of the key inside its value, that $aDefinition describes
-	 * @param array<int|string, mixed> $aDefinition 'sensitive' flag, and/or definitions of the keys inside the value
-	 * @param array<string, string> $aKeys identifiers found so far (output)
+	 * @param array<string, mixed> $aModuleInfo arguments given to the module declaration
+	 *
+	 * @return array<string, array<int|string, mixed>> definitions as declared, by identifier "<module>.<setting>"
 	 */
-	private static function CollectDeclaredKeys(string $sId, array $aDefinition, array &$aKeys): void
+	private static function GetDeclaredSettings(string $sModuleName, array $aModuleInfo): array
 	{
-		if (($aDefinition['sensitive'] ?? false) === true && preg_match(self::ID_PATTERN, $sId)) {
-			$aKeys[$sId] = $sId;
+		$aDeclared = $aModuleInfo[self::MODULE_DECLARATION_KEY] ?? null;
+		if (!is_array($aDeclared) || str_contains($sModuleName, '.')) {
+			return [];
 		}
-		foreach ($aDefinition as $key => $aChild) {
-			if ($key !== 'sensitive' && is_array($aChild)) {
-				self::CollectDeclaredKeys($sId.'['.$key.']', $aChild, $aKeys);
+
+		$aSettings = [];
+		foreach ($aDeclared as $sSetting => $aDefinition) {
+			$sId = $sModuleName.'.'.$sSetting;
+			if (is_string($sSetting) && is_array($aDefinition) && preg_match(self::ID_PATTERN, $sId)) {
+				$aSettings[$sId] = $aDefinition;
 			}
 		}
+
+		return $aSettings;
 	}
 
 	private function ParseLocalContent(string $sContent): void
@@ -327,30 +321,9 @@ final class SensitiveParameters
 		return array_values($aNames);
 	}
 
-	/**
-	 * @param string $sId concrete identifier
-	 *
-	 * @return bool true if the parameter is in the effective set, or is a key inside the value of a parameter of the effective set
-	 *   (possibly through a wildcard): "x.sp[privateKey]" is sensitive when "x.sp" or "x.sp[privateKey]" or "x.sp[*]" is.
-	 * @since 3.2.5 N°10293 keys inside the value of a module setting
-	 */
 	public function IsSensitive(string $sId): bool
 	{
-		$aEffective = $this->GetEffective();
-		if (in_array($sId, $aEffective, true)) {
-			return true;
-		}
-		if (!SensitiveId::HasPath($sId)) {
-			// Only a key inside a value can be covered by another identifier
-			return false;
-		}
-		foreach ($aEffective as $sEffectiveId) {
-			if (SensitiveId::Covers($sEffectiveId, $sId)) {
-				return true;
-			}
-		}
-
-		return false;
+		return in_array($sId, $this->GetEffective(), true);
 	}
 
 	/**
@@ -374,7 +347,7 @@ final class SensitiveParameters
 		$aCoreKeys = [];
 		$aModuleKeys = [];
 		foreach ($this->aBaseline as $sId) {
-			if (str_contains($sId, '.') && !$oDefinitions->IsProperty(SensitiveId::GetName($sId))) {
+			if (str_contains($sId, '.') && !$oDefinitions->IsProperty($sId)) {
 				$aModuleKeys[] = $sId;
 			} else {
 				$aCoreKeys[] = $sId;

@@ -175,6 +175,23 @@ entry next to `settings` (same shape as the `'sensitive' => true` flag of the co
 `settings` is unchanged, and iTop versions older than 3.2.5 ignore the unknown `settings_definitions` key:
 the same module can be installed on them (the setting is then a regular one).
 
+A setting is sensitive as a whole, whatever its value: a key inside an array cannot be declared separately. When only one key is secret
+(e.g. an API key among other options), either the whole setting is sensitive, or the module holds the secret in a setting of its own.
+
+In the sensitive configuration file, the settings of the modules are written as in the configuration file, in a `modules` section
+(the flat form `<module>.<setting>: ...` is read too). The value found there replaces the whole value of the setting, it is not merged with the configuration file:
+
+```yaml
+modules:
+  my-module:
+    api_key: your-api-key
+    connection:
+      url: https://example.com
+      token: your-token
+```
+
+When the file already has a `modules` section, the setup adds the new settings of the modules as flat entries.
+
 The setup discovers the declarations of the selected modules and records the resulting
 `<module>.<setting>` identifiers in `data/sensitive.parameters.env`. From there they behave like the other
 sensitive parameters: they are read from the sensitive configuration file, never written in the
@@ -186,51 +203,3 @@ declassifies it). Notes:
   its value stays in the configuration file, with the usual warning, until the next setup or `--fix` moves it.
 - The identifiers are only known at runtime from `data/sensitive.parameters.env`. If this file is lost,
   the setup (or any other module installation) has to be run again to record them.
-
-## Keys inside the value of a module setting
-
-When only part of the value of a module setting is secret (an API key inside an array of settings),
-the identifier designates that key: `<module>.<setting>[<key>][<key>]...`. A key can be `*` to designate
-every key at its level:
-
-```
-+combodo-saml.sp[privateKey]
-+combodo-hybridauth.providers[*][keys][secret]
-```
-
-Brackets are used instead of dots, as setting names and keys may contain dots
-(`combodo-cloud-client.cloud.ws.pwd`). Keys are made of letters, digits, `_`, `-` and `.`; a list item is
-designated by its index (`[0]`). The same syntax is accepted in `data/sensitive.parameters.env.local`,
-by `--add` / `--remove` and in the `settings_definitions` of a module, either with the bracket syntax
-(`'providers[*][keys][secret]' => ['sensitive' => true]`) or by nesting the definition as the value is shaped:
-
-```php
-'settings_definitions' => [
-	'ai_engine.configuration' => [
-		'api_key' => ['sensitive' => true],
-	],
-],
-```
-
-- The sensitive configuration file always holds concrete identifiers, one per secret, the wildcards being
-  expanded on the keys found in both files. The settings of the modules are written as in the configuration
-  file, in a `modules` section (the flat form `'<module>.<setting>': ...` is read too):
-
-  ```yaml
-  modules:
-    itomig-ai-base:
-      ai_engine.configuration:
-        api_key: your-api-key
-  ```
-
-  When iTop loads the configuration, these values are merged into the value of the setting; the rest of the
-  setting stays in the configuration file. The core parameters (`db_pwd`, `email_transport_smtp.password`...) and
-  the module settings whose value is an array stay flat entries: the `modules` section only holds scalar values.
-  When the file already has a `modules` section, the setup adds the new settings of the modules as flat entries.
-- The reconciliation tool and the setup move only the designated keys. An array left empty by the move is
-  removed from the configuration file; a declassified key moves back inside its setting.
-- A whole setting that is sensitive includes its keys: a key inside it is not read from the sensitive
-  configuration file (`W_ORPHAN`).
-- A key inside a value computed by PHP code cannot be moved: it requires manual reconciliation.
-- In the editor, the line of the exact key (`'api_key' => ...`) is marked when it is still in the configuration file,
-  and adding such a key is refused.

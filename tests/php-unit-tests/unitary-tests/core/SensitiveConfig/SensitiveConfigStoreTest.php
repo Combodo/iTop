@@ -185,12 +185,11 @@ class SensitiveConfigStoreTest extends ItopTestCase
 	/** @since 3.2.5 N°10293 */
 	public function testModuleSettingsAreReadFromTheModulesSection(): void
 	{
-		$oStore = $this->CreateStore("modules:\n  itomig-ai-base:\n    ai_engine.configuration:\n      api_key: k3y\n    token: t\nauthent-ldap.default_pwd: ldap\n'combodo-saml.sp[privateKey]': pk\n");
+		$oStore = $this->CreateStore("modules:\n  itomig-ai-base:\n    ai_engine.configuration:\n      api_key: k3y\n      url: u\n    token: t\nauthent-ldap.default_pwd: ldap\n");
 
-		$this->assertSame(['authent-ldap.default_pwd', 'combodo-saml.sp[privateKey]', 'itomig-ai-base.ai_engine.configuration[api_key]', 'itomig-ai-base.token'], $this->Sorted($oStore->GetKeys()));
-		$this->assertSame('k3y', $oStore->Get('itomig-ai-base.ai_engine.configuration[api_key]'));
+		$this->assertSame(['authent-ldap.default_pwd', 'itomig-ai-base.ai_engine.configuration', 'itomig-ai-base.token'], $this->Sorted($oStore->GetKeys()));
+		$this->assertSame(['api_key' => 'k3y', 'url' => 'u'], $oStore->Get('itomig-ai-base.ai_engine.configuration'), 'The value is the whole setting');
 		$this->assertSame('t', $oStore->Get('itomig-ai-base.token'));
-		$this->assertSame('pk', $oStore->Get('combodo-saml.sp[privateKey]'));
 	}
 
 	/** @since 3.2.5 N°10293 */
@@ -201,16 +200,15 @@ class SensitiveConfigStoreTest extends ItopTestCase
 			'db_pwd' => 'p',
 			'email_transport_smtp.password' => 'smtp',
 			'authent-ldap.default_pwd' => 'ldap',
-			'itomig-ai-base.ai_engine.configuration[api_key]' => 'k3y',
-			'itomig-ai-base.ai_engine.configuration[token]' => 't',
-			'my-module.items[tokens]' => ['a', 'b'],
+			'itomig-ai-base.ai_engine.configuration' => ['api_key' => 'k3y', 'token' => 't'],
+			'my-module.empty' => [],
+			'my-module.tokens' => ['a', ['b' => "multi\nline"]],
 		];
 		$oStore->Initialize($aValues);
 
 		$sContent = file_get_contents($oStore->GetPath());
 		$this->assertStringContainsString("modules:\n  authent-ldap:\n    default_pwd: ldap\n  itomig-ai-base:\n    ai_engine.configuration:\n      api_key: k3y\n      token: t\n", $sContent);
 		$this->assertStringContainsString('email_transport_smtp.password: smtp', $sContent, 'A core parameter stays flat');
-		$this->assertStringContainsString("'my-module.items[tokens]':", $sContent, 'An array value stays flat');
 		$aRead = $oStore->GetRawValues();
 		ksort($aValues);
 		ksort($aRead);
@@ -220,18 +218,16 @@ class SensitiveConfigStoreTest extends ItopTestCase
 	/** @since 3.2.5 N°10293 */
 	public function testAddMissingDeclaresTheModulesSectionOnce(): void
 	{
-		$oStore = $this->CreateStore("modules:\n  itomig-ai-base:\n    ai_engine.configuration:\n      url: u\n");
+		$oStore = $this->CreateStore("modules:\n  itomig-ai-base:\n    url: u\n");
 		if (!$oStore->CanBeUpdated()) {
 			$this->markTestSkipped('The file cannot be updated by this process');
 		}
 
-		$oStore->AddMissing(['itomig-ai-base.ai_engine.configuration[api_key]' => 'k3y']);
+		$oStore->AddMissing(['itomig-ai-base.ai_engine.configuration' => ['api_key' => 'k3y']]);
 
-		$sContent = file_get_contents($oStore->GetPath());
-		$this->assertSame(1, substr_count($sContent, 'modules:'), 'The section is not declared twice');
-		$this->assertStringContainsString("'itomig-ai-base.ai_engine.configuration[api_key]': k3y", $sContent);
-		$this->assertSame('k3y', $oStore->Get('itomig-ai-base.ai_engine.configuration[api_key]'));
-		$this->assertSame('u', $oStore->Get('itomig-ai-base.ai_engine.configuration[url]'));
+		$this->assertSame(1, substr_count(file_get_contents($oStore->GetPath()), 'modules:'), 'The section is not declared twice');
+		$this->assertSame(['api_key' => 'k3y'], $oStore->Get('itomig-ai-base.ai_engine.configuration'));
+		$this->assertSame('u', $oStore->Get('itomig-ai-base.url'));
 	}
 
 	private function Sorted(array $aValues): array

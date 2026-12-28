@@ -19,8 +19,8 @@ use Symfony\Component\Yaml\Yaml;
  * existing installations require explicit activation and are never split automatically.
  *
  * The file is YAML (no code execution), a mapping "identifier => value". The settings of the modules are written as in the
- * configuration file, in a "modules" section: modules:\n  <module>:\n    <setting>:\n      <key>: value
- * ("<module>.<setting>[<key>]" for a key inside the value of a setting, see {@see SensitiveId}). Both forms are read.
+ * configuration file, in a "modules" section: modules:\n  <module>:\n    <setting>: value
+ * The flat form "<module>.<setting>" is read as well.
  * Error messages NEVER contain any excerpt of the file content.
  *
  * @since 3.2.5 N°10293
@@ -360,27 +360,21 @@ final class SensitiveConfigStore
 		[$aFlatValues, $aModules] = self::SplitFlatAndModules($aValues, $oDefinitions, true);
 		$aEntries = [];
 		foreach ($aFlatValues as $sId => $value) {
-			$sEntry = '';
-			if ($oDefinitions->IsProperty($sId)) {
-				$aDefinition = $oDefinitions->GetDescription($sId);
-				$sEntry .= self::RenderComment(isset($aDefinition['description']) ? $sId.': '.$aDefinition['description'] : $sId);
-				$sEntry .= self::RenderComment("\ttype: ".$aDefinition['type']);
-				$sEntry .= self::RenderComment("\tdefault: ".Yaml::dump($aDefinition['default'], 0));
-			}
-			$sEntry .= Yaml::dump([$sId => $value], 20, 2, Yaml::DUMP_EXCEPTION_ON_INVALID_TYPE | Yaml::DUMP_MULTI_LINE_LITERAL_BLOCK);
-			$aEntries[] = $sEntry;
+			$aDefinition = $oDefinitions->IsProperty($sId) ? $oDefinitions->GetDescription($sId) : [];
+			$aEntries[] = self::RenderDefinition($sId, $aDefinition)
+				.Yaml::dump([$sId => $value], 20, 2, Yaml::DUMP_EXCEPTION_ON_INVALID_TYPE | Yaml::DUMP_MULTI_LINE_LITERAL_BLOCK);
 		}
 		if ($aModules !== []) {
-			$aEntries[] = Yaml::dump([self::MODULES_SECTION => $aModules], 20, 2, Yaml::DUMP_EXCEPTION_ON_INVALID_TYPE | Yaml::DUMP_MULTI_LINE_LITERAL_BLOCK);
+			$aEntries[] = self::RenderModulesSection($aModules);
 		}
 
 		return implode("\n", $aEntries);
 	}
 
 	/**
-	 * Dump identifier => value as YAML. The settings of the modules ("<module>.<setting>", "<module>.<setting>[<key>]") are written
+	 * Dump identifier => value as YAML. The settings of the modules ("<module>.<setting>") are written
 	 * in a "modules" section, as in the configuration file:
-	 * modules:\n  <module>:\n    <setting>:\n      <key>: value
+	 * modules:\n  <module>:\n    <setting>: value
 	 *
 	 * @param array<string, mixed> $aValues
 	 * @param int $iInline level from which the flat entries are written inline
@@ -389,29 +383,64 @@ final class SensitiveConfigStore
 	private static function DumpValues(array $aValues, int $iInline, bool $bAllowModulesSection = true): string
 	{
 		[$aFlatValues, $aModules] = self::SplitFlatAndModules($aValues, new Config(null, false), $bAllowModulesSection);
-		$iFlags = Yaml::DUMP_EXCEPTION_ON_INVALID_TYPE | Yaml::DUMP_MULTI_LINE_LITERAL_BLOCK;
+		$sContent = '';
+		foreach ($aFlatValues as $sId => $value) {
+			$sContent .= Yaml::dump([$sId => $value], $iInline, 2, Yaml::DUMP_EXCEPTION_ON_INVALID_TYPE | Yaml::DUMP_MULTI_LINE_LITERAL_BLOCK);
+		}
 
-		return (($aFlatValues === []) ? '' : Yaml::dump($aFlatValues, $iInline, 2, $iFlags))
-			.(($aModules === []) ? '' : Yaml::dump([self::MODULES_SECTION => $aModules], 20, 2, $iFlags));
+		return $sContent.(($aModules === []) ? '' : self::RenderModulesSection($aModules));
+	}
+
+	/**
+	 * @param array<string, array<string, mixed>> $aModules values of the settings, by module
+	 */
+	private static function RenderModulesSection(array $aModules): string
+	{
+		$sContent = self::MODULES_SECTION.":\n";
+		foreach ($aModules as $sModule => $aSettings) {
+			$sContent .= '  '.Yaml::dump((string)$sModule).":\n";
+			foreach ($aSettings as $sSetting => $value) {
+				// The key is written apart: a numeric one would be dumped as the item of a list, which cannot be mixed with the other keys
+				$sEntry = Yaml::dump((string)$sSetting).substr(Yaml::dump(['k' => $value], 20, 2, Yaml::DUMP_EXCEPTION_ON_INVALID_TYPE | Yaml::DUMP_MULTI_LINE_LITERAL_BLOCK), 1);
+				$sContent .= preg_replace('/^(?=[^\n])/m', '    ', $sEntry);
+			}
+		}
+
+		return $sContent;
+	}
+
+	/**
+	 * @param array{description?: string, type?: string, default?: mixed} $aDefinition
+	 *
+	 * @return string comments, empty without definition
+	 */
+	private static function RenderDefinition(string $sId, array $aDefinition): string
+	{
+		if ($aDefinition === []) {
+			return '';
+		}
+
+		return self::RenderComment(isset($aDefinition['description']) ? $sId.': '.$aDefinition['description'] : $sId)
+			.(isset($aDefinition['type']) ? self::RenderComment("\ttype: ".$aDefinition['type']) : '')
+			.(array_key_exists('default', $aDefinition) ? self::RenderComment("\tdefault: ".Yaml::dump($aDefinition['default'], 0)) : '');
 	}
 
 	/**
 	 * @param array<string, mixed> $aValues identifier => value
 	 * @param \Config $oDefinitions configuration, to tell the core parameters from the module ones
 	 *
-	 * @return array{0: array<string, mixed>, 1: array<string, array>} entries written as they are, and the settings by module.
-	 * A value that is an array is kept flat, as a section only holds scalar values: the keys inside it would be read as identifiers.
+	 * @return array{0: array<string, mixed>, 1: array<string, array<string, mixed>>} entries written as they are, and values of the settings by module
 	 */
 	private static function SplitFlatAndModules(array $aValues, Config $oDefinitions, bool $bAllowModulesSection): array
 	{
 		$aFlatValues = [];
 		$aModules = [];
 		foreach ($aValues as $sId => $value) {
-			[$sName, $aPath] = SensitiveId::Split($sId);
-			$iDot = strpos($sName, '.');
-			if (!$bAllowModulesSection || is_array($value) || $iDot === false || $iDot === 0 || $oDefinitions->IsProperty($sName)
-				|| !self::SetInModules($aModules, substr($sName, 0, $iDot), array_merge([substr($sName, $iDot + 1)], $aPath), $value)) {
+			$aNameParts = explode('.', $sId, 2);
+			if (!$bAllowModulesSection || (count($aNameParts) !== 2) || $oDefinitions->IsProperty($sId)) {
 				$aFlatValues[$sId] = $value;
+			} else {
+				$aModules[$aNameParts[0]][$aNameParts[1]] = $value;
 			}
 		}
 
@@ -419,39 +448,10 @@ final class SensitiveConfigStore
 	}
 
 	/**
-	 * @param array<string, array> $aModules
-	 * @param string[] $aPath setting name, then the keys inside its value
-	 *
-	 * @return bool false (nothing changed) if the position is already used by another value, or is inside a scalar
-	 */
-	private static function SetInModules(array &$aModules, string $sModule, array $aPath, mixed $value): bool
-	{
-		$aNewModules = $aModules;
-		$aNode = &$aNewModules[$sModule];
-		$aNode ??= [];
-		$sLast = array_pop($aPath);
-		foreach ($aPath as $sKey) {
-			if (isset($aNode[$sKey]) && !is_array($aNode[$sKey])) {
-				return false;
-			}
-			$aNode = &$aNode[$sKey];
-			$aNode ??= [];
-		}
-		if (array_key_exists($sLast, $aNode)) {
-			return false;
-		}
-		$aNode[$sLast] = $value;
-		unset($aNode);
-		$aModules = $aNewModules;
-
-		return true;
-	}
-
-	/**
 	 * @param array<string, mixed> $aData content of the file
 	 *
-	 * @return array<string, mixed> identifiers, the "modules" section being flattened:
-	 * modules: { <module>: { <setting>: { <key>: value } } } => "<module>.<setting>[<key>]"
+	 * @return array<string, mixed> identifiers, the settings of the "modules" section being flattened:
+	 * modules: { <module>: { <setting>: value } } => "<module>.<setting>"
 	 */
 	private static function FlattenModules(array $aData): array
 	{
@@ -462,28 +462,13 @@ final class SensitiveConfigStore
 				continue;
 			}
 			foreach ($value as $sModule => $aSettings) {
-				foreach (is_array($aSettings) ? $aSettings : [] as $sSetting => $aSettingValue) {
-					self::FlattenValue($sModule.'.'.$sSetting, $aSettingValue, $aValues);
+				foreach (is_array($aSettings) ? $aSettings : [] as $sSetting => $settingValue) {
+					$aValues[$sModule.'.'.$sSetting] = $settingValue;
 				}
 			}
 		}
 
 		return $aValues;
-	}
-
-	/**
-	 * @param array<string, mixed> $aValues identifiers found (output)
-	 */
-	private static function FlattenValue(string $sId, mixed $value, array &$aValues): void
-	{
-		if (!is_array($value) || $value === []) {
-			$aValues[$sId] = $value;
-
-			return;
-		}
-		foreach ($value as $sKey => $child) {
-			self::FlattenValue($sId.'['.$sKey.']', $child, $aValues);
-		}
 	}
 
 	/**
