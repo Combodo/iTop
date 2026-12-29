@@ -19,6 +19,7 @@
 use Combodo\iTop\Application\Helper\Session;
 use Combodo\iTop\Application\WebPage\CLIPage;
 use Combodo\iTop\Application\WebPage\WebPage;
+use Combodo\iTop\Core\Config\Sensitive\ModuleDefinitionsReader;
 use Combodo\iTop\Core\Config\Sensitive\SensitiveConfigDiagnostic;
 use Combodo\iTop\Core\Config\Sensitive\SensitiveConfigStore;
 
@@ -2126,7 +2127,7 @@ JS
 			}
 			// A store that does not exist: the values of the configuration file are loaded as they are
 			$oConfig = new Config($sConfigFile, true, new SensitiveConfigStore(APPCONF.$sEnvironment.'/.no-sensitive-configuration.yml'));
-			$aAdded = $oStore->AddMissing($oConfig->GetSensitiveValuesForStore($aMisplaced), $oConfig->GetModuleSettingsDefinitions($oStore->GetLocalFilePath()));
+			$aAdded = $oStore->AddMissing($oConfig->GetSensitiveValuesForStore($aMisplaced), ModuleDefinitionsReader::ReadDirectory(APPROOT.'env-'.$sEnvironment));
 			// Names only, never values
 			SetupLog::Info('Sensitive parameters added to the sensitive configuration file: '.$oStore->GetPath(), null, ['keys' => $aAdded]);
 

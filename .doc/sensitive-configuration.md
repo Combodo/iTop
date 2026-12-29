@@ -142,9 +142,9 @@ default value (in YAML syntax), so that the system administrator does not need t
 email_transport_smtp.port: 25
 ```
 
-Module settings are described the same way when their module gives a definition
+Module settings are described the same way, without default value, when their module gives a definition
 (see [Settings declared as sensitive by a module](#settings-declared-as-sensitive-by-a-module)).
-Comments added by hand are not kept by `--fix`. Run with sufficient OS
+The other comments, added by hand, are not kept by `--fix`. Run with sufficient OS
 privileges to apply file ownership and read-only permissions; otherwise the tool
 prints remediation commands and returns a non-zero exit code. Parent directories
 must also be controlled by the system administrator: the web server must be able
@@ -189,21 +189,22 @@ A definition can also give the `type`, `description` and `default` of the settin
 ],
 ```
 
-They are written as comments above the setting in the sensitive configuration file, both by the setup and by `--fix`:
+- `default` is the value given to the setting by the setup when it is not defined yet. It takes precedence over the value of `settings`, which is
+  used when there is no `default` (or a `null` one). Keep `settings` too if the module supports iTop versions older than 3.2.5, as they only read
+  this one. An array is replaced as a whole, the two are not merged.
+- `type` and `description` are documentation: `GetModuleSetting()` does not cast the value. They are written as comments above the setting in the
+  sensitive configuration file, by the setup when it adds the setting and by `--fix` for every setting:
 
-```yaml
-modules:
-  my-module:
-    # my-module.api_key: Key of the remote API
-    #	type: string
-    #	default: ''
-    api_key: your-api-key
-```
+  ```yaml
+  modules:
+    my-module:
+      # my-module.api_key: Key of the remote API
+      #	type: string
+      api_key: your-api-key
+  ```
 
-They are documentation only: `GetModuleSetting()` neither casts the value nor returns this default. The default values
-of `settings` are not used in these comments, as a module may compute them (e.g. a generated key). The setup records the definitions in
-`data/sensitive.parameters.env`, where `--fix` reads them: never put a secret in `default` or `description`.
-The setup does not rewrite the settings that are already in the sensitive configuration file: run `--fix` to describe them.
+  They must be literal texts: the files of the modules are parsed, not executed, as `--fix` may be run by a more privileged user than the web
+  server. A computed text (`Dict::S()`, a variable...) is ignored.
 
 A setting is sensitive as a whole, whatever its value: a key inside an array cannot be declared separately. When only one key is secret
 (e.g. an API key among other options), either the whole setting is sensitive, or the module holds the secret in a setting of its own.
@@ -227,8 +228,10 @@ The setup discovers the declarations of the selected modules and records the res
 sensitive parameters: they are read from the sensitive configuration file, never written in the
 configuration file, handled by the reconciliation tool and listed in the editor. `data/sensitive.parameters.env.local` still wins (`-<module>.<setting>`
 declassifies it). Notes:
-- A module should pass a default value to `GetModuleSetting()`: the default of `settings` is not applied to a
-  sensitive setting once the sensitive configuration file exists, as the file is the only reference.
+- When a module is added to an instance that already has a sensitive configuration file, the setup adds the default values of its sensitive
+  settings to this file. If the web server cannot update it (e.g. after a `--fix` run by root), they are written in the configuration file,
+  from which they are read until `--fix` moves them. The setup (last page and log) and the configuration editor then display a warning: run `--fix`
+  before entering the actual secrets. A value that is already defined, in either file, is never replaced.
 - When a module starts to declare a setting that is already in the configuration file (module upgrade),
   its value stays in the configuration file, with the usual warning, until the next setup or `--fix` moves it.
 - The identifiers are only known at runtime from `data/sensitive.parameters.env`. If this file is lost,

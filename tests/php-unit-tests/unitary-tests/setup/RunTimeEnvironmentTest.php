@@ -153,7 +153,10 @@ class RunTimeEnvironmentTest extends TestCase
 	/** @since 3.2.5 N°10293 */
 	public function testPrepareSensitiveConfigStoreAdoptsTheExistingStoreForANewConfiguration(): void
 	{
-		$this->oFileLog->expects($this->once())->method('Info')->with($this->stringContains('Sensitive parameters taken from the sensitive configuration file'));
+		$this->oFileLog->expects($this->exactly(2))->method('Info')->with($this->logicalOr(
+			$this->stringContains('Sensitive parameters taken from the sensitive configuration file'),
+			$this->stringContains('Sensitive parameters added to the sensitive configuration file')
+		));
 		mkdir($this->sRoot.'/production', 0700);
 		file_put_contents($this->sRoot.'/production/'.SensitiveConfigStore::FILE_NAME, "db_pwd: existing_pwd\nencryption_key: existing_key\n");
 		$oConfig = $this->CreateConfig();
@@ -163,9 +166,77 @@ class RunTimeEnvironmentTest extends TestCase
 		$this->assertSame('existing_pwd', $oConfig->Get('db_pwd'));
 		$this->assertSame('existing_key', $oConfig->GetEncryptionKey());
 		$sContent = $oConfig->RenderFileContent();
-		foreach (['classic_pwd', 'classic_key', 'existing_pwd', 'existing_key'] as $sSecret) {
+		$this->assertSame('ldap_pwd', $oConfig->GetSensitiveConfigStore()->Get('authent-ldap.default_pwd'), 'Not in the existing file: added to it');
+		foreach (['classic_pwd', 'classic_key', 'existing_pwd', 'existing_key', 'ldap_pwd'] as $sSecret) {
 			$this->assertStringNotContainsString($sSecret, $sContent);
 		}
+	}
+
+	/**
+	 * @dataProvider GetSensitiveDefaultCases
+	 * @since 3.2.5 N°10293
+	 */
+	public function testDefaultValueOfASensitiveSettingAddedToAnExistingInstance(bool $bNewConfiguration, bool $bUpdatable): void
+	{
+		mkdir($this->sRoot.'/production', 0700);
+		$sPath = $this->sRoot.'/production/'.SensitiveConfigStore::FILE_NAME;
+		$sYaml = "db_pwd: p\nencryption_key: k\nauthent-ldap.default_pwd: ldap\ntest-default.kept: from_yaml\n";
+		file_put_contents($sPath, $sYaml);
+		$oStore = SensitiveConfigStore::ForEnvironment('production');
+		if ($bUpdatable && !$oStore->CanBeUpdated()) {
+			$this->markTestSkipped('The file cannot be updated by this process');
+		}
+		$sModulesDir = 'data/test-sensitive-default-'.bin2hex(random_bytes(4));
+		mkdir(APPROOT.$sModulesDir.'/test-default', 0700, true);
+		$sModuleFile = APPROOT.$sModulesDir.'/test-default/module.test-default.php';
+		file_put_contents($sModuleFile, "<?php SetupWebPage::AddModule(__FILE__, 'test-default/1.0.0', ['label' => 'Test', 'dependencies' => [], 'mandatory' => false, 'visible' => true,
+			'datamodel' => [], 'data.struct' => [], 'data.sample' => [], 'doc.manual_setup' => '', 'doc.more_information' => '',
+			'settings_definitions' => ['connection' => ['sensitive' => true, 'default' => ['url' => 'default_url']], 'kept' => ['sensitive' => true, 'default' => 'default_kept']]]);");
+		$sConfigFile = $this->sRoot.'/production/config-itop.php';
+		file_put_contents($sConfigFile, "<?php\n\$MySettings = array();\n\$MyModuleSettings = array();\n\$MyModules = array('addons' => array());\n");
+		if (!$bUpdatable) {
+			chmod($this->sRoot.'/production', 0500);
+		}
+		try {
+			$oConfig = $bNewConfiguration ? new Config(null, false) : new Config($sConfigFile, true, $oStore);
+			$oConfig->UpdateIncludes($sModulesDir, ['test-default']);
+			if (!$bUpdatable && $oStore->CanBeUpdated()) {
+				$this->markTestSkipped('Permissions do not apply to this process');
+			}
+			(new RunTimeEnvironment('production'))->PrepareSensitiveConfigStore($oConfig);
+
+			$this->assertSame(['url' => 'default_url'], $oConfig->GetModuleSetting('test-default', 'connection'));
+			$aValues = (new SensitiveConfigStore($sPath))->GetValues();
+			$this->assertSame('from_yaml', $aValues['test-default.kept'], 'A defined value is never replaced');
+			$sContent = $oConfig->RenderFileContent();
+			$this->assertStringNotContainsString('default_kept', $sContent);
+			if ($bUpdatable) {
+				$this->assertSame(['url' => 'default_url'], $aValues['test-default.connection']);
+				$this->assertStringNotContainsString('default_url', $sContent);
+				$this->assertNotContains('test-default.connection', $oConfig->GetSensitiveKeysReadFromConfigFile());
+			} else {
+				$this->assertSame($sYaml, file_get_contents($sPath));
+				$this->assertStringContainsString('default_url', $sContent, 'The default value is not lost');
+				$this->assertContains('test-default.connection', $oConfig->GetSensitiveKeysReadFromConfigFile());
+			}
+		} finally {
+			chmod($this->sRoot.'/production', 0700);
+			\ModuleDiscovery::ResetCache();
+			unlink($sModuleFile);
+			rmdir(dirname($sModuleFile));
+			rmdir(APPROOT.$sModulesDir);
+		}
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public static function GetSensitiveDefaultCases(): array
+	{
+		return [
+			'upgrade, file that can be updated' => [false, true],
+			'upgrade, read-only file' => [false, false],
+			'new installation, file that can be updated' => [true, true],
+			'new installation, read-only file' => [true, false],
+		];
 	}
 
 	/** @since 3.2.5 N°10293 */

@@ -10,7 +10,6 @@ namespace Combodo\iTop\Test\UnitTest\Core\SensitiveConfig;
 use Combodo\iTop\Core\Config\Sensitive\ClassicConfigFile;
 use Combodo\iTop\Core\Config\Sensitive\SensitiveConfigReconciler;
 use Combodo\iTop\Core\Config\Sensitive\SensitiveConfigStore;
-use Combodo\iTop\Core\Config\Sensitive\SensitiveParameters;
 use ConfigException;
 use PHPUnit\Framework\TestCase;
 
@@ -38,19 +37,35 @@ class SensitiveConfigReconcilerTest extends TestCase
 	}
 
 	/** @since 3.2.5 N°10293 */
-	public function testApplyDescribesTheModuleSettings(): void
+	public function testApplyKeepsTheDescriptionOfTheModuleSettings(): void
 	{
-		$sConfig = $this->WriteConfigFile(['encryption_key' => 'k', 'db_pwd' => 'p'] + $this->GetDBSettings(), ['my-module' => ['api_key' => 'secret']]);
-		$oStore = $this->CreateStore($this->GetDBYaml());
-		(new SensitiveParameters(['my-module.api_key']))->WriteMaterializedFile(
-			SensitiveParameters::GetMaterializedFilePathFor($oStore->GetLocalFilePath()),
-			null,
-			['my-module.api_key' => ['description' => 'Key of the API', 'type' => 'string', 'default' => '']]
+		$sConfig = $this->WriteConfigFile(['encryption_key' => 'k', 'db_pwd' => 'p'] + $this->GetDBSettings());
+		$sSection = "modules:\n  authent-ldap:\n    # authent-ldap.default_pwd: Password\n    #\ttype: string\n    default_pwd: secret\n";
+		$oStore = $this->CreateStore($this->GetDBYaml().$sSection);
+
+		$oReconciler = new SensitiveConfigReconciler($sConfig, $oStore);
+		$this->assertSame([], $oReconciler->GetErrors());
+		$oReconciler->Apply('APPLY');
+
+		$this->assertStringContainsString($sSection, file_get_contents($oStore->GetPath()));
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testApplyDescribesTheModuleSettingsFromTheModules(): void
+	{
+		$sConfig = $this->WriteConfigFile(['encryption_key' => 'k', 'db_pwd' => 'p'] + $this->GetDBSettings(), ['authent-ldap' => ['default_pwd' => 'secret']]);
+		$oStore = $this->CreateStore($this->GetDBYaml()."modules:\n  combodo-saml:\n    # combodo-saml.privatekey: Obsolete\n    #\tdefault: ''\n    privatekey: pk\n");
+		$sModule = "<?php SetupWebPage::AddModule(__FILE__, '%s/1.0.0', ['settings_definitions' => ['%s' => ['type' => 'string', 'description' => '%s']]]);";
+		$this->WriteFile('modules/authent-ldap/module.authent-ldap.php', sprintf($sModule, 'authent-ldap', 'default_pwd', 'Password'));
+		$this->WriteFile('modules/combodo-saml/module.combodo-saml.php', sprintf($sModule, 'combodo-saml', 'privatekey', 'Private key'));
+
+		(new SensitiveConfigReconciler($sConfig, $oStore, [], [], $this->sFixtureDir.'/modules'))->Apply('APPLY');
+
+		$this->assertStringEndsWith(
+			"modules:\n  authent-ldap:\n    # authent-ldap.default_pwd: Password\n    #\ttype: string\n    default_pwd: secret\n"
+			."  combodo-saml:\n    # combodo-saml.privatekey: Private key\n    #\ttype: string\n    privatekey: pk\n",
+			file_get_contents($oStore->GetPath())
 		);
-
-		(new SensitiveConfigReconciler($sConfig, $oStore))->Apply('APPLY');
-
-		$this->assertStringContainsString("    # my-module.api_key: Key of the API\n    #\ttype: string\n    #\tdefault: ''\n    api_key: secret\n", file_get_contents($oStore->GetPath()));
 	}
 
 	/** @since 3.2.5 N°10293 */

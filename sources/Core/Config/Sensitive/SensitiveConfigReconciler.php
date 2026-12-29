@@ -39,12 +39,14 @@ final class SensitiveConfigReconciler
 	/**
 	 * @param string[] $aAddedParameters parameters to classify as sensitive, written in the .local file when the plan is applied
 	 * @param string[] $aRemovedParameters parameters to declassify, written in the .local file when the plan is applied
+	 * @param string|null $sModulesDir directory of the modules describing their settings, null for the environment of the configuration file
 	 */
 	public function __construct(
 		private readonly string $sConfigFile,
 		private readonly SensitiveConfigStore $oStore,
 		array $aAddedParameters = [],
-		array $aRemovedParameters = []
+		array $aRemovedParameters = [],
+		private readonly ?string $sModulesDir = null
 	) {
 		$this->sOriginalClassic = self::ReadFile($sConfigFile);
 		$this->sOriginalYaml = is_file($oStore->GetPath()) ? self::ReadFile($oStore->GetPath()) : null;
@@ -229,10 +231,16 @@ final class SensitiveConfigReconciler
 				unset($this->aYamlValues[$sId]);
 			}
 		}
+		$sEnv = SensitiveConfigStore::GetEnvironmentFromConfigFile($this->sConfigFile);
+		$sModulesDir = $this->sModulesDir ?? (($sEnv === null) ? null : APPROOT.'env-'.$sEnv);
+		$aModuleComments = array_merge(
+			SensitiveConfigStore::ExtractModuleComments((string)$this->sOriginalYaml, array_keys($this->aYamlValues)),
+			($sModulesDir === null) ? [] : SensitiveConfigStore::RenderDefinitions(ModuleDefinitionsReader::ReadDirectory($sModulesDir))
+		);
 		$sYaml = "# Sensitive configuration of iTop, managed by the system administrator.\n"
 			."# Values support the %env(VAR)% and %server(VAR)% placeholders.\n"
 			."# Each parameter is preceded by its description, type and default value, when they are known.\n\n"
-			.SensitiveConfigStore::RenderValues($this->aYamlValues, $this->oDefaults, $this->oDefaults->GetModuleSettingsDefinitions($this->oStore->GetLocalFilePath()));
+			.SensitiveConfigStore::RenderValues($this->aYamlValues, $this->oDefaults, $aModuleComments);
 		$sClassic = $this->oClassic->Render();
 		$this->AssertUnchanged();
 

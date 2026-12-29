@@ -2569,6 +2569,8 @@ class WizStepDone extends WizardStep
 			}
 		}
 
+		$this->DisplaySensitiveParametersToMove($oPage, new Config(utils::GetConfigFilePath()));
+
 		// Form goes here.. No back button since the job is done !
 		$oPage->add('<div id="placeholder" class="setup-end-placeholder">');
 		$oPage->add("<div><a class=\"ibo-svg-illustration--container\" title=\"Subscribe to Combodo Newsletter.\" href=\"https://www.combodo.com/newsletter-subscription?var_mode=recalcul\" target=\"_blank\">".file_get_contents(APPROOT.'images/illustrations/undraw_newsletter.svg')." Register now</a></div>");
@@ -2625,6 +2627,27 @@ class WizStepDone extends WizardStep
 		if (false === $bHasBackup) {
 			SetupUtils::EraseSetupToken();
 		}
+	}
+
+	/**
+	 * Warn about the sensitive parameters that the setup had to write in the configuration file
+	 *
+	 * @param \Config $oConfig configuration as written by the setup
+	 *
+	 * @since 3.2.5 N°10293
+	 */
+	protected function DisplaySensitiveParametersToMove(WebPage $oPage, Config $oConfig): void
+	{
+		$aKeys = $oConfig->GetSensitiveKeysReadFromConfigFile();
+		if ($aKeys === []) {
+			return;
+		}
+		SetupUtils::LoadSetupDictionaryEntries();
+		$oPage->add('<div class="message message-warning">'.Dict::Format(
+			'Setup:SensitiveConfig:Done:NotMoved',
+			utils::EscapeHtml(implode(', ', $aKeys)),
+			utils::EscapeHtml('php setup/validate-sensitive-config.php --fix --env=production')
+		).'</div>');
 	}
 
 	public function CanMoveForward()

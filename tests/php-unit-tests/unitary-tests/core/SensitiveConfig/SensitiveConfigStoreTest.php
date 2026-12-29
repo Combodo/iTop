@@ -81,9 +81,9 @@ class SensitiveConfigStoreTest extends ItopTestCase
 	}
 
 	private const MODULE_DEFINITIONS = [
-		'my-module.api_key' => ['description' => "Key of the API\nmodules: not an entry", 'type' => 'string', 'default' => ''],
+		'my-module.api_key' => ['description' => "Key of the API\nmodules: not an entry", 'type' => 'string'],
 		'my-module.providers' => ['type' => 'array'],
-		'my-module.tokens' => ['description' => 'List', 'default' => ['a']],
+		'my-module.tokens' => ['description' => 'List'],
 	];
 	private const MODULE_VALUES = [
 		'db_host' => 'h',
@@ -94,35 +94,42 @@ class SensitiveConfigStoreTest extends ItopTestCase
 		'my-module.tokens' => ['x', 'y'],
 	];
 	private const MODULE_SECTION = "modules:\n  my-module:\n    '0': numeric\n"
-		."    # my-module.api_key: Key of the API\n    # modules: not an entry\n    #\ttype: string\n    #\tdefault: ''\n    api_key: |\n";
-
-	/** @since 3.2.5 N°10293 */
-	public function testRenderValuesDescribesTheModuleSettings(): void
-	{
-		$sRendered = SensitiveConfigStore::RenderValues(self::MODULE_VALUES, new \Config(null, false), self::MODULE_DEFINITIONS);
-
-		$this->assertStringContainsString(self::MODULE_SECTION, $sRendered);
-		$this->assertStringContainsString("    # my-module.providers\n    #\ttype: array\n    providers:\n      Google:\n        secret: 's: #1'\n", $sRendered);
-		$this->assertStringContainsString("    # my-module.tokens: List\n    #\tdefault: [a]\n    tokens:\n", $sRendered);
-		$oStore = new SensitiveConfigStore($this->WriteFile('render/'.SensitiveConfigStore::FILE_NAME, $sRendered));
-		$this->assertEquals(self::MODULE_VALUES, $oStore->GetRawValues(), 'Comments do not change the values');
-	}
-
-	/** @since 3.2.5 N°10293 */
-	public function testRenderValuesWithAnInvalidDescription(): void
-	{
-		$sRendered = SensitiveConfigStore::RenderValues(['my-module.api_key' => 'k'], new \Config(null, false), ['my-module.api_key' => ['description' => "cl\xe9"]]);
-		$oStore = new SensitiveConfigStore($this->WriteFile('render/'.SensitiveConfigStore::FILE_NAME, $sRendered));
-		$this->assertSame(['my-module.api_key' => 'k'], $oStore->GetRawValues(), 'The file stays readable');
-	}
+		."    # my-module.api_key: Key of the API\n    # modules: not an entry\n    #\ttype: string\n    api_key: |\n";
 
 	/** @since 3.2.5 N°10293 */
 	public function testInitializeDescribesTheModuleSettings(): void
 	{
 		$oStore = $this->CreateStore(null);
 		$oStore->Initialize(self::MODULE_VALUES, self::MODULE_DEFINITIONS);
-		$this->assertStringContainsString(self::MODULE_SECTION, file_get_contents($oStore->GetPath()));
-		$this->assertEquals(self::MODULE_VALUES, $oStore->GetRawValues());
+		$sContent = file_get_contents($oStore->GetPath());
+
+		$this->assertStringContainsString(self::MODULE_SECTION, $sContent);
+		$this->assertStringContainsString("    # my-module.providers\n    #\ttype: array\n    providers:\n      Google:\n        secret: 's: #1'\n", $sContent);
+		$this->assertStringContainsString("    # my-module.tokens: List\n    tokens:\n", $sContent);
+		$this->assertEquals(self::MODULE_VALUES, $oStore->GetRawValues(), 'Comments do not change the values');
+
+		// Rewritten without the definitions
+		$aComments = SensitiveConfigStore::ExtractModuleComments($sContent, $oStore->GetKeys());
+		$this->assertSame(['my-module.api_key', 'my-module.providers', 'my-module.tokens'], array_keys($aComments));
+		$this->assertStringEndsWith(substr($sContent, strpos($sContent, 'modules:')), SensitiveConfigStore::RenderValues($oStore->GetRawValues(), new \Config(null, false), $aComments));
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testExtractModuleCommentsIgnoresTheOtherComments(): void
+	{
+		$sYaml = "# my-module.flat: Flat\n#\ttype: string\nmy-module.flat: f\n# db_host: Host\ndb_host: h\nmodules:\n  my-module:\n"
+			."    # by hand\n    hand: h\n    # my-module.moved: Elsewhere\n    other: |\n      # my-module.other: secret\n      other\n";
+		$aIds = ['my-module.flat', 'db_host', 'my-module.hand', 'my-module.moved', 'my-module.other'];
+		$this->assertSame(['my-module.flat' => "# my-module.flat: Flat\n#\ttype: string\n"], SensitiveConfigStore::ExtractModuleComments($sYaml, $aIds));
+		$this->assertSame([], SensitiveConfigStore::ExtractModuleComments('', $aIds));
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testInitializeWithAnInvalidDescription(): void
+	{
+		$oStore = $this->CreateStore(null);
+		$oStore->Initialize(['my-module.api_key' => 'k'], ['my-module.api_key' => ['description' => "cl\xe9"]]);
+		$this->assertSame(['my-module.api_key' => 'k'], $oStore->GetRawValues(), 'The file stays readable');
 	}
 
 	/** @since 3.2.5 N°10293 */
@@ -132,8 +139,8 @@ class SensitiveConfigStoreTest extends ItopTestCase
 		if (!$oStore->CanBeUpdated()) {
 			$this->markTestSkipped('The file cannot be updated by this process');
 		}
-		$oStore->AddMissing(['my-module.api_key' => 'k'], ['my-module.api_key' => ['description' => 'Key', 'type' => 'string', 'default' => null]]);
-		$this->assertStringEndsWith("# my-module.api_key: Key\n#\ttype: string\n#\tdefault: null\nmy-module.api_key: k\n", file_get_contents($oStore->GetPath()));
+		$oStore->AddMissing(['my-module.api_key' => 'k'], ['my-module.api_key' => ['description' => 'Key', 'type' => 'string']]);
+		$this->assertStringEndsWith("# my-module.api_key: Key\n#\ttype: string\nmy-module.api_key: k\n", file_get_contents($oStore->GetPath()));
 		$this->assertEquals(['my-module.other' => 'o', 'my-module.api_key' => 'k'], $oStore->GetRawValues());
 	}
 

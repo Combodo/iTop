@@ -24,6 +24,7 @@
  * @license     http://opensource.org/licenses/AGPL-3.0
  */
 
+use Combodo\iTop\Core\Config\Sensitive\ModuleDefinitionsReader;
 use Combodo\iTop\Core\Config\Sensitive\SensitiveConfigStore;
 use Combodo\iTop\Core\Config\Sensitive\SensitiveParameters;
 
@@ -351,13 +352,41 @@ class RunTimeEnvironment
 			foreach ($oParameters->GetRemoved() as $sId) {
 				SetupLog::Warning("Sensitive parameter declassified through ".SensitiveParameters::LOCAL_FILE_NAME.": $sId");
 			}
+			$this->AddModuleSettingsToSensitiveConfigStore($oConfig);
 			// Parameters that could not be moved to the sensitive store (e.g. read-only file) must not be lost
-			$oConfig->PreserveShadowedSensitiveKeys($oConfig->GetSensitiveKeysReadFromConfigFile());
+			$aKeysInConfigFile = $oConfig->GetSensitiveKeysReadFromConfigFile();
+			$oConfig->PreserveShadowedSensitiveKeys($aKeysInConfigFile);
+			if ($aKeysInConfigFile !== []) {
+				// Names only, never values
+				SetupLog::Warning("Sensitive parameters written in the configuration file, as they are not in the sensitive configuration file. Run php setup/validate-sensitive-config.php --fix --env=$sEnv to move them.", null, ['keys' => $aKeysInConfigFile]);
+			}
 		} else {
 			$oParameters = $oConfig->LoadSensitiveParameters($oSensitiveStore->GetLocalFilePath());
 		}
-		if (!$oParameters->WriteMaterializedFile(SensitiveParameters::GetDefaultMaterializedFilePath(), $oSensitiveStore->GetPath(), $oConfig->GetModuleSettingsDefinitions($oSensitiveStore->GetLocalFilePath()))) {
+		if (!$oParameters->WriteMaterializedFile(SensitiveParameters::GetDefaultMaterializedFilePath(), $oSensitiveStore->GetPath())) {
 			SetupLog::Warning('Could not write '.SensitiveParameters::GetDefaultMaterializedFilePath());
+		}
+	}
+
+	/**
+	 * Add to the sensitive store the default values of the sensitive settings that are not defined yet (e.g. module added to an existing instance).
+	 * When the file cannot be updated by the web server, they are left to the configuration file.
+	 *
+	 * @since 3.2.5 N°10293
+	 */
+	private function AddModuleSettingsToSensitiveConfigStore(Config $oConfig): void
+	{
+		$aValues = $oConfig->GetSensitiveModuleSettingsToStore();
+		$oStore = $oConfig->GetSensitiveConfigStore();
+		if (($aValues === []) || !$oStore->CanBeUpdated()) {
+			return;
+		}
+		try {
+			$aAdded = $oStore->AddMissing($aValues, ModuleDefinitionsReader::ReadDirectory(APPROOT.'env-'.$this->sTargetEnv));
+			// Names only, never values
+			SetupLog::Info('Sensitive parameters added to the sensitive configuration file: '.$oStore->GetPath(), null, ['keys' => $aAdded]);
+		} catch (ConfigException $e) {
+			SetupLog::Warning('Sensitive parameters could not be added to the sensitive configuration file: '.$e->getMessage());
 		}
 	}
 
@@ -396,7 +425,7 @@ class RunTimeEnvironment
 		try {
 			$oParameters = $oConfig->LoadSensitiveParameters($oSensitiveStore->GetLocalFilePath());
 			$aValues = $oConfig->GetSensitiveValuesForStore($oParameters->GetEffective());
-			$oSensitiveStore->Initialize($aValues, $oConfig->GetModuleSettingsDefinitions($oSensitiveStore->GetLocalFilePath()));
+			$oSensitiveStore->Initialize($aValues, ModuleDefinitionsReader::ReadDirectory(APPROOT.'env-'.$this->sTargetEnv));
 			// Names only, never values
 			SetupLog::Info('Sensitive configuration file created: '.$oSensitiveStore->GetPath(), null, ['keys' => array_keys($aValues)]);
 		} catch (ConfigException $e) {

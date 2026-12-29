@@ -119,12 +119,12 @@ class Config
 	private array $aShadowedSensitiveKeys = [];
 	/** @var array<string, mixed> values of the sensitive keys found in the config file, only used to write them back on request */
 	private array $aShadowedSensitiveValues = [];
+	/** @var array<string, mixed> values given by the setup to the sensitive settings of the modules that were not defined anywhere */
+	private array $aSensitiveModuleSettingsToStore = [];
 	/** @var string[] sensitive keys of the config file that {@see RenderFileContent()} must keep in the config file */
 	private array $aPreservedSensitiveKeys = [];
 	/** @var string[]|null sensitive settings declared by the installed modules, null when this instance has not discovered the modules */
 	private ?array $aModuleSensitiveKeys = null;
-	/** @var array<string, array{description?: string, type?: string, default?: mixed}>|null definitions of the module settings, null until discovered by the setup */
-	private ?array $aModuleSettingsDefinitions = null;
 
 	/**
 	 * New way to store the settings !
@@ -2490,6 +2490,9 @@ class Config
 						$aReplaced[] = $sId;
 					}
 					$this->m_aModuleSettings[$sModule][$sProperty] = $value;
+				} else {
+					[, $sModule, $sProperty] = $aKind;
+					$this->InitSensitiveModuleSetting($sModule, $sProperty, $this->m_aModuleSettings[$sModule][$sProperty] ?? null);
 				}
 				continue;
 			}
@@ -2518,6 +2521,33 @@ class Config
 		sort($this->aShadowedSensitiveKeys);
 
 		return $aReplaced;
+	}
+
+	/**
+	 * Give its initial value to a sensitive setting that is neither in the sensitive store nor in the config file (e.g. module added to an existing instance).
+	 * Until it is written in the sensitive store, it is handled as a setting of the config file that is not moved yet: it can be kept there
+	 * (see {@see PreserveShadowedSensitiveKeys()}), so that the value is never lost.
+	 */
+	private function InitSensitiveModuleSetting(string $sModule, string $sProperty, mixed $value): void
+	{
+		$sId = $sModule.'.'.$sProperty;
+		if (($value === null) || $this->oSensitiveStore->Has($sId) || in_array($sId, $this->aShadowedSensitiveKeys, true)) {
+			return;
+		}
+		$this->m_aModuleSettings[$sModule][$sProperty] = $value;
+		$this->aShadowedSensitiveValues[$sId] = $value;
+		$this->aShadowedSensitiveKeys[] = $sId;
+		sort($this->aShadowedSensitiveKeys);
+		$this->aSensitiveModuleSettingsToStore[$sId] = $value;
+	}
+
+	/**
+	 * @return array<string, mixed> identifier => initial value of the sensitive settings of the modules that the setup has to add to the sensitive store
+	 * @since 3.2.5 N°10293
+	 */
+	public function GetSensitiveModuleSettingsToStore(): array
+	{
+		return array_filter($this->aSensitiveModuleSettingsToStore, fn (string $sId): bool => !$this->oSensitiveStore->Has($sId), ARRAY_FILTER_USE_KEY);
 	}
 
 	/** @since 3.2.5 N°10293 */
@@ -2564,21 +2594,6 @@ class Config
 			$aRecorded,
 			fn (string $sId): bool => str_contains($sId, '.') && !$this->IsProperty($sId)
 		));
-	}
-
-	/**
-	 * Description, type and default value given by the installed modules for their settings. They only document the settings in the
-	 * sensitive configuration file: {@see GetModuleSetting()} does not use them.
-	 * Discovered and recorded by the setup like the sensitive keys, see {@see GetModuleSensitiveKeys()}.
-	 *
-	 * @param string|null $sLocalFile see {@see GetModuleSensitiveKeys()}
-	 *
-	 * @return array<string, array{description?: string, type?: string, default?: mixed}> by identifier
-	 * @since 3.2.5 N°10293
-	 */
-	public function GetModuleSettingsDefinitions(?string $sLocalFile = null): array
-	{
-		return $this->aModuleSettingsDefinitions ?? SensitiveParameters::ReadMaterializedDefinitions(SensitiveParameters::GetMaterializedFilePathFor($sLocalFile));
 	}
 
 	/**
@@ -3587,28 +3602,24 @@ class Config
 
 		$aModules = ModuleDiscovery::GetAvailableModules([APPROOT.$sModulesDir]);
 		$aModuleSensitiveKeys = [];
-		$aModuleSettingsDefinitions = [];
 		foreach ($aModules as $sModuleId => $aModuleInfo) {
 			list($sModuleName) = ModuleDiscovery::GetModuleName($sModuleId);
 			if (is_null($aSelectedModules) || in_array($sModuleName, $aSelectedModules)) {
 				$aModuleSensitiveKeys = array_merge($aModuleSensitiveKeys, SensitiveParameters::ExtractModuleDeclaredKeys($sModuleName, $aModuleInfo));
-				$aModuleSettingsDefinitions = array_merge($aModuleSettingsDefinitions, SensitiveParameters::ExtractModuleDefinitions($sModuleName, $aModuleInfo));
 			}
 		}
 		$this->SetModuleSensitiveKeys($aModuleSensitiveKeys);
-		$this->aModuleSettingsDefinitions = $aModuleSettingsDefinitions;
 
 		foreach ($aModules as $sModuleId => $aModuleInfo) {
 			list($sModuleName, $sModuleVersion) = ModuleDiscovery::GetModuleName($sModuleId);
 			if (is_null($aSelectedModules) || in_array($sModuleName, $aSelectedModules)) {
-				if (isset($aModuleInfo['settings'])) {
-					list($sName, $sVersion) = ModuleDiscovery::GetModuleName($sModuleId);
-					foreach ($aModuleInfo['settings'] as $sProperty => $value) {
-						if (isset($this->m_aModuleSettings[$sName][$sProperty]) || $this->IsSensitive($sName.'.'.$sProperty)) {
-							// Do nothing keep the original value (N°10293: sensitive values live in the sensitive store)
-						} else {
-							$this->SetModuleSetting($sName, $sProperty, $value);
-						}
+				foreach (SensitiveParameters::ExtractModuleDefaultValues($sModuleName, $aModuleInfo) as $sProperty => $value) {
+					if (isset($this->m_aModuleSettings[$sModuleName][$sProperty])) {
+						// Do nothing keep the original value
+					} elseif ($this->IsSensitive($sModuleName.'.'.$sProperty)) {
+						$this->InitSensitiveModuleSetting($sModuleName, $sProperty, $value);
+					} else {
+						$this->SetModuleSetting($sModuleName, $sProperty, $value);
 					}
 				}
 				if (isset($aModuleInfo['installer'])) {

@@ -23,6 +23,7 @@ Dict::Add('FR FR', 'French', 'Français', $aEntries = [
 	'Setup:SensitiveConfig:Check:WillBeAdded' => 'Les paramètres sensibles suivants ne sont définis que dans le fichier de configuration : <code>%2$s</code>. Le setup va les ajouter au fichier des paramètres sensibles <b>%1$s</b>.',
 	'Setup:SensitiveConfig:Check:InvalidLocation' => 'Emplacement du fichier de configuration sensible invalide : %1$s.',
 	'Setup:SensitiveConfig:Check:DBConflict' => 'Le fichier de configuration sensible définit déjà des valeurs différentes pour les paramètres de base de données suivants : %1$s. Saisissez les valeurs qu\'il contient, ou supprimez ce fichier avant une nouvelle installation.',
+	'Setup:SensitiveConfig:Done:NotMoved' => 'Le setup ne peut pas modifier le fichier des paramètres sensibles. Les paramètres sensibles suivants ont donc été écrits dans le fichier de configuration : <code>%1$s</code>. Avant de saisir leurs vraies valeurs, demandez à l\'administrateur système de les déplacer (commande : <code>%2$s</code>).',
 	'Setup:SensitiveConfig:DBParameters' => 'Les paramètres de base de données sont lus côté serveur dans la configuration existante et seront déplacés dans le fichier des paramètres sensibles, géré par l\'administrateur système. Ils ne sont pas affichés.',
 ]);
 

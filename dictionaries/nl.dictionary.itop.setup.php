@@ -23,6 +23,7 @@ Dict::Add('NL NL', 'Dutch', 'Nederlands', $aEntries = [
 	'Setup:SensitiveConfig:Check:WillBeAdded' => 'The following sensitive parameters are only defined in the configuration file: <code>%2$s</code>. The setup will add them to the sensitive parameters file <b>%1$s</b>.~~',
 	'Setup:SensitiveConfig:Check:InvalidLocation' => 'Invalid location of the sensitive configuration file: %1$s.~~',
 	'Setup:SensitiveConfig:Check:DBConflict' => 'The sensitive configuration file already defines different values for the following database parameters: %1$s. Enter the values it contains, or remove this file before a new installation.~~',
+	'Setup:SensitiveConfig:Done:NotMoved' => 'The sensitive parameters file cannot be updated by the setup. The following sensitive parameters have been written in the configuration file instead: <code>%1$s</code>. Before entering their actual values, ask the system administrator to move them (command: <code>%2$s</code>).~~',
 	'Setup:SensitiveConfig:DBParameters' => 'The database parameters are read on the server from the existing configuration and will be moved to the sensitive parameters file, which is managed by the system administrator. They are not displayed.~~',
 ]);
 

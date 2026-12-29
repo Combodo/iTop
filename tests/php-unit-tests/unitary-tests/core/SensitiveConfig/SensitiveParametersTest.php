@@ -99,33 +99,25 @@ class SensitiveParametersTest extends ItopTestCase
 	}
 
 	/** @since 3.2.5 N°10293 */
-	public function testModuleDefinitionsAreExtractedAndRecorded(): void
+	public function testExtractModuleDefaultValues(): void
 	{
 		$aModuleInfo = [
-			'settings' => ['api_key' => 'generated', 'secret' => 'generated'],
+			'settings' => ['url' => 'old', 'model' => 'm', 'options' => ['a' => 1, 'b' => 2], 'kept' => 'k', 'cleared' => 'c'],
 			'settings_definitions' => [
-				'api_key' => ['sensitive' => true, 'type' => 'string', 'description' => "Clé Å\nof \"x\"", 'default' => null, 'unknown' => 1],
-				'secret' => ['sensitive' => true],
-				'ratio' => ['type' => 'float', 'default' => 1.0],
-				'options' => ['sensitive' => true, 'description' => ['not a string'], 'type' => 'array', 'default' => ['type' => 'a']],
-				'not valid!' => ['type' => 'string'],
+				'url' => ['default' => 'new'],
+				'model' => ['type' => 'string'],
+				'options' => ['default' => ['a' => 3]],
+				'kept' => ['default' => null],
+				'cleared' => ['default' => ''],
+				'ai.only_defined' => ['default' => false],
 			],
 		];
-		$aExpected = [
-			'my-module.api_key' => ['description' => "Clé Å\nof \"x\"", 'type' => 'string', 'default' => null],
-			'my-module.ratio' => ['type' => 'float', 'default' => 1.0],
-			'my-module.options' => ['type' => 'array', 'default' => ['type' => 'a']],
-		];
-		$aDefinitions = SensitiveParameters::ExtractModuleDefinitions('my-module', $aModuleInfo);
-		$this->assertSame($aExpected, $aDefinitions, 'The default values of the settings are not used: they may be secret');
-		$this->assertSame([], SensitiveParameters::ExtractModuleDefinitions('my-module', ['settings' => ['api_key' => '']]));
-
-		$sPath = $this->sFixtureDir.'/sensitive.parameters.env';
-		$oParameters = new SensitiveParameters($this->GetCoreKeys());
-		$this->assertTrue($oParameters->WriteMaterializedFile($sPath, null, $aDefinitions));
-		$this->assertEquals($aExpected, SensitiveParameters::ReadMaterializedDefinitions($sPath));
-		$this->assertSame(self::BASELINE, SensitiveParameters::ReadMaterializedBaseline($sPath), 'A definition does not classify the setting');
-		$this->assertSame([], SensitiveParameters::ReadMaterializedDefinitions($this->sFixtureDir.'/missing.env'));
+		$this->assertSame(
+			['url' => 'new', 'model' => 'm', 'options' => ['a' => 3], 'kept' => 'k', 'cleared' => '', 'ai.only_defined' => false],
+			SensitiveParameters::ExtractModuleDefaultValues('my-module', $aModuleInfo)
+		);
+		$this->assertSame($aModuleInfo['settings'], SensitiveParameters::ExtractModuleDefaultValues('my-module', ['settings' => $aModuleInfo['settings']]));
+		$this->assertSame([], SensitiveParameters::ExtractModuleDefaultValues('my-module', []));
 	}
 
 	public function testRemovalWinsOverAddition(): void

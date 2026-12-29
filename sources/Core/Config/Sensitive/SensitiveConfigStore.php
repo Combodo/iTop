@@ -222,7 +222,7 @@ final class SensitiveConfigStore
 	 * The file is made read-only (0440), as the config file written by the setup.
 	 *
 	 * @param array<string, mixed> $aValues identifier => value
-	 * @param array<string, array{description?: string, type?: string, default?: mixed}> $aModuleDefinitions see {@see \Config::GetModuleSettingsDefinitions()}
+	 * @param array<string, array{description?: string, type?: string}> $aModuleDefinitions see {@see ModuleDefinitionsReader}
 	 *
 	 * @throws \ConfigException if the file already exists or cannot be written
 	 */
@@ -244,7 +244,7 @@ final class SensitiveConfigStore
 		$sContent = "# Sensitive configuration of iTop, managed by the system administrator.\n"
 			."# Parameters listed here are ignored in config-itop.php and cannot be modified from the iTop console.\n"
 			."# Values support the %env(VAR)% and %server(VAR)% placeholders.\n"
-			.self::DumpValues($aValues, 4, true, $aModuleDefinitions);
+			.self::DumpValues($aValues, 4, true, self::RenderDefinitions($aModuleDefinitions));
 
 		// Written aside then renamed: the file is never visible partially written nor with loose permissions
 		$sTmpFile = @tempnam($sDir, '.'.self::FILE_NAME.'.');
@@ -300,7 +300,7 @@ final class SensitiveConfigStore
 	 * and the file keeps its owner and group, and is read-only (0440).
 	 *
 	 * @param array<string, mixed> $aValues identifier => value
-	 * @param array<string, array{description?: string, type?: string, default?: mixed}> $aModuleDefinitions see {@see \Config::GetModuleSettingsDefinitions()}
+	 * @param array<string, array{description?: string, type?: string}> $aModuleDefinitions see {@see ModuleDefinitionsReader}
 	 *
 	 * @return string[] identifiers added
 	 * @throws \ConfigException if the file does not exist or cannot be replaced
@@ -325,7 +325,7 @@ final class SensitiveConfigStore
 		ksort($aMissing);
 		// The "modules" section cannot be declared twice: when the file has one, the new settings of the modules stay flat
 		$sContent = rtrim($sContent, "\r\n")."\n\n# Added by the setup, see the documentation about the sensitive parameters.\n"
-			.self::DumpValues($aMissing, 4, !$this->bHasModulesSection, $aModuleDefinitions);
+			.self::DumpValues($aMissing, 4, !$this->bHasModulesSection, self::RenderDefinitions($aModuleDefinitions));
 
 		$aStat = stat($this->sPath);
 		$sTmpFile = @tempnam(dirname($this->sPath), '.'.self::FILE_NAME.'.');
@@ -352,23 +352,23 @@ final class SensitiveConfigStore
 	 *
 	 * @param array<string, mixed> $aValues identifier => raw value (placeholders not resolved)
 	 * @param \Config $oDefinitions configuration holding the definitions of the parameters (description, type, default)
-	 * @param array<string, array{description?: string, type?: string, default?: mixed}> $aModuleDefinitions see {@see \Config::GetModuleSettingsDefinitions()}
+	 * @param array<string, string> $aModuleComments comments to write above the settings of the modules, by identifier
 	 *
 	 * @return string entries separated by an empty line, empty without values
 	 * @since 3.2.5 N°10293
 	 */
-	public static function RenderValues(array $aValues, Config $oDefinitions, array $aModuleDefinitions = []): string
+	public static function RenderValues(array $aValues, Config $oDefinitions, array $aModuleComments = []): string
 	{
 		ksort($aValues);
 		[$aFlatValues, $aModules] = self::SplitFlatAndModules($aValues, $oDefinitions, true);
 		$aEntries = [];
 		foreach ($aFlatValues as $sId => $value) {
-			$aDefinition = $oDefinitions->IsProperty($sId) ? $oDefinitions->GetDescription($sId) : ($aModuleDefinitions[$sId] ?? []);
-			$aEntries[] = self::RenderDefinition($sId, $aDefinition)
+			$sComment = $oDefinitions->IsProperty($sId) ? self::RenderDefinition($sId, $oDefinitions->GetDescription($sId)) : ($aModuleComments[$sId] ?? '');
+			$aEntries[] = $sComment
 				.Yaml::dump([$sId => $value], 20, 2, Yaml::DUMP_EXCEPTION_ON_INVALID_TYPE | Yaml::DUMP_MULTI_LINE_LITERAL_BLOCK);
 		}
 		if ($aModules !== []) {
-			$aEntries[] = self::RenderModulesSection($aModules, $aModuleDefinitions);
+			$aEntries[] = self::RenderModulesSection($aModules, $aModuleComments);
 		}
 
 		return implode("\n", $aEntries);
@@ -382,25 +382,25 @@ final class SensitiveConfigStore
 	 * @param array<string, mixed> $aValues
 	 * @param int $iInline level from which the flat entries are written inline
 	 * @param bool $bAllowModulesSection false if the file already has one: it cannot be declared twice
-	 * @param array<string, array{description?: string, type?: string, default?: mixed}> $aModuleDefinitions see {@see \Config::GetModuleSettingsDefinitions()}
+	 * @param array<string, string> $aModuleComments comments to write above the settings of the modules, by identifier
 	 */
-	private static function DumpValues(array $aValues, int $iInline, bool $bAllowModulesSection = true, array $aModuleDefinitions = []): string
+	private static function DumpValues(array $aValues, int $iInline, bool $bAllowModulesSection = true, array $aModuleComments = []): string
 	{
 		[$aFlatValues, $aModules] = self::SplitFlatAndModules($aValues, new Config(null, false), $bAllowModulesSection);
 		$sContent = '';
 		foreach ($aFlatValues as $sId => $value) {
-			$sContent .= self::RenderDefinition($sId, ($aModuleDefinitions[$sId] ?? []))
+			$sContent .= ($aModuleComments[$sId] ?? '')
 				.Yaml::dump([$sId => $value], $iInline, 2, Yaml::DUMP_EXCEPTION_ON_INVALID_TYPE | Yaml::DUMP_MULTI_LINE_LITERAL_BLOCK);
 		}
 
-		return $sContent.(($aModules === []) ? '' : self::RenderModulesSection($aModules, $aModuleDefinitions));
+		return $sContent.(($aModules === []) ? '' : self::RenderModulesSection($aModules, $aModuleComments));
 	}
 
 	/**
 	 * @param array<string, array<string, mixed>> $aModules values of the settings, by module
-	 * @param array<string, array{description?: string, type?: string, default?: mixed}> $aModuleDefinitions see {@see \Config::GetModuleSettingsDefinitions()}
+	 * @param array<string, string> $aModuleComments comments to write above the settings of the modules, by identifier
 	 */
-	private static function RenderModulesSection(array $aModules, array $aModuleDefinitions): string
+	private static function RenderModulesSection(array $aModules, array $aModuleComments): string
 	{
 		$sContent = self::MODULES_SECTION.":\n";
 		foreach ($aModules as $sModule => $aSettings) {
@@ -408,13 +408,64 @@ final class SensitiveConfigStore
 			foreach ($aSettings as $sSetting => $value) {
 				$sId = $sModule.'.'.$sSetting;
 				// The key is written apart: a numeric one would be dumped as the item of a list, which cannot be mixed with the other keys
-				$sEntry = self::RenderDefinition($sId, $aModuleDefinitions[$sId] ?? [])
+				$sEntry = ($aModuleComments[$sId] ?? '')
 					.Yaml::dump((string)$sSetting).substr(Yaml::dump(['k' => $value], 20, 2, Yaml::DUMP_EXCEPTION_ON_INVALID_TYPE | Yaml::DUMP_MULTI_LINE_LITERAL_BLOCK), 1);
 				$sContent .= preg_replace('/^(?=[^\n])/m', '    ', $sEntry);
 			}
 		}
 
 		return $sContent;
+	}
+
+	/**
+	 * Comments written by the setup above the settings of the modules (see {@see RenderDefinition()}), to keep them when the file is rewritten
+	 * although the definition is unknown (e.g. module that is not installed anymore).
+	 *
+	 * @param string $sYaml content of the sensitive configuration file
+	 * @param string[] $aIds identifiers of its entries
+	 *
+	 * @return array<string, string> by identifier, not indented
+	 * @since 3.2.5 N°10293
+	 */
+	public static function ExtractModuleComments(string $sYaml, array $aIds): array
+	{
+		$aComments = [];
+		$sBlockId = null;
+		$sBlock = '';
+		foreach (preg_split('/\r\n|\r|\n/', $sYaml) as $sLine) {
+			$sLine = trim($sLine, ' ');
+			if (str_starts_with($sLine, '#')) {
+				if (preg_match('/^# ([^\s:]+)(?::|$)/D', $sLine, $aMatches) && str_contains($aMatches[1], '.') && in_array($aMatches[1], $aIds, true)) {
+					$sBlockId = $aMatches[1];
+					$sBlock = '';
+				}
+				$sBlock .= $sLine."\n";
+				continue;
+			}
+			// Only a comment directly above its own entry: a line starting with "#" may also be part of a multi-line value
+			if ($sBlockId !== null && (str_starts_with($sLine, Yaml::dump($sBlockId).':') || str_starts_with($sLine, Yaml::dump(explode('.', $sBlockId, 2)[1]).':'))) {
+				$aComments[$sBlockId] = $sBlock;
+			}
+			$sBlockId = null;
+		}
+
+		return $aComments;
+	}
+
+	/**
+	 * @param array<string, array{description?: string, type?: string}> $aModuleDefinitions see {@see ModuleDefinitionsReader}
+	 *
+	 * @return array<string, string> comments by identifier
+	 * @since 3.2.5 N°10293
+	 */
+	public static function RenderDefinitions(array $aModuleDefinitions): array
+	{
+		$aComments = [];
+		foreach ($aModuleDefinitions as $sId => $aDefinition) {
+			$aComments[$sId] = self::RenderDefinition($sId, $aDefinition);
+		}
+
+		return $aComments;
 	}
 
 	/**

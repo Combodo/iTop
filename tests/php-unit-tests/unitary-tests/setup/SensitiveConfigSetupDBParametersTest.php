@@ -334,6 +334,34 @@ class SensitiveConfigSetupDBParametersTest extends ItopTestCase
 		$this->assertStringNotContainsString(Dict::S('Setup:SensitiveConfig:DBParameters'), $sHtml, 'The migration already took place');
 	}
 
+	/** @since 3.2.5 N°10293 */
+	public function testLastStepWarnsAboutTheSensitiveParametersToMove(): void
+	{
+		$oStep = new class (new WizardController(WizStepInstallOrUpgrade::class), '') extends \WizStepDone {
+			public function Display(\WebPage $oPage)
+			{
+				foreach ([[], ['my-module.<b>key']] as $aKeys) {
+					$oConfig = new class ($aKeys) extends \Config {
+						public function __construct(private array $aKeys)
+						{
+						}
+
+						public function GetSensitiveKeysReadFromConfigFile(): array
+						{
+							return $this->aKeys;
+						}
+					};
+					$oPage->add('['.count($aKeys).']');
+					$this->DisplaySensitiveParametersToMove($oPage, $oConfig);
+				}
+			}
+		};
+		$sHtml = $this->DisplayStep($oStep);
+		$this->assertStringStartsWith('[0][1]<div class="message message-warning">', $sHtml);
+		$this->assertStringContainsString('<code>my-module.&lt;b&gt;key</code>', $sHtml);
+		$this->assertStringContainsString('validate-sensitive-config.php --fix', $sHtml);
+	}
+
 	/**
 	 * @since 3.2.5 N°10293
 	 * @return string HTML added to the page by the step
