@@ -21,8 +21,15 @@ use utils;
  */
 final class SensitiveParameters
 {
-	/** Legacy settings (not declared in Config::$m_aSettings) classified as sensitive */
-	public const LEGACY_BASELINE = ['encryption_key'];
+	/**
+	 * Legacy settings (not declared in Config::$m_aSettings) that can be classified as sensitive.
+	 * true: sensitive by default and mandatory in the sensitive store; false: sensitive only when the system administrator asks for it,
+	 * and the default value is used when absent from the store.
+	 */
+	public const LEGACY_SETTINGS = [
+		'encryption_key' => true,
+		'allowed_login_types' => false,
+	];
 	/**
 	 * Parameters that can never be classified as sensitive, whatever the .local file contains: iTop, the setup or an extension changes them
 	 * while running, which is refused (or overwritten by the value of the sensitive store) for a sensitive parameter. None of them is a secret.
@@ -43,6 +50,24 @@ final class SensitiveParameters
 	/** Root directory of the sensitive store, only read from the .local file, as "ITOP_SENSITIVE_CONFIG_PATH=/absolute/path" */
 	public const CONFIG_PATH_KEY = 'ITOP_SENSITIVE_CONFIG_PATH';
 
+	/**
+	 * @return bool true for a legacy setting (not declared in Config::$m_aSettings) that can be classified as sensitive
+	 * @since 3.2.5 N°10293
+	 */
+	public static function IsLegacySetting(string $sId): bool
+	{
+		return array_key_exists($sId, self::LEGACY_SETTINGS);
+	}
+
+	/**
+	 * @return bool true for a legacy setting that is sensitive by default and must be in the sensitive store
+	 * @since 3.2.5 N°10293
+	 */
+	public static function IsMandatoryLegacySetting(string $sId): bool
+	{
+		return (self::LEGACY_SETTINGS[$sId] ?? false) === true;
+	}
+
 	/** @var string[] */
 	private array $aBaseline;
 	/** @var string[] */
@@ -61,7 +86,7 @@ final class SensitiveParameters
 	 */
 	public function __construct(array $aSensitiveKeys, ?string $sLocalContent = null)
 	{
-		$aBaseline = array_diff(array_unique(array_merge($aSensitiveKeys, self::LEGACY_BASELINE)), self::NEVER_SENSITIVE);
+		$aBaseline = array_diff(array_unique(array_merge($aSensitiveKeys, array_keys(array_filter(self::LEGACY_SETTINGS)))), self::NEVER_SENSITIVE);
 		sort($aBaseline);
 		$this->aBaseline = $aBaseline;
 		if ($sLocalContent !== null) {

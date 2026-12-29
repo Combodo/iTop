@@ -35,4 +35,6 @@ Dict::Add('PT BR', 'Brazilian', 'Brazilian', [
 	'config-sensitive-separate-file' => 'Sensitive parameters are managed by the system administrator in a separate file and cannot be set in this editor.~~',
 	'config-sensitive-label' => 'Sensitive parameters~~',
 	'config-sensitive-managed-by-sysadmin' => 'Some parameters are now under the responsibility of the system administrator: they are stored in a dedicated file and can no longer be viewed or modified from the interface. Parameters concerned:~~',
+	'config-sensitive-line-shadowed' => 'This sensitive parameter should be managed by the system administrator. It is still read from this file: ask the system administrator to move it to the sensitive configuration file.~~',
+	'config-sensitive-line-refused' => 'Sensitive parameters cannot be set in this editor: remove this line.~~',
 ]);

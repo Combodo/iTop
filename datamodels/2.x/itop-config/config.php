@@ -176,6 +176,28 @@ function MakeSensitiveWarning(array $aDeclassifiedKeys, array $aShadowedKeys, ar
 		->SetIsClosable(false);
 }
 
+/**
+ * Problems to report on the lines of the editor (gutter icon and tooltip, like the syntax errors)
+ *
+ * @param string[] $aShadowedKeys sensitive parameters still in the file
+ * @param string[] $aRefusedKeys sensitive parameters submitted and refused
+ *
+ * @return array<string, array{type: string, message: string}> indexed by parameter name (module settings: <module>.<setting>), type is an Ace annotation type
+ * @since 3.2.5 N°10293
+ */
+function MakeEditorLineIssues(array $aShadowedKeys, array $aRefusedKeys): array
+{
+	$aIssues = [];
+	foreach ($aShadowedKeys as $sKey) {
+		$aIssues[$sKey] = ['type' => 'warning', 'message' => Dict::S('config-sensitive-line-shadowed')];
+	}
+	foreach ($aRefusedKeys as $sKey) {
+		$aIssues[$sKey] = ['type' => 'error', 'message' => Dict::S('config-sensitive-line-refused')];
+	}
+
+	return $aIssues;
+}
+
 /////////////////////////////////////////////////////////////////////
 // Main program
 //
@@ -215,6 +237,7 @@ try {
 	$oSensitiveStore = SensitiveConfigStore::ForEnvironment(utils::GetCurrentEnvironment());
 	$bSensitiveStoreExists = $oSensitiveStore->Exists();
 	$aShadowedKeys = [];
+	$aRefusedKeys = [];
 	$aSensitiveKeys = [];
 	$aDeclassifiedKeys = [];
 	$aAddedMissingKeys = [];
@@ -287,6 +310,7 @@ try {
 			// Sensitive parameters already in the file are kept, but none can be added here
 			$aSubmittedSensitiveKeys = array_values(array_diff($oTempConfig->GetShadowedSensitiveKeys(), $aShadowedKeys));
 			if (count($aSubmittedSensitiveKeys) > 0) {
+				$aRefusedKeys = $aSubmittedSensitiveKeys;
 				IssueLog::Warning('Config editor: attempt to write sensitive parameters refused', LogChannels::SECURITY, [
 					'user' => UserRights::GetUserId() ? UserRights::GetUser() : '',
 					'keys' => $aSubmittedSensitiveKeys,
@@ -425,26 +449,34 @@ var EditorUtils = (function() {
 	
 	var updateConfigEditorButtonState = function(editor) {
 	    var isSameContent = (editor.getValue() == $('#prev_config').val());
-	    var hasNoError = $.isEmptyObject(editor.getSession().getAnnotations());
+	    // Warnings on the lines of the sensitive parameters do not prevent saving
+	    var hasNoError = editor.getSession().getAnnotations().every(function(oAnnotation) {
+	        return oAnnotation.cfgIssue === true && oAnnotation.type === 'warning';
+	    });
 	    $('#cancel_button').prop('disabled', isSameContent);
 	    $('#submit_button').prop('disabled', isSameContent || !hasNoError);
 	};
 	
-	// N°10293: warning icon on the lines of the sensitive parameters that are still in the file
-	var highlightSensitiveLines = function(editor, aKeys) {
+	// N°10293: problems on the lines of the editor, reported as Ace annotations: same icon and tooltip as the syntax errors
+	// oIssues: {parameter name: {type: 'warning'|'error', message: text}}
+	var highlightLineIssues = function(editor, oIssues) {
 		var oSession = editor.getSession();
 		var Range = ace.require('ace/range').Range;
-		var aDecorated = [];
+		var aIssueAnnotations = [];
 		var aMarkers = [];
+		var fSetAnnotations = oSession.setAnnotations.bind(oSession);
+		// The syntax checker replaces all the annotations: keep ours
+		oSession.setAnnotations = function(aAnnotations) {
+			fSetAnnotations((aAnnotations || []).filter(function(oAnnotation) {
+				return oAnnotation.cfgIssue !== true;
+			}).concat(aIssueAnnotations));
+		};
 		var refresh = function() {
-			aDecorated.forEach(function(iRow) {
-				oSession.removeGutterDecoration(iRow, 'cfg-sensitive-line');
-			});
 			aMarkers.forEach(function(iMarker) {
 				oSession.removeMarker(iMarker);
 			});
-			aDecorated = [];
 			aMarkers = [];
+			aIssueAnnotations = [];
 			var sSection = '';
 			var sModule = '';
 			oSession.getDocument().getAllLines().forEach(function(sLine, iRow) {
@@ -465,19 +497,21 @@ var EditorUtils = (function() {
 						sId = sModule + '.' + aMatch[1];
 					}
 				}
-				if (sId !== null && aKeys.indexOf(sId) !== -1) {
-					oSession.addGutterDecoration(iRow, 'cfg-sensitive-line');
-					aDecorated.push(iRow);
-					aMarkers.push(oSession.addMarker(new Range(iRow, 0, iRow, 1), 'cfg-sensitive-marker', 'fullLine'));
+				if (sId !== null && Object.prototype.hasOwnProperty.call(oIssues, sId)) {
+					var oIssue = oIssues[sId];
+					// The tooltip of Ace displays HTML
+					aIssueAnnotations.push({row: iRow, column: 0, type: oIssue.type, text: CombodoSanitizer.EscapeHtml(oIssue.message), cfgIssue: true});
+					aMarkers.push(oSession.addMarker(new Range(iRow, 0, iRow, 1), 'cfg-line-' + oIssue.type, 'fullLine'));
 				}
 			});
+			oSession.setAnnotations(oSession.getAnnotations());
 		};
 		refresh();
 		oSession.on('change', refresh);
 	};
 
 	return {
-		highlightSensitiveLines : highlightSensitiveLines,
+		highlightLineIssues : highlightLineIssues,
 		STORAGE_RANGE_KEY: STORAGE_RANGE_KEY,
 		STORAGE_LINE_KEY : STORAGE_LINE_KEY,
 		saveEditorDisplay : saveEditorDisplay,
@@ -586,30 +620,24 @@ $($sSensitiveButtonSelector).on('click', function(oEvent) {
 JS
 		);
 	}
-	if (count($aShadowedKeys) > 0) {
+	$aLineIssues = MakeEditorLineIssues($aShadowedKeys, $aRefusedKeys);
+	if (count($aLineIssues) > 0) {
 		$oP->add_style(
 			<<<'CSS'
-.ace_gutter-cell.cfg-sensitive-line {
-	color: #b45309;
-	font-weight: bold;
-}
-.ace_gutter-cell.cfg-sensitive-line::before {
-	content: "\f071";
-	font-family: "Font Awesome 5 Free";
-	font-weight: 900;
-	position: absolute;
-	left: 3px;
-}
-.cfg-sensitive-marker {
+.cfg-line-warning {
 	position: absolute;
 	background: rgba(245, 158, 11, 0.18);
 }
+.cfg-line-error {
+	position: absolute;
+	background: rgba(220, 38, 38, 0.15);
+}
 CSS
 		);
-		$sShadowedKeysJson = json_encode($aShadowedKeys, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
+		$sLineIssuesJson = json_encode($aLineIssues, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
 		$oP->add_ready_script(
 			<<<JS
-EditorUtils.highlightSensitiveLines(editor, $sShadowedKeysJson);
+EditorUtils.highlightLineIssues(editor, $sLineIssuesJson);
 JS
 		);
 	}

@@ -100,7 +100,7 @@ final class SensitiveConfigDiagnostic
 				$this->aPlan[] = ['action' => self::PLAN_MOVE, 'key' => $sId];
 			} elseif (!$bInStore) {
 				$bIsCore = $oDefaults->IsProperty($sId);
-				if (in_array($sId, SensitiveParameters::LEGACY_BASELINE, true) || ($bIsCore && $oDefaults->GetDefault($sId) === null)) {
+				if (SensitiveParameters::IsMandatoryLegacySetting($sId) || ($bIsCore && $oDefaults->GetDefault($sId) === null)) {
 					$this->Add(self::SEVERITY_ERROR, 'E_MISSING', $sId, 'Missing from the sensitive store and without usable default');
 				}
 			}
@@ -111,7 +111,7 @@ final class SensitiveConfigDiagnostic
 
 		$bPlaceholdersEnabled = $this->ArePlaceholdersEnabled();
 		foreach ($aStoreRaw as $sId => $value) {
-			$bKnown = $oDefaults->IsProperty($sId) || in_array($sId, SensitiveParameters::LEGACY_BASELINE, true) || preg_match('/^[^.]+\.[^.].*$/', $sId);
+			$bKnown = $oDefaults->IsProperty($sId) || SensitiveParameters::IsLegacySetting($sId) || preg_match('/^[^.]+\.[^.].*$/', $sId);
 			if (!$bKnown) {
 				$this->Add(self::SEVERITY_WARNING, 'W_UNKNOWN', $sId, 'Unknown parameter (probable typo)');
 			}
@@ -142,7 +142,7 @@ final class SensitiveConfigDiagnostic
 
 		$aMissing = [];
 		foreach ($oParameters->GetEffective() as $sId) {
-			$bMandatory = in_array($sId, SensitiveParameters::LEGACY_BASELINE, true)
+			$bMandatory = SensitiveParameters::IsMandatoryLegacySetting($sId)
 				|| ($oDefaults->IsProperty($sId) && $oDefaults->GetDefault($sId) === null);
 			if ($bMandatory && !array_key_exists($sId, $aStoreRaw) && !$this->IsInFile($sId, $aFileSettings, $aFileModuleSettings)) {
 				$aMissing[] = $sId;
@@ -265,7 +265,7 @@ final class SensitiveConfigDiagnostic
 	 */
 	private function SplitId(string $sId): array
 	{
-		if ($this->oDefaults->IsProperty($sId) || in_array($sId, SensitiveParameters::LEGACY_BASELINE, true) || !str_contains($sId, '.')) {
+		if ($this->oDefaults->IsProperty($sId) || SensitiveParameters::IsLegacySetting($sId) || !str_contains($sId, '.')) {
 			return ['setting'];
 		}
 		[$sModule, $sProperty] = explode('.', $sId, 2);

@@ -164,7 +164,7 @@ final class ClassicConfigFile
 	/** @return array{string, ?string, string} */
 	private function SplitId(string $sId): array
 	{
-		if ($this->oDefaults->IsProperty($sId) || in_array($sId, SensitiveParameters::LEGACY_BASELINE, true) || !str_contains($sId, '.')) {
+		if ($this->oDefaults->IsProperty($sId) || SensitiveParameters::IsLegacySetting($sId) || !str_contains($sId, '.')) {
 			return ['MySettings', null, $sId];
 		}
 		[$sModule, $sProperty] = explode('.', $sId, 2);

@@ -170,6 +170,29 @@ class ConfigSensitiveTest extends ItopTestCase
 		$this->assertSame('caller_default', $oConfig->GetModuleSetting('authent-ldap', 'default_pwd', 'caller_default'));
 	}
 
+	/** @since 3.2.5 N°10293 */
+	public function testLegacySettingDeclaredSensitiveIsShadowedWhenStillInTheConfigFile(): void
+	{
+		$oConfig = $this->LoadConfig(self::STORE_YAML, "+allowed_login_types\n", self::FILE_SETTINGS + ['allowed_login_types' => 'form|basic']);
+		$this->assertContains('allowed_login_types', $oConfig->GetSensitiveKeys());
+		$this->assertContains('allowed_login_types', $oConfig->GetShadowedSensitiveKeys());
+		$this->assertSame(['form', 'basic'], $oConfig->GetAllowedLoginTypes());
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testLegacySettingDeclaredSensitiveReadsTheStoreOrTheDefault(): void
+	{
+		$sYaml = self::STORE_YAML."allowed_login_types: 'external|form'\n";
+		$oConfig = $this->LoadConfig($sYaml, "+allowed_login_types\n", self::FILE_SETTINGS + ['allowed_login_types' => 'form|basic']);
+		$this->assertSame(['external', 'form'], $oConfig->GetAllowedLoginTypes());
+		$this->assertStringNotContainsString("'allowed_login_types'", $oConfig->RenderFileContent());
+
+		// Absent from the store and from the file: the default value, and nothing to move
+		$oConfig = $this->LoadConfig(self::STORE_YAML, "+allowed_login_types\n");
+		$this->assertSame(explode('|', DEFAULT_ALLOWED_LOGIN_TYPES), $oConfig->GetAllowedLoginTypes());
+		$this->assertNotContains('allowed_login_types', $oConfig->GetShadowedSensitiveKeys());
+	}
+
 	public function testEncryptionKeyIsMandatory(): void
 	{
 		try {

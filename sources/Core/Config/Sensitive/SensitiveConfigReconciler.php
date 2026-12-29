@@ -73,7 +73,7 @@ final class SensitiveConfigReconciler
 			$bSensitive = $oParameters->IsSensitive($sId);
 			$bClassic = in_array($sId, $aClassicKeys, true);
 			$bYaml = array_key_exists($sId, $this->aYamlValues);
-			if ($bSensitive && !$oDefaults->IsProperty($sId) && !in_array($sId, SensitiveParameters::LEGACY_BASELINE, true)
+			if ($bSensitive && !$oDefaults->IsProperty($sId) && !SensitiveParameters::IsLegacySetting($sId)
 				&& (!str_contains($sId, '.') || array_key_exists($sId, $aDefaults))) {
 				$this->aErrors[] = 'Parameter cannot be routed to the sensitive store: '.$sId;
 				continue;
@@ -83,7 +83,7 @@ final class SensitiveConfigReconciler
 				continue;
 			}
 			if (!$bClassic && !$bYaml) {
-				if ($bSensitive && (in_array($sId, SensitiveParameters::LEGACY_BASELINE, true)
+				if ($bSensitive && (SensitiveParameters::IsMandatoryLegacySetting($sId)
 					|| ($oDefaults->IsProperty($sId) && $oDefaults->GetDefault($sId) === null))) {
 					$this->aErrors[] = 'Missing parameter without usable default: '.$sId;
 				}
@@ -106,11 +106,11 @@ final class SensitiveConfigReconciler
 			}
 			$value = $bYaml ? $this->aYamlValues[$sId] : $this->aClassicValues[$sId];
 			if ($bYaml && !$bSensitive && !$bClassic && is_string($value) && $value !== trim($value)
-				&& ($oDefaults->IsProperty($sId) || in_array($sId, SensitiveParameters::LEGACY_BASELINE, true))) {
+				&& ($oDefaults->IsProperty($sId) || SensitiveParameters::IsLegacySetting($sId))) {
 				$this->aErrors[] = 'Moving this parameter to PHP would trim its value; manual correction required: '.$sId;
 				continue;
 			}
-			if (!$bYaml && ($oDefaults->IsProperty($sId) || in_array($sId, SensitiveParameters::LEGACY_BASELINE, true))) {
+			if (!$bYaml && ($oDefaults->IsProperty($sId) || SensitiveParameters::IsLegacySetting($sId))) {
 				// Match Config::Load()/Set() without resolving placeholders into stored values.
 				$value = is_string($value) ? trim($value) : $value;
 				if ($oDefaults->IsProperty($sId) && (!is_string($value) || !preg_match('/%(?:env|server)\(/', $value))) {
@@ -166,7 +166,7 @@ final class SensitiveConfigReconciler
 
 	private function IsTypeCompatible(Config $oDefaults, string $sId, mixed $value): bool
 	{
-		if (in_array($sId, SensitiveParameters::LEGACY_BASELINE, true)) {
+		if (SensitiveParameters::IsLegacySetting($sId)) {
 			return is_string($value) && $value !== '';
 		}
 		if (!$oDefaults->IsProperty($sId)) {

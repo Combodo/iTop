@@ -2317,7 +2317,7 @@ class Config
 						$this->aShadowedSensitiveValues[$sId] = is_string($aFileSettings[$sId]) ? trim($aFileSettings[$sId]) : $aFileSettings[$sId];
 					}
 					if ($aKind[0] === 'legacy') {
-						$this->m_sEncryptionKey = $this->GetSensitiveEffectiveValue($sId);
+						$this->SetLegacySettingValue($sId, $this->GetSensitiveEffectiveValue($sId));
 						break;
 					}
 					$this->m_aSettings[$sId]['value'] = static::CastSettingValue($sId, $this->m_aSettings[$sId]['type'], $this->GetSensitiveEffectiveValue($sId));
@@ -2415,7 +2415,7 @@ class Config
 		if ($this->IsProperty($sId)) {
 			return ['core'];
 		}
-		if (in_array($sId, SensitiveParameters::LEGACY_BASELINE, true)) {
+		if (SensitiveParameters::IsLegacySetting($sId)) {
 			return ['legacy'];
 		}
 		$iPos = strpos($sId, '.');
@@ -2424,6 +2424,34 @@ class Config
 		}
 
 		return ['unknown'];
+	}
+
+	/**
+	 * @return string value of a legacy setting (see {@see SensitiveParameters::IsLegacySetting()})
+	 * @since 3.2.5 N°10293
+	 */
+	private function GetLegacySettingValue(string $sId): string
+	{
+		return (string)(($sId === 'allowed_login_types') ? $this->m_sAllowedLoginTypes : $this->m_sEncryptionKey);
+	}
+
+	/**
+	 * @return bool false for an optional legacy setting that still has its default value: nothing to move to the sensitive store
+	 * @since 3.2.5 N°10293
+	 */
+	private function IsLegacySettingChanged(string $sId, string $sCurrent): bool
+	{
+		return SensitiveParameters::IsMandatoryLegacySetting($sId) || ($sCurrent !== DEFAULT_ALLOWED_LOGIN_TYPES);
+	}
+
+	/** @since 3.2.5 N°10293 */
+	private function SetLegacySettingValue(string $sId, string $sValue): void
+	{
+		if ($sId === 'allowed_login_types') {
+			$this->m_sAllowedLoginTypes = $sValue;
+		} else {
+			$this->m_sEncryptionKey = $sValue;
+		}
 	}
 
 	/**
@@ -2449,6 +2477,9 @@ class Config
 			case 'core':
 				return $this->m_aSettings[$sId]['default'];
 			case 'legacy':
+				if (!SensitiveParameters::IsMandatoryLegacySetting($sId)) {
+					return DEFAULT_ALLOWED_LOGIN_TYPES;
+				}
 				throw new ConfigException('Missing mandatory sensitive parameter in the sensitive configuration file', ['key' => $sId, 'file' => $this->oSensitiveStore->GetPath()]);
 			default:
 				return null;
@@ -2535,7 +2566,7 @@ class Config
 			}
 
 			$bCore = ($aKind[0] === 'core');
-			$current = $bCore ? static::CastSettingValue($sId, $this->m_aSettings[$sId]['type'], $this->m_aSettings[$sId]['value']) : $this->m_sEncryptionKey;
+			$current = $bCore ? static::CastSettingValue($sId, $this->m_aSettings[$sId]['type'], $this->m_aSettings[$sId]['value']) : $this->GetLegacySettingValue($sId);
 			if ($bInStore) {
 				$value = $bCore
 					? static::CastSettingValue($sId, $this->m_aSettings[$sId]['type'], $this->GetSensitiveEffectiveValue($sId))
@@ -2548,9 +2579,9 @@ class Config
 					$this->m_aSettings[$sId]['source_of_value'] = $oStore->GetPath();
 					$this->m_aCanOverrideSettings[$sId] = false;
 				} else {
-					$this->m_sEncryptionKey = $value;
+					$this->SetLegacySettingValue($sId, $value);
 				}
-			} elseif (!$bCore || ($current !== static::CastSettingValue($sId, $this->m_aSettings[$sId]['type'], $this->m_aSettings[$sId]['default']))) {
+			} elseif (!$bCore ? $this->IsLegacySettingChanged($sId, $current) : ($current !== static::CastSettingValue($sId, $this->m_aSettings[$sId]['type'], $this->m_aSettings[$sId]['default']))) {
 				$this->aShadowedSensitiveKeys[] = $sId;
 				$this->aShadowedSensitiveValues[$sId] = $current;
 			}
@@ -2827,7 +2858,7 @@ class Config
 					if ($aParserValue['found']) {
 						static::ParseLiteralExpression($sId, $aParserValue['value']);
 					}
-					$value = $this->m_sEncryptionKey;
+					$value = $this->GetLegacySettingValue($sId);
 					break;
 
 				case 'module':
@@ -3437,7 +3468,7 @@ class Config
 				$expected = static::CastSettingValue($sId, $this->m_aSettings[$sId]['type'], $this->GetSensitiveEffectiveValue($sId));
 				$bDiverges = static::CastSettingValue($sId, $this->m_aSettings[$sId]['type'], $value) !== $expected;
 			} elseif ($aKind[0] === 'legacy') {
-				$bDiverges = (string)$this->m_sEncryptionKey !== $this->GetSensitiveEffectiveValue($sId);
+				$bDiverges = $this->GetLegacySettingValue($sId) !== $this->GetSensitiveEffectiveValue($sId);
 			} else {
 				continue;
 			}
