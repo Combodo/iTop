@@ -128,6 +128,10 @@ Operatori:<br/>
 	<b>&lt;</b><em>dátum</em><br/>
 	<b>[</b><em>dátum</em>,<em>dátum</em><b>]</b>
 </p>',
+	'Core:AttributeDuration' => 'Trvanie',
+	'Core:AttributeDuration+' => 'Trvanie v sekundách',
+	'Core:AttributeStopWatch' => 'Stopky',
+	'Core:AttributeStopWatch+' => 'Čas strávený v nastavených stavoch',
 	'Core:AttributeDeadline' => 'Dátum eskalácie',
 	'Core:AttributeDeadline+' => 'Date, displayed relatively to the current time~~',
 	'Core:AttributeExternalKey' => 'Externý kľúč',

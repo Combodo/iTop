@@ -128,6 +128,10 @@ Opérateurs :<br/>
 	<b>&lt;</b><em>date</em><br/>
 	<b>[</b><em>date</em>,<em>date</em><b>]</b>
 </p>',
+	'Core:AttributeDuration' => 'Durée',
+	'Core:AttributeDuration+' => 'Durée en secondes',
+	'Core:AttributeStopWatch' => 'Chronomètre',
+	'Core:AttributeStopWatch+' => 'Temps passé dans les états configurés',
 	'Core:AttributeDeadline' => 'Délai',
 	'Core:AttributeDeadline+' => 'Date/heure exprimée relativement à l\'heure courante',
 	'Core:AttributeExternalKey' => 'Clé externe',

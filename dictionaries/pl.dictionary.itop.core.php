@@ -128,6 +128,10 @@ Operatory:<br/>
 	<b>&lt;</b><em>data</em><br/>
 	<b>[</b><em>data</em>,<em>data</em><b>]</b>
 </p>',
+	'Core:AttributeDuration' => 'Czas trwania',
+	'Core:AttributeDuration+' => 'Czas trwania w sekundach',
+	'Core:AttributeStopWatch' => 'Stoper',
+	'Core:AttributeStopWatch+' => 'Czas spędzony w skonfigurowanych stanach',
 	'Core:AttributeDeadline' => 'Ostateczny termin',
 	'Core:AttributeDeadline+' => 'Data wyświetlana w stosunku do aktualnego czasu',
 	'Core:AttributeExternalKey' => 'Klucz zewnętrzny',

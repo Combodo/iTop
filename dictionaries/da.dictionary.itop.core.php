@@ -129,6 +129,10 @@ Operators:<br/>
 	<b>&lt;</b><em>date</em><br/>
 	<b>[</b><em>date</em>,<em>date</em><b>]</b>
 </p>',
+	'Core:AttributeDuration' => 'Varighed',
+	'Core:AttributeDuration+' => 'Varighed i sekunder',
+	'Core:AttributeStopWatch' => 'Stopur',
+	'Core:AttributeStopWatch+' => 'Tid tilbragt i de valgte tilstande',
 	'Core:AttributeDeadline' => 'Deadline',
 	'Core:AttributeDeadline+' => 'Date, displayed relatively to the current time~~',
 	'Core:AttributeExternalKey' => 'Ekstern nøgle',

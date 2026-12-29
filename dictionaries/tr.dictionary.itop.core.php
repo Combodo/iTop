@@ -129,6 +129,10 @@ Operators:<br/>
 	<b>&lt;</b><em>date</em><br/>
 	<b>[</b><em>date</em>,<em>date</em><b>]</b>
 </p>~~',
+	'Core:AttributeDuration' => 'Süre',
+	'Core:AttributeDuration+' => 'Saniye cinsinden süre',
+	'Core:AttributeStopWatch' => 'Kronometre',
+	'Core:AttributeStopWatch+' => 'Yapılandırılmış durumlarda geçen süre',
 	'Core:AttributeDeadline' => 'Son tarih',
 	'Core:AttributeDeadline+' => 'Geçerli saate göre görüntülenen tarih',
 	'Core:AttributeExternalKey' => 'Harici anahtar',

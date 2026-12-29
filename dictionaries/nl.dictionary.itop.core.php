@@ -131,6 +131,10 @@ Operators:<br/>
 	<b>&lt;</b><em>date</em><br/>
 	<b>[</b><em>date</em>,<em>date</em><b>]</b>
 </p>',
+	'Core:AttributeDuration' => 'Duur',
+	'Core:AttributeDuration+' => 'Duur in seconden',
+	'Core:AttributeStopWatch' => 'Stopwatch',
+	'Core:AttributeStopWatch+' => 'Tijd doorgebracht in de ingestelde statussen',
 	'Core:AttributeDeadline' => 'Deadline',
 	'Core:AttributeDeadline+' => 'Datum, relatief weergegeven ten opzichte van het huidige tijdstip',
 	'Core:AttributeExternalKey' => 'Externe sleutel (key)',

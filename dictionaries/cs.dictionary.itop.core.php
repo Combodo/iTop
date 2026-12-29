@@ -130,6 +130,10 @@ Operátory:<br/>
     <b>&lt;</b><em>datum</em><br/>
     <b>[</b><em>datum</em>,<em>datum</em><b>]</b>
 </p>',
+	'Core:AttributeDuration' => 'Doba trvání',
+	'Core:AttributeDuration+' => 'Doba trvání v sekundách',
+	'Core:AttributeStopWatch' => 'Stopky',
+	'Core:AttributeStopWatch+' => 'Čas strávený v nastavených stavech',
 	'Core:AttributeDeadline' => 'Uzávěrka',
 	'Core:AttributeDeadline+' => 'Datum, zobrazeno relativně k aktuálnímu času',
 	'Core:AttributeExternalKey' => 'Externí klíč',
