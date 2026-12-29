@@ -296,6 +296,25 @@ final class SensitiveConfigStore
 	}
 
 	/**
+	 * Whether the current process can change the content of the file: it has the write permission (mode or ACL), or it owns the file and
+	 * can thus give itself this permission. The permissions of the directory, which allow to replace the file, are not checked.
+	 * Unlike {@see CanBeUpdated()}, it does not tell whether the setup is able to add parameters to the file.
+	 *
+	 * @return bool false if the file does not exist
+	 * @since 3.2.5 N°10293
+	 */
+	public function IsWritableByCurrentUser(): bool
+	{
+		clearstatcache();
+		if (!is_file($this->sPath)) {
+			return false;
+		}
+
+		return is_writable($this->sPath)
+			|| (PHP_OS_FAMILY !== 'Windows' && function_exists('posix_geteuid') && fileowner($this->sPath) === posix_geteuid());
+	}
+
+	/**
 	 * Append the parameters that are not in the file yet (setup). Existing entries, comments and placeholders are kept as is,
 	 * and the file keeps its owner and group, and is read-only (0440).
 	 *

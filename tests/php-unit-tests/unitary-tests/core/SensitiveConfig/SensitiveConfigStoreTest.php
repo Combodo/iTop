@@ -440,4 +440,24 @@ class SensitiveConfigStoreTest extends ItopTestCase
 			rmdir($sDir);
 		}
 	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testIsWritableByCurrentUser(): void
+	{
+		$oStore = $this->CreateStore(null);
+		$this->assertFalse($oStore->IsWritableByCurrentUser(), 'Missing file');
+
+		$oStore = $this->CreateStore("db_pwd: x\n");
+		$this->assertTrue($oStore->IsWritableByCurrentUser());
+		if (PHP_OS_FAMILY === 'Windows' || !function_exists('posix_geteuid')) {
+			return;
+		}
+		chmod($oStore->GetPath(), 0440);
+		$this->assertTrue($oStore->IsWritableByCurrentUser(), 'The owner can change the permissions');
+
+		// File of another user
+		if (posix_geteuid() !== 0 && is_file('/etc/passwd') && fileowner('/etc/passwd') === 0) {
+			$this->assertFalse((new SensitiveConfigStore('/etc/passwd'))->IsWritableByCurrentUser());
+		}
+	}
 }

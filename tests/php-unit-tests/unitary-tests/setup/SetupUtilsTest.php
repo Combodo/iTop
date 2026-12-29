@@ -200,7 +200,7 @@ class SetupUtilsTest extends ItopTestCase
 	}
 
 	/** @since 3.2.5 N°10293 */
-	public function testCheckSensitiveConfigStoreHasNoMessageWhenTheFileExists(): void
+	public function testCheckSensitiveConfigStoreOnlyReportsAWritableFileWhenItIsComplete(): void
 	{
 		$this->RunWithSensitiveConfigRoot(function (string $sRoot): void {
 			$this->SetInstanceSensitiveConfigPath($sRoot);
@@ -210,8 +210,20 @@ class SetupUtilsTest extends ItopTestCase
 			foreach (SensitiveParameters::FromLocalFile((new Config(null, false))->GetCoreSensitiveKeys())->GetEffective() as $sId) {
 				$sYaml .= ($sId === 'db_pwd') ? '' : $sId.": x\n";
 			}
-			file_put_contents($sRoot.'/production/'.SensitiveConfigStore::FILE_NAME, $sYaml);
-			$this->assertSame([], SetupUtils::CheckSensitiveConfigStore());
+			$sStore = $sRoot.'/production/'.SensitiveConfigStore::FILE_NAME;
+			file_put_contents($sStore, $sYaml);
+			// Read-only, but its owner can change its permissions
+			foreach ([0600, 0440] as $iMode) {
+				chmod($sStore, $iMode);
+				$aResults = SetupUtils::CheckSensitiveConfigStore();
+				$this->assertCount(1, $aResults);
+				$this->assertSame(CheckResult::WARNING, $aResults[0]->iSeverity, 'The setup is not blocked');
+				$this->assertTrue($aResults[0]->bSecurityIssue);
+				$this->assertSame(Dict::S('Setup:SensitiveConfig:Check:Writable'), $aResults[0]->sLabel);
+				$this->assertStringNotContainsString($sRoot, $aResults[0]->sLabel);
+				$this->assertStringNotContainsString('chmod', $aResults[0]->sLabel);
+				$this->assertStringNotContainsString('WITNESS_SECRET', $aResults[0]->sLabel);
+			}
 		});
 	}
 

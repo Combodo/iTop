@@ -94,7 +94,7 @@ class ConfigSensitiveTest extends ItopTestCase
 	{
 		$aMessages = [];
 		$oFileLog = $this->createMock(FileLog::class);
-		$oFileLog->method('Warning')->willReturnCallback(function ($sText, $sChannel = '', $aContext = []) use (&$aMessages) {
+		$oFileLog->method('Error')->willReturnCallback(function ($sText, $sChannel = '', $aContext = []) use (&$aMessages) {
 			if (str_contains($sText, 'sensitive configuration file is missing')) {
 				$aMessages[] = [$sChannel, $aContext];
 			}

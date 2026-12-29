@@ -186,7 +186,9 @@ class SensitiveConfigSetupDBParametersTest extends ItopTestCase
 		$sEnv = $this->CreateIncompleteEnvironment();
 		try {
 			$aResults = SetupUtils::CheckSensitiveConfigStore($sEnv);
-			$this->assertCount(1, $aResults);
+			// The file belongs to the current user: first reported as writable
+			$this->assertCount(2, $aResults);
+			$this->assertTrue(array_shift($aResults)->bSecurityIssue);
 			$this->assertSame(CheckResult::INFO, $aResults[0]->iSeverity);
 			$this->assertFalse($aResults[0]->bSecurityIssue);
 			$this->assertStringContainsString('db_host, db_user', $aResults[0]->sLabel);
@@ -207,7 +209,9 @@ class SensitiveConfigSetupDBParametersTest extends ItopTestCase
 		chmod($sDir, 0500);
 		try {
 			$aResults = SetupUtils::CheckSensitiveConfigStore($sEnv);
-			$this->assertCount(1, $aResults);
+			// The file belongs to the current user: first reported as writable
+			$this->assertCount(2, $aResults);
+			$this->assertTrue(array_shift($aResults)->bSecurityIssue);
 			$this->assertSame(CheckResult::WARNING, $aResults[0]->iSeverity);
 			$this->assertTrue($aResults[0]->bSecurityIssue);
 			$this->assertStringContainsString('db_host, db_user', $aResults[0]->sLabel);

@@ -2061,7 +2061,7 @@ JS
 	}
 
 	/**
-	 * Prerequisites on the sensitive configuration: nothing is reported unless the setup cannot work.
+	 * Prerequisites on the sensitive configuration: nothing is reported unless the setup cannot work, or can write the existing file.
 	 * The sensitive configuration file is created by the setup, so a missing file is only an error when the sensitive parameters
 	 * are not in the configuration file either (the file was removed, or never existed). Never reads the values.
 	 *
@@ -2077,13 +2077,14 @@ JS
 			// The message holds names only, never values
 			return [new CheckResult(CheckResult::WARNING, Dict::Format('Setup:SensitiveConfig:Check:InvalidLocation', utils::EscapeHtml($e->getMessage())))];
 		}
+		$aResults = static::CheckSensitiveConfigStoreIsProtected($oStore);
 		$sConfigFile = APPCONF.$sEnvironment.'/'.ITOP_CONFIG_FILE;
 		if (!is_file($sConfigFile)) {
-			// New installation: the file is created by the setup
-			return [];
+			// New installation: the file is created by the setup, unless it has been provisioned
+			return $aResults;
 		}
 		if ($oStore->Exists()) {
-			return static::CheckSensitiveConfigStoreIsComplete($oStore, $sConfigFile);
+			return array_merge($aResults, static::CheckSensitiveConfigStoreIsComplete($oStore, $sConfigFile));
 		}
 
 		try {
@@ -2101,6 +2102,23 @@ JS
 			utils::EscapeHtml($oStore->GetPath()),
 			utils::EscapeHtml(implode(', ', $aMissing))
 		))];
+	}
+
+	/**
+	 * An existing sensitive configuration file is managed by the system administrator: the web server user, who runs the setup, should only read it.
+	 * Not blocking, as the file created by the setup belongs to this user until the system administrator takes it over.
+	 *
+	 * @return \CheckResult[]
+	 * @since 3.2.5 N°10293
+	 */
+	protected static function CheckSensitiveConfigStoreIsProtected(SensitiveConfigStore $oStore): array
+	{
+		if (!$oStore->IsWritableByCurrentUser()) {
+			return [];
+		}
+
+		// Neither the path of the file nor the command to protect it are displayed: see the documentation and setup/validate-sensitive-config.php
+		return [new CheckResult(CheckResult::WARNING, Dict::S('Setup:SensitiveConfig:Check:Writable'), '', true)];
 	}
 
 	/**

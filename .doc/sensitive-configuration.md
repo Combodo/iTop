@@ -5,6 +5,13 @@ which also displays an information notice before execution and on the completion
 screen. It lists the effective sensitive classification (names only), the
 environment-specific YAML path and the system administrator's responsibility.
 
+The prerequisites step of the setup displays a security issue when the web server user can modify an
+existing sensitive configuration file (write permission, ACL, or ownership of the file). Neither the path
+of the file nor the command to protect it are displayed: run `setup/validate-sensitive-config.php --check`
+as the web server user to get them. It does not block the setup: a file created by the setup belongs to the web server user until
+the system administrator takes it over. Once protected, the setup can no longer add parameters to it (see below).
+The permissions of its directory are not checked: a user who can write in it can still replace the file.
+
 The system administrator can check an environment without changing any files:
 
 ```sh
@@ -16,7 +23,7 @@ after an `[ERROR] STATUS ... missing file` line: run the setup to create it. The
 must be run on the machine (or in the container) that holds the file.
 
 When iTop runs without this file (deleted, not mounted, or in a directory that the web server cannot
-access), a warning giving its expected path is written in `log/error.log` (`Security` channel). The
+access), an error giving its expected path is written in `log/error.log` (`Security` channel). The
 sensitive parameters are then read from the configuration file, or have their default value.
 
 When the user confirms the setup (the wizard itself never writes the sensitive
