@@ -2348,7 +2348,22 @@ class Config
 		}
 		sort($aShadowed);
 		$this->aShadowedSensitiveKeys = $aShadowed;
-		$this->LogSensitiveKeysReadFromConfigFile();
+	}
+
+	/**
+	 * Log what the system administrator has to fix in the sensitive configuration: missing file, or parameters not moved to it yet.
+	 * Not done while loading the config file, as the logs are only enabled afterwards (see {@see MetaModel::LoadConfig()}).
+	 *
+	 * @internal
+	 * @since 3.2.5 N°10293
+	 */
+	public function LogSensitiveConfigIssues(): void
+	{
+		if ($this->bSensitiveStoreExists) {
+			$this->LogSensitiveKeysReadFromConfigFile();
+		} elseif ($this->oSensitiveStore !== null) {
+			$this->LogMissingSensitiveStore();
+		}
 	}
 
 	/**
@@ -2367,6 +2382,28 @@ class Config
 		IssueLog::Warning('Sensitive parameters are read from the configuration file because they are absent from the sensitive configuration file. Run the setup, or setup/validate-sensitive-config.php --fix, to move them.', LogChannels::SECURITY, [
 			'file' => $this->m_sFile,
 			'keys' => $aKeys,
+		]);
+	}
+
+	/**
+	 * Log (once per process and sensitive configuration file) that the sensitive configuration file is missing: every parameter is then read from the config file,
+	 * or has its default value if it is not there.
+	 *
+	 * @since 3.2.5 N°10293
+	 */
+	private function LogMissingSensitiveStore(): void
+	{
+		static $aAlreadyLogged = [];
+
+		$sStorePath = $this->oSensitiveStore->GetPath();
+		if (isset($aAlreadyLogged[$sStorePath])) {
+			return;
+		}
+		// Set before logging, as the log may load the configuration
+		$aAlreadyLogged[$sStorePath] = true;
+		IssueLog::Error('The sensitive configuration file is missing, or its directory is not accessible: sensitive parameters are read from the configuration file. Restore the file, or run the setup to create it.', LogChannels::SECURITY, [
+			'sensitive_file' => $sStorePath,
+			'file' => $this->m_sFile,
 		]);
 	}
 

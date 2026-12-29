@@ -5866,6 +5866,9 @@ abstract class MetaModel
 			DeadLockLog::Enable();
 			DeprecatedCallsLog::Enable();
 			ExceptionLog::Enable();
+
+			// Before connecting to the database, as its parameters may be the missing ones
+			self::$m_oConfig->LogSensitiveConfigIssues();
 		} else {
 			self::$m_bLogIssue = false;
 			self::$m_bLogNotification = false;

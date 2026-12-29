@@ -10,6 +10,9 @@ namespace Combodo\iTop\Test\UnitTest\Core\SensitiveConfig;
 use Combodo\iTop\Test\UnitTest\ItopTestCase;
 use Config;
 use ConfigException;
+use FileLog;
+use IssueLog;
+use LogChannels;
 use ModuleDiscovery;
 
 require_once __DIR__.'/SensitiveConfigTestTrait.php';
@@ -81,6 +84,50 @@ class ConfigSensitiveTest extends ItopTestCase
 		$this->assertStringContainsString("'db_pwd' => 'file_pwd'", $sContent);
 		$this->assertStringContainsString("'encryption_key' => 'file_key'", $sContent);
 		$this->assertStringContainsString("'default_pwd' => 'file_ldap'", $sContent);
+	}
+
+	/**
+	 * @dataProvider MissingStoreIsLoggedProvider
+	 * @since 3.2.5 N°10293
+	 */
+	public function testMissingStoreIsLoggedOnce(?string $sYaml, int $iExpectedLogs): void
+	{
+		$aMessages = [];
+		$oFileLog = $this->createMock(FileLog::class);
+		$oFileLog->method('Warning')->willReturnCallback(function ($sText, $sChannel = '', $aContext = []) use (&$aMessages) {
+			if (str_contains($sText, 'sensitive configuration file is missing')) {
+				$aMessages[] = [$sChannel, $aContext];
+			}
+		});
+		$oLogConfig = $this->createMock(Config::class);
+		$oLogConfig->method('Get')->willReturn('');
+		$aPreviousLogState = [
+			$this->GetNonPublicStaticProperty(IssueLog::class, 'm_oFileLog'),
+			$this->GetNonPublicStaticProperty(IssueLog::class, 'm_oMockMetaModelConfig'),
+		];
+		IssueLog::MockStaticObjects($oFileLog, $oLogConfig);
+		try {
+			$oConfig = $this->LoadConfig($sYaml);
+			$oConfig->LogSensitiveConfigIssues();
+			$this->LoadConfig($sYaml)->LogSensitiveConfigIssues();
+		} finally {
+			IssueLog::MockStaticObjects(...$aPreviousLogState);
+		}
+
+		$this->assertCount($iExpectedLogs, $aMessages);
+		foreach ($aMessages as [$sChannel, $aContext]) {
+			$this->assertSame(LogChannels::SECURITY, $sChannel);
+			$this->assertSame($oConfig->GetSensitiveConfigStore()->GetPath(), $aContext['sensitive_file']);
+			$this->assertStringNotContainsString('file_pwd', json_encode($aContext));
+		}
+	}
+
+	public function MissingStoreIsLoggedProvider(): array
+	{
+		return [
+			'missing file' => [null, 1],
+			'existing file' => [self::STORE_YAML, 0],
+		];
 	}
 
 	public function testUnboundConfigIgnoresTheStore(): void

@@ -15,6 +15,10 @@ When the sensitive configuration file is missing, both `--check` and `--fix` sto
 after an `[ERROR] STATUS ... missing file` line: run the setup to create it. They
 must be run on the machine (or in the container) that holds the file.
 
+When iTop runs without this file (deleted, not mounted, or in a directory that the web server cannot
+access), a warning giving its expected path is written in `log/error.log` (`Security` channel). The
+sensitive parameters are then read from the configuration file, or have their default value.
+
 When the user confirms the setup (the wizard itself never writes the sensitive
 configuration file), parameters that became sensitive (for instance after an upgrade)
 and that are only defined in the configuration file are automatically added to the
