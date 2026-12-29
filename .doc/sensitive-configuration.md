@@ -98,6 +98,11 @@ The `.local` file stays minimal (an addition cancels a matching `-` line and is 
 parameter that is not already in the baseline, and the other way round for a removal), its other
 lines are kept, and with `--backup` a timestamped backup is created before it is modified.
 
+`access_mode` can never be classified as sensitive, as iTop and the setup change it while running (read-only mode during
+a setup). The list of such parameters is in the code (`SensitiveParameters::NEVER_SENSITIVE`) and cannot be overridden: a
+`+<parameter>` line is ignored, with a warning in the setup log and in `--check`, and `--add` refuses them. A value found in the
+sensitive configuration file is ignored: the configuration editor reports it, and `--fix` moves it back to the configuration file.
+
 `--fix` displays a plan and requires typing `APPLY`. It moves sensitive parameters
 from PHP to YAML and non-sensitive parameters in the opposite direction according
 to the effective classification. Identical duplicates are removed from the wrong
@@ -171,6 +176,7 @@ may leave duplicate entries; keep the backups, if any, and rerun the check.
 
 ## Settings declared as sensitive by a module
 
+iTop holds no list of sensitive module settings: a setting that its module does not declare is a regular one (unless added in `.local`).
 A module declares its sensitive settings in its `module.<name>.php`, with a `settings_definitions`
 entry next to `settings` (same shape as the `'sensitive' => true` flag of the core parameters):
 

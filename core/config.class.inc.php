@@ -2757,13 +2757,16 @@ class Config
 	}
 
 	/**
-	 * @return string[] names of declassified parameters still present in the sensitive store
+	 * @return string[] names of the parameters still present in the sensitive store while they are declassified, or can never be sensitive
 	 * @since 3.2.5 N°10293
 	 */
 	public function GetDeclassifiedKeysInSensitiveStore(): array
 	{
 		return $this->bSensitiveStoreExists
-			? array_values(array_intersect($this->oSensitiveParameters->GetRemoved(), $this->oSensitiveStore->GetKeys()))
+			? array_values(array_intersect(
+				array_unique(array_merge($this->oSensitiveParameters->GetRemoved(), SensitiveParameters::NEVER_SENSITIVE)),
+				$this->oSensitiveStore->GetKeys()
+			))
 			: [];
 	}
 

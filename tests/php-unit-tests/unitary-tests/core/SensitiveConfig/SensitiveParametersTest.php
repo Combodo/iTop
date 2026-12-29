@@ -7,6 +7,7 @@
 
 namespace Combodo\iTop\Test\UnitTest\Core\SensitiveConfig;
 
+use Combodo\iTop\Core\Config\Sensitive\ModuleDefinitionsReader;
 use Combodo\iTop\Core\Config\Sensitive\SensitiveParameters;
 use Combodo\iTop\SystemInformation\Service\SysInfoConfig;
 use Combodo\iTop\Test\UnitTest\ItopTestCase;
@@ -18,6 +19,8 @@ class SensitiveParametersTest extends ItopTestCase
 {
 	use SensitiveConfigTestTrait;
 
+	/** Settings declared as sensitive by the modules */
+	private const MODULE_KEYS = ['authent-ldap.default_pwd', 'combodo-saml.privatekey', 'combodo-saml.x509cert'];
 	private const BASELINE = [
 		'apc_cache.enabled',
 		'apc_cache.query_ttl',
@@ -57,16 +60,37 @@ class SensitiveParametersTest extends ItopTestCase
 		return (new Config(null, false))->GetCoreSensitiveKeys();
 	}
 
+	/** @return string[] core parameters, and settings declared by the modules */
+	private function GetSensitiveKeys(): array
+	{
+		return array_merge($this->GetCoreKeys(), self::MODULE_KEYS);
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testModuleSettingsAreOnlySensitiveWhenDeclared(): void
+	{
+		$aBaseline = (new SensitiveParameters($this->GetCoreKeys()))->GetBaseline();
+		$this->assertSame(array_values(array_diff(self::BASELINE, self::MODULE_KEYS)), $aBaseline);
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testAuthentLdapDeclaresItsPassword(): void
+	{
+		$aDefinitions = ModuleDefinitionsReader::ReadContent(file_get_contents(APPROOT.'datamodels/2.x/authent-ldap/module.authent-ldap.php'));
+		$this->assertSame('string', $aDefinitions['authent-ldap.default_pwd']['type'] ?? null);
+		$this->assertMatchesRegularExpression("/'default_pwd' => \[\s*'sensitive' => true,/", file_get_contents(APPROOT.'datamodels/2.x/authent-ldap/module.authent-ldap.php'));
+	}
+
 	public function testBaselineWithoutLocalFile(): void
 	{
-		$oParameters = SensitiveParameters::FromLocalFile($this->GetCoreKeys(), $this->sFixtureDir.'/missing.local');
+		$oParameters = SensitiveParameters::FromLocalFile($this->GetSensitiveKeys(), $this->sFixtureDir.'/missing.local');
 		$this->assertSame(self::BASELINE, $oParameters->GetEffective());
 		$this->assertSame(self::BASELINE, $oParameters->GetBaseline());
 	}
 
 	public function testLocalAdditionsAndRemovals(): void
 	{
-		$oParameters = new SensitiveParameters($this->GetCoreKeys(), "# comment\n\n+my_custom_module.api_key\nother_mod.token\n-db_tls.enabled\n-email_transport_smtp.password\n");
+		$oParameters = new SensitiveParameters($this->GetSensitiveKeys(), "# comment\n\n+my_custom_module.api_key\nother_mod.token\n-db_tls.enabled\n-email_transport_smtp.password\n");
 		$aExpected = array_values(array_diff(array_merge(self::BASELINE, ['my_custom_module.api_key', 'other_mod.token']), ['db_tls.enabled', 'email_transport_smtp.password']));
 		sort($aExpected);
 		$this->assertSame($aExpected, $oParameters->GetEffective());
@@ -122,13 +146,13 @@ class SensitiveParametersTest extends ItopTestCase
 
 	public function testRemovalWinsOverAddition(): void
 	{
-		$oParameters = new SensitiveParameters($this->GetCoreKeys(), "-foo.bar\n+foo.bar\n");
+		$oParameters = new SensitiveParameters($this->GetSensitiveKeys(), "-foo.bar\n+foo.bar\n");
 		$this->assertFalse($oParameters->IsSensitive('foo.bar'));
 	}
 
 	public function testInvalidLinesAreReported(): void
 	{
-		$oParameters = new SensitiveParameters($this->GetCoreKeys(), "+\n- \ndb pwd\n\$x\n# ok\n+good.one\n");
+		$oParameters = new SensitiveParameters($this->GetSensitiveKeys(), "+\n- \ndb pwd\n\$x\n# ok\n+good.one\n");
 		$this->assertSame([1 => '+', 2 => '- ', 3 => 'db pwd', 4 => '$x'], $oParameters->GetInvalidLines());
 		$this->assertTrue($oParameters->IsSensitive('good.one'));
 		$this->assertSame(self::BASELINE, array_values(array_diff($oParameters->GetEffective(), ['good.one'])));
@@ -139,7 +163,7 @@ class SensitiveParametersTest extends ItopTestCase
 		$aExclusionList = class_exists(SysInfoConfig::class)
 			? SysInfoConfig::EXCLUSION_LIST
 			: ['db_pwd', 'default_pwd', 'email_transport_smtp.password', 'encryption_key', 'x509cert', 'privatekey'];
-		$aBaseline = (new SensitiveParameters($this->GetCoreKeys()))->GetBaseline();
+		$aBaseline = (new SensitiveParameters($this->GetSensitiveKeys()))->GetBaseline();
 		foreach ($aExclusionList as $sKey) {
 			$bFound = in_array($sKey, $aBaseline, true) || count(preg_grep('/\.'.preg_quote($sKey, '/').'$/', $aBaseline)) > 0;
 			$this->assertTrue($bFound, "$sKey must be part of the baseline");
@@ -149,12 +173,12 @@ class SensitiveParametersTest extends ItopTestCase
 	public function testWriteMaterializedFileOverwrites(): void
 	{
 		$sPath = $this->WriteFile('sensitive.parameters.env', "old content\n+hand.edit\n");
-		$oParameters = new SensitiveParameters($this->GetCoreKeys(), "+my.custom\n");
+		$oParameters = new SensitiveParameters($this->GetSensitiveKeys(), "+my.custom\n");
 		$this->assertTrue($oParameters->WriteMaterializedFile($sPath, '/etc/itop/production/sensitive-config-itop.yml'));
 		$sContent = file_get_contents($sPath);
 		$this->assertStringStartsWith(SensitiveParameters::MATERIALIZED_HEADER."\n#", $sContent);
 		$this->assertStringContainsString("\nITOP_SENSITIVE_CONFIG_PATH=/etc/itop\n# Sensitive configuration file: /etc/itop/production/sensitive-config-itop.yml\n", $sContent);
-		$aModuleKeys = ['authent-ldap.default_pwd', 'combodo-saml.privatekey', 'combodo-saml.x509cert'];
+		$aModuleKeys = self::MODULE_KEYS;
 		$aCoreKeys = array_values(array_diff(self::BASELINE, $aModuleKeys));
 		$this->assertStringEndsWith("\n".implode("\n", $aCoreKeys)."\n# Settings of the modules\n".implode("\n", $aModuleKeys)."\n", $sContent);
 		$this->assertStringNotContainsString('hand.edit', $sContent);
@@ -164,7 +188,7 @@ class SensitiveParametersTest extends ItopTestCase
 	public function testReadMaterializedBaseline(): void
 	{
 		$this->assertNull(SensitiveParameters::ReadMaterializedBaseline($this->sFixtureDir.'/missing.env'));
-		$oParameters = new SensitiveParameters($this->GetCoreKeys());
+		$oParameters = new SensitiveParameters($this->GetSensitiveKeys());
 		$sPath = $this->sFixtureDir.'/sensitive.parameters.env';
 		$oParameters->WriteMaterializedFile($sPath, '/etc/itop/production/sensitive-config-itop.yml');
 		$this->assertSame(self::BASELINE, SensitiveParameters::ReadMaterializedBaseline($sPath));
@@ -176,7 +200,7 @@ class SensitiveParametersTest extends ItopTestCase
 		// No .local file: the default location is written as well
 		$sPath = $this->sFixtureDir.'/sensitive.parameters.env';
 		$sStorePath = APPCONF.'production/sensitive-config-itop.yml';
-		$this->assertTrue((new SensitiveParameters($this->GetCoreKeys()))->WriteMaterializedFile($sPath, $sStorePath));
+		$this->assertTrue((new SensitiveParameters($this->GetSensitiveKeys()))->WriteMaterializedFile($sPath, $sStorePath));
 		$sContent = file_get_contents($sPath);
 		$this->assertStringContainsString("\nITOP_SENSITIVE_CONFIG_PATH=".rtrim(APPCONF, '/')."\n# Sensitive configuration file: $sStorePath\n", $sContent);
 	}
@@ -184,17 +208,17 @@ class SensitiveParametersTest extends ItopTestCase
 	/** @since 3.2.5 N°10293 */
 	public function testConfigPathInLocalFile(): void
 	{
-		$this->assertNull((new SensitiveParameters($this->GetCoreKeys(), "+my.custom\n"))->GetConfigPath());
-		$this->assertNull((new SensitiveParameters($this->GetCoreKeys(), "ITOP_SENSITIVE_CONFIG_PATH=\n"))->GetConfigPath());
+		$this->assertNull((new SensitiveParameters($this->GetSensitiveKeys(), "+my.custom\n"))->GetConfigPath());
+		$this->assertNull((new SensitiveParameters($this->GetSensitiveKeys(), "ITOP_SENSITIVE_CONFIG_PATH=\n"))->GetConfigPath());
 		foreach (["ITOP_SENSITIVE_CONFIG_PATH=/etc/itop", " ITOP_SENSITIVE_CONFIG_PATH = '/etc/itop' ", 'ITOP_SENSITIVE_CONFIG_PATH="/etc/itop"'] as $sLine) {
-			$oParameters = new SensitiveParameters($this->GetCoreKeys(), "+my.custom\n$sLine\n-db_pwd\n");
+			$oParameters = new SensitiveParameters($this->GetSensitiveKeys(), "+my.custom\n$sLine\n-db_pwd\n");
 			$this->assertSame('/etc/itop', $oParameters->GetConfigPath(), $sLine);
 			$this->assertSame([], $oParameters->GetInvalidLines(), $sLine);
 			$this->assertSame(['my.custom'], $oParameters->GetAdded());
 			$this->assertSame(['db_pwd'], $oParameters->GetRemoved());
 		}
 		// Only this key is accepted as an assignment
-		$this->assertSame([1 => 'OTHER_VAR=/etc/itop'], (new SensitiveParameters($this->GetCoreKeys(), "OTHER_VAR=/etc/itop\n"))->GetInvalidLines());
+		$this->assertSame([1 => 'OTHER_VAR=/etc/itop'], (new SensitiveParameters($this->GetSensitiveKeys(), "OTHER_VAR=/etc/itop\n"))->GetInvalidLines());
 	}
 
 	/** @since 3.2.5 N°10293 */
@@ -205,7 +229,7 @@ class SensitiveParametersTest extends ItopTestCase
 
 		SensitiveParameters::WriteLocalFile('/etc/itop', $sFile);
 
-		$oParameters = SensitiveParameters::FromLocalFile($this->GetCoreKeys(), $sFile);
+		$oParameters = SensitiveParameters::FromLocalFile($this->GetSensitiveKeys(), $sFile);
 		$this->assertSame('/etc/itop', $oParameters->GetConfigPath());
 		$this->assertSame(['my.custom'], $oParameters->GetAdded());
 		$this->assertSame(['db_pwd'], $oParameters->GetRemoved());
@@ -214,7 +238,7 @@ class SensitiveParametersTest extends ItopTestCase
 
 		// The default location is not recorded
 		SensitiveParameters::WriteLocalFile(null, $sFile);
-		$oParameters = SensitiveParameters::FromLocalFile($this->GetCoreKeys(), $sFile);
+		$oParameters = SensitiveParameters::FromLocalFile($this->GetSensitiveKeys(), $sFile);
 		$this->assertNull($oParameters->GetConfigPath());
 		$this->assertSame(['my.custom'], $oParameters->GetAdded());
 	}
@@ -240,5 +264,29 @@ class SensitiveParametersTest extends ItopTestCase
 		$oParameters = new SensitiveParameters([]);
 		$this->expectException(\ConfigException::class);
 		$oParameters->BuildLocalContent(null, ['bad name'], []);
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testNeverSensitiveParametersAreIgnored(): void
+	{
+		$oParameters = new SensitiveParameters(array_merge($this->GetSensitiveKeys(), ['access_mode']), "+access_mode\n+my.custom\n");
+		$this->assertSame(['access_mode'], $oParameters->GetRefused());
+		$this->assertSame(['my.custom'], $oParameters->GetAdded());
+		$this->assertSame([], $oParameters->GetInvalidLines());
+		$this->assertSame([], array_intersect(SensitiveParameters::NEVER_SENSITIVE, $oParameters->GetEffective()));
+		$this->assertSame('', $oParameters->BuildLocalContent("+access_mode\n", [], ['access_mode']), 'The useless line can be removed');
+
+		$this->expectException(\ConfigException::class);
+		$oParameters->BuildLocalContent(null, ['access_mode'], []);
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testNeverSensitiveParametersExistAndAreNotFlaggedAsSensitive(): void
+	{
+		$oConfig = new \Config(null, false);
+		foreach (SensitiveParameters::NEVER_SENSITIVE as $sId) {
+			$this->assertTrue($oConfig->IsProperty($sId), $sId);
+		}
+		$this->assertSame([], array_intersect(SensitiveParameters::NEVER_SENSITIVE, $oConfig->GetCoreSensitiveKeys()));
 	}
 }

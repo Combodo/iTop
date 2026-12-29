@@ -80,6 +80,9 @@ final class SensitiveConfigDiagnostic
 		foreach ($oParameters->GetRemoved() as $sId) {
 			$this->Add(self::SEVERITY_INFO, 'I_DECLASSIFIED', $sId, 'Parameter declassified through '.SensitiveParameters::LOCAL_FILE_NAME);
 		}
+		foreach ($oParameters->GetRefused() as $sId) {
+			$this->Add(self::SEVERITY_WARNING, 'W_NEVER_SENSITIVE', $sId, 'Cannot be classified as sensitive, as iTop changes it while running: ignored in '.SensitiveParameters::LOCAL_FILE_NAME);
+		}
 		foreach (array_keys($oParameters->GetInvalidLines()) as $iLine) {
 			$this->Add(self::SEVERITY_WARNING, 'W_LOCAL_SYNTAX', 'line '.$iLine, 'Invalid line ignored in '.SensitiveParameters::LOCAL_FILE_NAME);
 		}

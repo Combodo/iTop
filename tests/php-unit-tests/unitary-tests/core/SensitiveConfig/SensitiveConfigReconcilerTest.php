@@ -239,16 +239,26 @@ class SensitiveConfigReconcilerTest extends TestCase
 	/** @since 3.2.5 N°10293 */
 	public function testMovedCoreValuesKeepTheirExistingNormalization(): void
 	{
-		$sConfig = $this->WriteConfigFile(['db_pwd' => '  p  ', 'encryption_key' => '  k  ', 'access_mode' => ' 1 '] + $this->GetDBSettings(), [
+		$sConfig = $this->WriteConfigFile(['db_pwd' => '  p  ', 'encryption_key' => '  k  ', 'email_transport_smtp.port' => ' 25 '] + $this->GetDBSettings(), [
 			'authent-ldap' => ['default_pwd' => '  module_pwd  '],
 		]);
-		$oStore = $this->CreateStore('', "+access_mode\n");
+		$oStore = $this->CreateStore('', "+email_transport_smtp.port\n");
 		(new SensitiveConfigReconciler($sConfig, $oStore))->Apply('APPLY');
 		$aValues = (new SensitiveConfigStore($oStore->GetPath()))->GetRawValues();
 		$this->assertSame('p', $aValues['db_pwd']);
 		$this->assertSame('k', $aValues['encryption_key']);
-		$this->assertSame(1, $aValues['access_mode']);
+		$this->assertSame(25, $aValues['email_transport_smtp.port']);
 		$this->assertSame('  module_pwd  ', $aValues['authent-ldap.default_pwd']);
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testNeverSensitiveParameterIsMovedBackToTheConfigFile(): void
+	{
+		$sConfig = $this->WriteConfigFile(['db_pwd' => 'p', 'encryption_key' => 'k'] + $this->GetDBSettings());
+		$oStore = $this->CreateStore("access_mode: 2\n", "+access_mode\n");
+		(new SensitiveConfigReconciler($sConfig, $oStore))->Apply('APPLY');
+		$this->assertArrayNotHasKey('access_mode', (new SensitiveConfigStore($oStore->GetPath()))->GetRawValues());
+		$this->assertStringContainsString("'access_mode' => 2", file_get_contents($sConfig));
 	}
 
 	/** @since 3.2.5 N°10293 */

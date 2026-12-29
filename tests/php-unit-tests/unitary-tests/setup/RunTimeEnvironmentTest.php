@@ -260,6 +260,7 @@ class RunTimeEnvironmentTest extends TestCase
 		$oConfig->Set('email_transport_smtp.password', 'smtp_pwd');
 		$oConfig->SetModuleSetting('authent-ldap', 'default_pwd', 'ldap_pwd');
 		$oConfig->SetModuleSetting('authent-ldap', 'host', 'ldap.example.com');
+		$oConfig->SetModuleSensitiveKeys(['authent-ldap.default_pwd']);
 
 		return $oConfig;
 	}

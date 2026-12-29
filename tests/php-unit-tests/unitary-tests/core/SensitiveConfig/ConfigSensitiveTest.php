@@ -630,4 +630,16 @@ PHP);
 		$this->assertSame('file_ldap', $oReloaded->GetModuleSetting('authent-ldap', 'default_pwd'));
 		$this->assertSame([], $oReloaded->GetShadowedSensitiveKeys());
 	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testNeverSensitiveParameterCanBeChangedAndIgnoresTheStore(): void
+	{
+		$oConfig = $this->LoadConfig(self::STORE_YAML."access_mode: 2\n", "+access_mode\n");
+		$this->assertFalse($oConfig->IsSensitive('access_mode'));
+		$this->assertSame(ACCESS_FULL, $oConfig->Get('access_mode'));
+		$this->assertSame(['access_mode'], $oConfig->GetDeclassifiedKeysInSensitiveStore());
+
+		$oConfig->Set('access_mode', ACCESS_READONLY);
+		$this->assertSame(ACCESS_READONLY, $oConfig->Get('access_mode'));
+	}
 }

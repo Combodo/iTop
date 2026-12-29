@@ -14,7 +14,7 @@ use utils;
  * Classification of sensitive parameters (N°10293).
  *
  * Effective set = baseline (coded, never editable from the UI) ∪ additions (.local) − removals (.local).
- * A removal always wins over an addition.
+ * A removal always wins over an addition, and the parameters of {@see NEVER_SENSITIVE} are never part of the effective set.
  * The .local file also holds the root directory of the sensitive store ({@see CONFIG_PATH_KEY}).
  *
  * @since 3.2.5 N°10293
@@ -23,11 +23,12 @@ final class SensitiveParameters
 {
 	/** Legacy settings (not declared in Config::$m_aSettings) classified as sensitive */
 	public const LEGACY_BASELINE = ['encryption_key'];
-	/** Module settings classified as sensitive, as "<module>.<property>" */
-	public const MODULE_BASELINE = [
-		'authent-ldap.default_pwd',
-		'combodo-saml.x509cert',
-		'combodo-saml.privatekey',
+	/**
+	 * Parameters that can never be classified as sensitive, whatever the .local file contains: iTop, the setup or an extension changes them
+	 * while running, which is refused (or overwritten by the value of the sensitive store) for a sensitive parameter. None of them is a secret.
+	 */
+	public const NEVER_SENSITIVE = [
+		'access_mode', // Read-only mode during the setup and the restore of a backup
 	];
 	public const LOCAL_FILE_NAME = 'sensitive.parameters.env.local';
 	public const MATERIALIZED_FILE_NAME = 'sensitive.parameters.env';
@@ -48,17 +49,19 @@ final class SensitiveParameters
 	private array $aAdded = [];
 	/** @var string[] */
 	private array $aRemoved = [];
+	/** @var string[] */
+	private array $aRefused = [];
 	/** @var array<int, string> line number => raw line */
 	private array $aInvalidLines = [];
 	private ?string $sConfigPath = null;
 
 	/**
-	 * @param string[] $aCoreSensitiveKeys keys of Config::$m_aSettings flagged as sensitive
+	 * @param string[] $aSensitiveKeys keys of Config::$m_aSettings flagged as sensitive, and settings declared as sensitive by the modules ({@see \Config::GetSensitiveBaselineKeys()})
 	 * @param string|null $sLocalContent content of the .local override file (null = no file)
 	 */
-	public function __construct(array $aCoreSensitiveKeys, ?string $sLocalContent = null)
+	public function __construct(array $aSensitiveKeys, ?string $sLocalContent = null)
 	{
-		$aBaseline = array_unique(array_merge($aCoreSensitiveKeys, self::LEGACY_BASELINE, self::MODULE_BASELINE));
+		$aBaseline = array_diff(array_unique(array_merge($aSensitiveKeys, self::LEGACY_BASELINE)), self::NEVER_SENSITIVE);
 		sort($aBaseline);
 		$this->aBaseline = $aBaseline;
 		if ($sLocalContent !== null) {
@@ -180,12 +183,15 @@ final class SensitiveParameters
 			}
 			if ($bRemove) {
 				$this->aRemoved[$sLine] = $sLine;
+			} elseif (in_array($sLine, self::NEVER_SENSITIVE, true)) {
+				$this->aRefused[$sLine] = $sLine;
 			} else {
 				$this->aAdded[$sLine] = $sLine;
 			}
 		}
 		$this->aRemoved = array_values($this->aRemoved);
 		$this->aAdded = array_values($this->aAdded);
+		$this->aRefused = array_values($this->aRefused);
 	}
 
 	/** @return string[] */
@@ -194,7 +200,7 @@ final class SensitiveParameters
 		return $this->aBaseline;
 	}
 
-	/** @return string[] */
+	/** @return string[] identifiers added through .local, without the refused ones (see {@see GetRefused()}) */
 	public function GetAdded(): array
 	{
 		return $this->aAdded;
@@ -204,6 +210,15 @@ final class SensitiveParameters
 	public function GetRemoved(): array
 	{
 		return $this->aRemoved;
+	}
+
+	/**
+	 * @return string[] identifiers added through .local but ignored, as they are in {@see NEVER_SENSITIVE}
+	 * @since 3.2.5 N°10293
+	 */
+	public function GetRefused(): array
+	{
+		return $this->aRefused;
 	}
 
 	/** @return array<int, string> line number => raw line */
@@ -272,7 +287,7 @@ final class SensitiveParameters
 	 * @param string[] $aRemoved parameters to declassify
 	 *
 	 * @return string new content of the .local file
-	 * @throws \ConfigException if an identifier is invalid or both added and removed
+	 * @throws \ConfigException if an identifier is invalid, both added and removed, or added while it can never be sensitive
 	 */
 	public function BuildLocalContent(?string $sLocalContent, array $aAdded, array $aRemoved): string
 	{
@@ -280,6 +295,10 @@ final class SensitiveParameters
 			if (!preg_match(self::ID_PATTERN, $sId)) {
 				throw new ConfigException('Invalid parameter identifier', ['key' => $sId]);
 			}
+		}
+		$aRefused = array_intersect($aAdded, self::NEVER_SENSITIVE);
+		if ($aRefused !== []) {
+			throw new ConfigException('This parameter cannot be classified as sensitive', ['key' => implode(', ', $aRefused)]);
 		}
 		$aBoth = array_intersect($aAdded, $aRemoved);
 		if ($aBoth !== []) {

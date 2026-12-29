@@ -87,6 +87,10 @@ foreach (array_slice($argv, 1) as $sArg) {
 				fwrite(STDERR, "Invalid parameter name: ".preg_replace('/[^\w=\-.\/]/', '?', $sId)."\n");
 				exit(2);
 			}
+			if ($bAdd && in_array($sId, SensitiveParameters::NEVER_SENSITIVE, true)) {
+				fwrite(STDERR, "This parameter cannot be classified as sensitive, as iTop changes it while running: $sId\n");
+				exit(2);
+			}
 		}
 		if ($aIds === []) {
 			fwrite(STDERR, "No parameter given to ".($bAdd ? '--add' : '--remove')."\n");

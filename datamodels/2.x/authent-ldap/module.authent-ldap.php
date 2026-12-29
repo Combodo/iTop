@@ -58,6 +58,13 @@ if (function_exists('ldap_connect')) {
 				'debug' => false,
 				'servers' => [],
 			],
+			'settings_definitions' => [
+				'default_pwd' => [
+					'sensitive' => true,
+					'type' => 'string',
+					'description' => 'Password used for the initial bind to the LDAP server, blank for an anonymous bind',
+				],
+			],
 		]
 	);
 

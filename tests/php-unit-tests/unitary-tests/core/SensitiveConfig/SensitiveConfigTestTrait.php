@@ -8,6 +8,7 @@
 namespace Combodo\iTop\Test\UnitTest\Core\SensitiveConfig;
 
 use Combodo\iTop\Core\Config\Sensitive\SensitiveConfigStore;
+use Combodo\iTop\Core\Config\Sensitive\SensitiveParameters;
 use ConfigPlaceholdersResolver;
 use SetupUtils;
 
@@ -85,6 +86,11 @@ trait SensitiveConfigTestTrait
 		$sLocalPath = $this->sFixtureDir.'/sensitive.parameters.env.local';
 		if ($sLocal !== null) {
 			file_put_contents($sLocalPath, $sLocal);
+		}
+		// Settings declared by the modules, as recorded by the setup next to the .local file
+		$sMaterializedPath = $this->sFixtureDir.'/'.SensitiveParameters::MATERIALIZED_FILE_NAME;
+		if (!is_file($sMaterializedPath)) {
+			file_put_contents($sMaterializedPath, "authent-ldap.default_pwd\ncombodo-saml.privatekey\ncombodo-saml.x509cert\n");
 		}
 		$oResolver = ($aEnv === null) ? new ConfigPlaceholdersResolver(['NONE' => 1], ['NONE' => 1]) : new ConfigPlaceholdersResolver($aEnv, ['NONE' => 1]);
 

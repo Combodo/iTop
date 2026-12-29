@@ -8,6 +8,7 @@
 namespace Combodo\iTop\Test\UnitTest\Core\SensitiveConfig;
 
 use Combodo\iTop\Core\Config\Sensitive\SensitiveConfigStore;
+use Combodo\iTop\Core\Config\Sensitive\SensitiveParameters;
 use Combodo\iTop\Test\UnitTest\ItopTestCase;
 use ConfigException;
 
@@ -375,7 +376,7 @@ class SensitiveConfigStoreTest extends ItopTestCase
 		if (DIRECTORY_SEPARATOR === '/') {
 			$this->assertSame(0440, fileperms($oStore->GetPath()) & 0777);
 		}
-		$this->assertSame(['.', '..', SensitiveConfigStore::FILE_NAME], scandir($this->sFixtureDir), 'No temporary file left behind');
+		$this->assertSame(['.', '..', SensitiveConfigStore::FILE_NAME, SensitiveParameters::MATERIALIZED_FILE_NAME], scandir($this->sFixtureDir), 'No temporary file left behind');
 	}
 
 	public function testInitializeWithoutValuesCreatesEmptyStore(): void
