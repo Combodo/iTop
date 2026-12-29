@@ -54,6 +54,8 @@ Dict::Add('ZH CN', 'Chinese', '简体中文', [
 <br>
 <div>现在就配置它,看看您的警报流程可以变得多么高效！</div>',
 	'UI:WelcomePopup:Message:325_01_SensitiveConfig_AdminOnly:Title' => 'Sensitive parameters~~',
+	'UI:WelcomePopup:Message:325_01_SensitiveConfig_AdminOnly:ViewMore' => 'View %1$s more~~',
+	'UI:WelcomePopup:Message:325_01_SensitiveConfig_AdminOnly:ViewLess' => 'View less~~',
 	'UI:WelcomePopup:Message:325_01_SensitiveConfig_AdminOnly:Description' => '<div>They are now managed by the system administrator and no longer available in the <a href="%1$s">configuration editor</a>:</div>
 <div>%2$s</div>~~',
 	'UI:WelcomePopup:Message:325_02_SensitiveConfigAvailable_AdminOnly:Title' => 'Sensitive parameters~~',

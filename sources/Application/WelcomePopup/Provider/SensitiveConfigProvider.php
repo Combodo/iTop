@@ -28,6 +28,8 @@ class SensitiveConfigProvider extends AbstractWelcomePopupExtension
 	public const CONFIG_EDITOR_MENU_ID = 'ConfigEditor';
 	public const MESSAGE_ID_ACTIVE = '325_01_SensitiveConfig_AdminOnly';
 	public const MESSAGE_ID_AVAILABLE = '325_02_SensitiveConfigAvailable_AdminOnly';
+	/** Number of parameters always displayed, the others are folded */
+	public const VISIBLE_KEYS_COUNT = 5;
 
 	/**
 	 * @inheritDoc
@@ -51,7 +53,7 @@ class SensitiveConfigProvider extends AbstractWelcomePopupExtension
 		if ($bStoreExists) {
 			// Names only, never values
 			$aKeys = MetaModel::GetConfig()->GetSensitiveKeys();
-			$sKeys = implode('<br>', array_map(static fn (string $sKey): string => utils::EscapeHtml($sKey), $aKeys));
+			$sKeys = static::MakeKeysHtml($aKeys);
 
 			return [
 				MessageFactory::MakeForLeftTextsRightIllustrationAsSVGMarkup(
@@ -71,6 +73,35 @@ class SensitiveConfigProvider extends AbstractWelcomePopupExtension
 				$sIllustrationUrl
 			),
 		];
+	}
+
+	/**
+	 * The first parameters are listed, the others are folded in a scrollable list that the user can expand (no JavaScript needed)
+	 *
+	 * @param string[] $aKeys parameter names (never values)
+	 *
+	 * @return string HTML
+	 */
+	public static function MakeKeysHtml(array $aKeys): string
+	{
+		$fMakeList = static fn (array $aNames): string => '<ul class="ibo-welcome-popup--sensitive-keys">'
+			.implode('', array_map(static fn (string $sKey): string => '<li>'.utils::EscapeHtml($sKey).'</li>', $aNames))
+			.'</ul>';
+
+		$aVisible = array_slice($aKeys, 0, static::VISIBLE_KEYS_COUNT);
+		$aFolded = array_slice($aKeys, static::VISIBLE_KEYS_COUNT);
+		$sHtml = $fMakeList($aVisible);
+		if (count($aFolded) === 0) {
+			return $sHtml;
+		}
+
+		$sPrefix = 'UI:WelcomePopup:Message:'.static::MESSAGE_ID_ACTIVE;
+
+		return $sHtml
+			.'<details class="ibo-welcome-popup--sensitive-keys-more"><summary>'
+			.'<span class="ibo-welcome-popup--sensitive-keys-more-label">'.utils::EscapeHtml(Dict::Format($sPrefix.':ViewMore', count($aFolded))).'</span>'
+			.'<span class="ibo-welcome-popup--sensitive-keys-less-label">'.utils::EscapeHtml(Dict::S($sPrefix.':ViewLess')).'</span>'
+			.'</summary><div class="ibo-welcome-popup--sensitive-keys-scroll">'.$fMakeList($aFolded).'</div></details>';
 	}
 
 	/**

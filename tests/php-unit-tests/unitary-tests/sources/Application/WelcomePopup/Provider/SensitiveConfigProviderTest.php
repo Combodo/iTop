@@ -92,6 +92,22 @@ class SensitiveConfigProviderTest extends ItopDataTestCase
 	}
 
 	/** @since 3.2.5 N°10293 */
+	public function testKeysAreFoldedAfterTheFirstOnesAndEscaped(): void
+	{
+		$sShort = SensitiveConfigProvider::MakeKeysHtml(['a', 'b']);
+		$this->assertStringNotContainsString('<details', $sShort);
+		$this->assertSame(2, substr_count($sShort, '<li>'));
+
+		$aKeys = ['<b>x</b>', 'k2', 'k3', 'k4', 'k5', 'k6', 'k7'];
+		$sHtml = SensitiveConfigProvider::MakeKeysHtml($aKeys);
+		$this->assertSame(7, substr_count($sHtml, '<li>'));
+		$this->assertStringNotContainsString('<b>', $sHtml);
+		[$sVisible, $sFolded] = explode('<details', $sHtml, 2);
+		$this->assertSame(SensitiveConfigProvider::VISIBLE_KEYS_COUNT, substr_count($sVisible, '<li>'));
+		$this->assertSame(2, substr_count($sFolded, '<li>'));
+	}
+
+	/** @since 3.2.5 N°10293 */
 	public function testNoMessageWhenTheLocationIsInvalid(): void
 	{
 		$this->SetInstanceSensitiveConfigPath('relative/path');
