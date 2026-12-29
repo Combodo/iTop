@@ -174,6 +174,12 @@ Operators:<br/>
 	<b>[</b><em>date</em>,<em>date</em><b>]</b>
 </p>',
 
+	'Core:AttributeDuration' => 'Duration',
+	'Core:AttributeDuration+' => 'Time span in seconds',
+
+	'Core:AttributeStopWatch' => 'Stopwatch',
+	'Core:AttributeStopWatch+' => 'Time spent in the configured states',
+
 	'Core:AttributeDeadline' => 'Deadline',
 	'Core:AttributeDeadline+' => 'Date, displayed relatively to the current time',
 

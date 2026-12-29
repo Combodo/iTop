@@ -128,6 +128,10 @@ Operators:<br/>
 	<b>&lt;</b><em>日付</em><br/>
 	<b>[</b><em>日付</em>,<em>日付</em><b>]</b>
 </p>',
+	'Core:AttributeDuration' => '期間',
+	'Core:AttributeDuration+' => '秒単位の期間',
+	'Core:AttributeStopWatch' => 'ストップウォッチ',
+	'Core:AttributeStopWatch+' => '設定した状態での経過時間',
 	'Core:AttributeDeadline' => '締切',
 	'Core:AttributeDeadline+' => '日付, 現在時刻からの相対表示',
 	'Core:AttributeExternalKey' => '外部キー',

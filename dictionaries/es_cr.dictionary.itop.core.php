@@ -129,6 +129,10 @@ Operadores:<br/>
 	<b>&lt;</b><em>fecha</em><br/>
 	<b>[</b><em>fecha</em>,<em>fecha</em><b>]</b>
 </p>',
+	'Core:AttributeDuration' => 'Duración',
+	'Core:AttributeDuration+' => 'Duración en segundos',
+	'Core:AttributeStopWatch' => 'Cronómetro',
+	'Core:AttributeStopWatch+' => 'Tiempo transcurrido en los estados configurados',
 	'Core:AttributeDeadline' => 'Fecha límite',
 	'Core:AttributeDeadline+' => 'Fecha, desplegada relativamente al tiempo actual',
 	'Core:AttributeExternalKey' => 'Llave externa',

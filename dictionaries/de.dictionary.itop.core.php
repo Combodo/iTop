@@ -131,6 +131,10 @@ Operatoren:<br/>
 	<b>&lt;</b><em>Datum</em><br/>
 	<b>[</b><em>Datum</em>,<em>Datum</em><b>]</b>
 </p>',
+	'Core:AttributeDuration' => 'Dauer',
+	'Core:AttributeDuration+' => 'Dauer in Sekunden',
+	'Core:AttributeStopWatch' => 'Stoppuhr',
+	'Core:AttributeStopWatch+' => 'In den konfigurierten Zuständen verbrachte Zeit',
 	'Core:AttributeDeadline' => 'Frist',
 	'Core:AttributeDeadline+' => 'relativ zur aktuellen Zeit angezeigtes Datum',
 	'Core:AttributeExternalKey' => 'Externer Schlüssel',

@@ -129,6 +129,10 @@ Dict::Add('RU RU', 'Russian', 'Русский', [
 	<b>&lt;</b><em>дата</em><br/>
 	<b>[</b><em>дата</em>,<em>дата</em><b>]</b>
 </p>',
+	'Core:AttributeDuration' => 'Длительность',
+	'Core:AttributeDuration+' => 'Длительность в секундах',
+	'Core:AttributeStopWatch' => 'Секундомер',
+	'Core:AttributeStopWatch+' => 'Время, проведённое в заданных состояниях',
 	'Core:AttributeDeadline' => 'Крайний срок',
 	'Core:AttributeDeadline+' => 'Дата, отображаемая относительно текущего времени',
 	'Core:AttributeExternalKey' => 'Внешний ключ',

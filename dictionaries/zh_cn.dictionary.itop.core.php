@@ -128,6 +128,10 @@ Operators:<br/>
     <b>&lt;</b><em>日期</em><br/>
     <b>[</b><em>日期</em>,<em>日期</em><b>]</b>
 </p>',
+	'Core:AttributeDuration' => '时长',
+	'Core:AttributeDuration+' => '以秒为单位的时长',
+	'Core:AttributeStopWatch' => '秒表',
+	'Core:AttributeStopWatch+' => '在指定状态下累计的时间',
 	'Core:AttributeDeadline' => '截止日期',
 	'Core:AttributeDeadline+' => '日期, 显示与当前的相对时间',
 	'Core:AttributeExternalKey' => '外键',

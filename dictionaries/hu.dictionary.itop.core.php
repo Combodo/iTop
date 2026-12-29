@@ -128,6 +128,10 @@ Operátorok:<br/>
     <b>&lt;</b><em>dátum</em><br/>
     <b>[</b><em>dátum</em>,<em>dátum</em><b>]</b>
 </p>',
+	'Core:AttributeDuration' => 'Időtartam',
+	'Core:AttributeDuration+' => 'Időtartam másodpercben',
+	'Core:AttributeStopWatch' => 'Stopperóra',
+	'Core:AttributeStopWatch+' => 'A beállított állapotokban eltöltött idő',
 	'Core:AttributeDeadline' => 'Határidő',
 	'Core:AttributeDeadline+' => 'Dátum, ami az aktuális időhöz viszonyítva jelenik meg',
 	'Core:AttributeExternalKey' => 'Külső kulcs',
