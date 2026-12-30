@@ -2252,13 +2252,28 @@ JS
 	}
 
 	/**
-	 * Display the "Sensitive parameters" section of the "Additional parameters" wizard step: explanations, location of the sensitive configuration file. Only before the sensitive configuration file exists.
+	 * @return string root directory of the sensitive configuration file currently in use, without trailing slash
+	 * @since 3.2.5 N°10293
+	 */
+	public static function GetSensitiveConfigRootDir(): string
+	{
+		try {
+			return rtrim(SensitiveConfigStore::GetRootDir(), '/\\');
+		} catch (ConfigException $e) {
+			// Invalid location: the setup asks for a new one, see IsSensitiveConfigStoreMissing()
+			return '';
+		}
+	}
+
+	/**
+	 * Display the "Sensitive parameters" section of the "Additional parameters" wizard step: explanations, location of the sensitive configuration file.
 	 *
 	 * @param bool $bDBManaged When true, also explains that the database parameters of the upgrade are read on the server side
+	 * @param bool $bLocked When true, the sensitive configuration file already exists: its location is displayed but cannot be modified anymore
 	 *
 	 * @since 3.2.5 N°10293
 	 */
-	public static function DisplaySensitiveConfigSection(WebPage $oPage, string $sPath, bool $bDBManaged = false): void
+	public static function DisplaySensitiveConfigSection(WebPage $oPage, string $sPath, bool $bDBManaged = false, bool $bLocked = false): void
 	{
 		static::LoadSetupDictionaryEntries();
 		$sDefaultPath = utils::EscapeHtml(rtrim(APPCONF, '/\\'));
@@ -2275,9 +2290,16 @@ JS
 		if ($bDBManaged) {
 			$oPage->add('<p>'.Dict::S('Setup:SensitiveConfig:DBParameters').'</p>');
 		}
-		$oPage->add('<div class="setup-backup--input--container"><label for="sensitive_config_path">'.Dict::S('Setup:SensitiveConfig:Path:Label').'</label>'
-			.'<input id="sensitive_config_path" name="sensitive_config_path" class="ibo-input" type="text" style="min-width:0;" value="'.$sPathValue.'" placeholder="'.$sDefaultPath.'"></div>');
-		$oPage->add('<div id="sensitive_config_info"></div>');
+		if ($bLocked) {
+			// A disabled field is not posted: the location chosen at the first installation is kept as it is
+			$oPage->add('<div class="setup-backup--input--container"><label for="sensitive_config_path">'.Dict::S('Setup:SensitiveConfig:Path:Label').'</label>'
+				.'<input id="sensitive_config_path" class="ibo-input" type="text" disabled style="min-width:0;background-color:#f1f1f1;color:#888;cursor:not-allowed;" value="'.$sPathValue.'"></div>');
+			$oPage->add('<p><i>'.Dict::S('Setup:SensitiveConfig:Path:Locked').'</i></p>');
+		} else {
+			$oPage->add('<div class="setup-backup--input--container"><label for="sensitive_config_path">'.Dict::S('Setup:SensitiveConfig:Path:Label').'</label>'
+				.'<input id="sensitive_config_path" name="sensitive_config_path" class="ibo-input" type="text" style="min-width:0;" value="'.$sPathValue.'" placeholder="'.$sDefaultPath.'"></div>');
+			$oPage->add('<div id="sensitive_config_info"></div>');
+		}
 		$oPage->add('</fieldset>');
 
 		$oPage->add(
@@ -2293,6 +2315,13 @@ JS
 			<<<'JS'
 	$("#sensitive_config_details").on('click', function(e) { e.preventDefault(); document.getElementById('sensitive_config_modal').showModal(); });
 	$("#sensitive_config_modal_close").on('click', function() { document.getElementById('sensitive_config_modal').close(); });
+JS
+		);
+		if ($bLocked) {
+			return;
+		}
+		$oPage->add_ready_script(
+			<<<'JS'
 	$("#sensitive_config_path").on('change keyup', function() { WizardAsyncAction('check_sensitive_config', { sensitive_config_path: $('#sensitive_config_path').val() }); });
 	WizardAsyncAction('check_sensitive_config', { sensitive_config_path: $('#sensitive_config_path').val() });
 JS

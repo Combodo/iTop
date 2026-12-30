@@ -10,6 +10,7 @@ Dict::Add('FR FR', 'French', 'Français', $aEntries = [
 	'Setup:SensitiveConfig:Explanation' => 'Les paramètres sensibles de l\'application (mot de passe de la base de données, clé de chiffrement, ...) sont désormais stockés dans un fichier séparé, en dehors du fichier de configuration. Ce fichier relève de la responsabilité de l\'administrateur système.',
 	'Setup:SensitiveConfig:ShowParameters' => 'Voir la liste des paramètres concernés',
 	'Setup:SensitiveConfig:Path:Label' => 'Emplacement du fichier des paramètres sensibles :',
+	'Setup:SensitiveConfig:Path:Locked' => 'Le fichier des paramètres sensibles existe déjà : son emplacement ne peut plus être modifié depuis le setup.',
 	'Setup:SensitiveConfig:Path:Invalid' => 'L\'emplacement du fichier des paramètres sensibles contient des caractères invalides.',
 	'Setup:SensitiveConfig:Path:NotAbsolute' => 'L\'emplacement du fichier des paramètres sensibles doit être un chemin absolu.',
 	'Setup:SensitiveConfig:Path:NotReadable' => 'Le fichier des paramètres sensibles <b>%1$s</b> existe mais ne peut pas être lu par l\'utilisateur du serveur web.',

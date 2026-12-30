@@ -10,6 +10,7 @@ Dict::Add('ES CR', 'Spanish', 'Español, Castellano', $aEntries = [
 	'Setup:SensitiveConfig:Explanation' => 'The sensitive parameters of the application (database password, encryption key, ...) are now stored in a separate file, outside of the configuration file. This file is under the responsibility of the system administrator.~~',
 	'Setup:SensitiveConfig:ShowParameters' => 'See the list of parameters concerned~~',
 	'Setup:SensitiveConfig:Path:Label' => 'Location of the sensitive parameters file:~~',
+	'Setup:SensitiveConfig:Path:Locked' => 'The sensitive parameters file already exists: its location can no longer be changed from the setup.~~',
 	'Setup:SensitiveConfig:Path:Invalid' => 'The location of the sensitive parameters file contains invalid characters.~~',
 	'Setup:SensitiveConfig:Path:NotAbsolute' => 'The location of the sensitive parameters file must be an absolute path.~~',
 	'Setup:SensitiveConfig:Path:NotReadable' => 'The sensitive parameters file <b>%1$s</b> exists but cannot be read by the web server user.~~',

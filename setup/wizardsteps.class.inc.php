@@ -1029,20 +1029,22 @@ abstract class AbstractWizStepMiscParams extends WizardStep
 	}
 
 	/**
-	 * Location of the sensitive configuration file, only until the file exists
+	 * Location of the sensitive configuration file: editable until the file exists, then displayed read-only
 	 *
 	 * @since 3.2.5 N°10293
 	 */
 	final protected function AddSensitiveConfigSection(WebPage $oPage): void
 	{
-		if (!SetupUtils::IsSensitiveConfigStoreMissing()) {
+		if (SetupUtils::IsSensitiveConfigStoreMissing()) {
+			SetupUtils::DisplaySensitiveConfigSection(
+				$oPage,
+				$this->oWizard->GetParameter('sensitive_config_path', ''),
+				$this->oWizard->IsDBManagedBySensitiveConfig()
+			);
+
 			return;
 		}
-		SetupUtils::DisplaySensitiveConfigSection(
-			$oPage,
-			$this->oWizard->GetParameter('sensitive_config_path', ''),
-			$this->oWizard->IsDBManagedBySensitiveConfig()
-		);
+		SetupUtils::DisplaySensitiveConfigSection($oPage, SetupUtils::GetSensitiveConfigRootDir(), false, true);
 	}
 
 	/**
