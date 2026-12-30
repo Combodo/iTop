@@ -9,10 +9,6 @@ namespace Combodo\iTop\Test\UnitTest\Core\SensitiveConfig;
 
 use Combodo\iTop\Core\Config\Sensitive\SensitiveConfigReconciler;
 use Config;
-use PhpParser\ConstExprEvaluator;
-use PhpParser\Node;
-use PhpParser\NodeFinder;
-use PhpParser\ParserFactory;
 use PHPUnit\Framework\TestCase;
 
 require_once __DIR__.'/SensitiveConfigTestTrait.php';
@@ -161,48 +157,5 @@ max_display_limit: 42
 		$oStore = $this->CreateStore(null, "+app_icon_url
 ");
 		$this->assertSame([], (new Config($sConfig, true, $oStore))->GetAddedSensitiveKeysMissingFromStore());
-	}
-
-	/**
-	 * @since 3.2.5 N°10293
-	 * @dataProvider WarningDictionaryEntriesProvider
-	 */
-	public function testSensitiveWarningTranslationsContainNamesAndEnvironment(string $sCode): void
-	{
-		$oParser = (new ParserFactory())->create(ParserFactory::PREFER_PHP7);
-		foreach (glob(APPROOT.'datamodels/2.x/itop-config/dictionaries/*.php') as $sFile) {
-			$aNodes = $oParser->parse(file_get_contents($sFile));
-			$aEntries = (new NodeFinder())->find($aNodes, static fn (Node $oNode): bool =>
-				$oNode instanceof Node\Expr\ArrayItem && $oNode->key instanceof Node\Scalar\String_
-				&& $oNode->key->value === $sCode);
-			$this->assertCount(1, $aEntries, $sFile);
-			$sMessage = (new ConstExprEvaluator())->evaluateDirectly($aEntries[0]->value);
-			$this->assertStringContainsString('%1$s', $sMessage, $sFile);
-			$this->assertStringContainsString('%2$s', $sMessage, $sFile);
-		}
-	}
-
-	/** @since 3.2.5 N°10293 */
-	public function WarningDictionaryEntriesProvider(): array
-	{
-		return [
-			'added but missing from the store' => ['config-sensitive-added-missing-from-store'],
-		];
-	}
-
-	/** @since 3.2.5 N°10293 */
-	public function testWarningTranslationsContainNamesAndEnvironmentSpecificAction(): void
-	{
-		$oParser = (new ParserFactory())->create(ParserFactory::PREFER_PHP7);
-		foreach (glob(APPROOT.'datamodels/2.x/itop-config/dictionaries/*.php') as $sFile) {
-			$aNodes = $oParser->parse(file_get_contents($sFile));
-			$aEntries = (new NodeFinder())->find($aNodes, static fn (Node $oNode): bool =>
-				$oNode instanceof Node\Expr\ArrayItem && $oNode->key instanceof Node\Scalar\String_
-				&& $oNode->key->value === 'config-sensitive-declassified-in-store');
-			$this->assertCount(1, $aEntries, $sFile);
-			$sMessage = (new ConstExprEvaluator())->evaluateDirectly($aEntries[0]->value);
-			$this->assertStringContainsString('%1$s', $sMessage, $sFile);
-			$this->assertStringContainsString('--fix --env=%2$s', $sMessage, $sFile);
-		}
 	}
 }

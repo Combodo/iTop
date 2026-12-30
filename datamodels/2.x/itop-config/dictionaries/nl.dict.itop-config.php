@@ -30,8 +30,8 @@ Dict::Add('NL NL', 'Dutch', 'Nederlands', [
 	'config-error-file-changed' => 'Fout: Het configuratiebestand is gewijzigd sinds je het geopend hebt en kan niet opgeslagen worden. Herlaad en pas je wijzigingen opnieuw toe.',
 	'config-not-allowed-in-demo' => 'Sorry, '.ITOP_APPLICATION_SHORT.' is in <b>demo mode</b>: Het configuratiebestand kan niet aangepast worden.',
 	'config-interactive-not-allowed' => 'Interactieve aanpassing van de '.ITOP_APPLICATION_SHORT.' configuratie is uitgeschackeld. Zie <code>\'config_editor\' => \'disabled\'</code> in het configuratiebestand.',
-	'config-sensitive-declassified-in-store' => 'Some parameters that are not sensitive are present in the sensitive configuration file and should be moved to the general configuration.<br>Inform the system administrator so that they can perform the switch.~~',
-	'config-sensitive-added-missing-from-store' => 'The following parameters are declared sensitive in sensitive.parameters.env.local but are not set in sensitive-config-itop.yml: %1$s. Their default value is used. Ask the system administrator to set them in the sensitive configuration file of the %2$s environment, or to remove them from sensitive.parameters.env.local.~~',
+	'config-sensitive-declassified-in-store' => 'Some parameters that are not sensitive are present in the sensitive configuration file and should be moved to the general configuration.~~',
+	'config-sensitive-added-missing-from-store' => 'Some parameters declared as sensitive are not set in the sensitive configuration file, so their default value is used and they should be set there.~~',
 	'config-sensitive-managed-by-sysadmin-title' => 'Sensitive parameters~~',
 	'config-sensitive-separate-file' => 'Sensitive parameters are managed by the system administrator in a separate file and cannot be set in this editor.~~',
 	'config-sensitive-label' => 'Sensitive parameters~~',
@@ -49,5 +49,6 @@ Dict::Add('NL NL', 'Dutch', 'Nederlands', [
 	'config-sensitive-line-shadowed' => 'This sensitive parameter should be managed by the system administrator. It is still read from this file: ask the system administrator to move it to the sensitive configuration file.~~',
 	'config-sensitive-line-declassified' => 'This parameter is not sensitive but is also present in the sensitive configuration file, where it is ignored. Inform the system administrator so that they can move it to the general configuration.~~',
 	'config-sensitive-keys-concerned' => 'Parameters: %1$s~~',
+	'config-sensitive-inform-admin' => 'Inform the system administrator so that they can perform the switch.~~',
 	'config-sensitive-line-refused' => 'Sensitive parameters cannot be set in this editor: remove this line.~~',
 ]);

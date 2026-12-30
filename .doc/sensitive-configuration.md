@@ -149,7 +149,8 @@ and asks the system administrator to set it in YAML or to remove it from `.local
 With `--backup`, the tool creates timestamped `.backup-*` files before replacing either file
 (none by default), with private permissions. They are all created in the directory of the
 sensitive configuration file (`<ITOP_SENSITIVE_CONFIG_PATH>/<env>/`, `conf/<env>/` by default),
-including the backup of `config-itop.php`, which may hold sensitive values. Those files
+including the backup of `config-itop.php`, which may hold sensitive values. `--backup-dir=<path>` (which implies `--backup`)
+selects another directory: it must be an absolute path to an existing directory writable by the system administrator. Those files
 contain the original values and must be protected or moved to a system-controlled backup location.
 They are excluded from iTop application backups, which include `data/sensitive.parameters.env.local`
 (names only, restored in place) but never the sensitive configuration file. `data/sensitive.parameters.env`

@@ -14,6 +14,7 @@ $ibo-sensitive-config--keys-scroll--background-color: $ibo-color-grey-100 !defau
 $ibo-sensitive-config--alert--margin-top: $ibo-spacing-400 !default;
 $ibo-sensitive-config--alert-messages--padding-left: $ibo-spacing-500 !default;
 $ibo-sensitive-config--alert-messages--item-spacing: $ibo-spacing-300 !default;
+$ibo-sensitive-config--alert-inform--margin-top: $ibo-spacing-400 !default;
 $ibo-sensitive-config--alert-actions--margin-top: $ibo-spacing-400 !default;
 
 $ibo-sensitive-config--key--padding-y: $ibo-spacing-300 !default;
@@ -83,6 +84,11 @@ $ibo-sensitive-config--key-badge--font-size: $ibo-font-size-100 !default;
 /* Alert of the configuration editor about the sensitive parameters */
 .ibo-sensitive-config--alert {
   margin-top: $ibo-sensitive-config--alert--margin-top;
+}
+
+/* Request to the system administrator, common to all the messages */
+.ibo-sensitive-config--alert-inform {
+  margin-top: $ibo-sensitive-config--alert-inform--margin-top;
 }
 
 /* Messages of the alert, as a list when there are several */

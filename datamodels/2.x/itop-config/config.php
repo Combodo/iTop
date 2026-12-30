@@ -150,7 +150,6 @@ function MakeSensitiveModalContent(array $aSensitiveKeys, array $aExcludedKeys =
  */
 function MakeSensitiveWarning(array $aDeclassifiedKeys, array $aShadowedKeys, array $aAddedMissingKeys = []): ?Alert
 {
-	$sEnvironment = utils::EscapeHtml(utils::GetCurrentEnvironment());
 	$aMessages = [];
 	if (count($aShadowedKeys) > 0) {
 		$aMessages[] = Dict::S('config-sensitive-shadowed').'<br>'.Dict::Format('config-sensitive-keys-concerned', FormatSensitiveKeys($aShadowedKeys));
@@ -159,7 +158,7 @@ function MakeSensitiveWarning(array $aDeclassifiedKeys, array $aShadowedKeys, ar
 		$aMessages[] = Dict::S('config-sensitive-declassified-in-store').'<br>'.Dict::Format('config-sensitive-keys-concerned', FormatSensitiveKeys($aDeclassifiedKeys));
 	}
 	if (count($aAddedMissingKeys) > 0) {
-		$aMessages[] = Dict::Format('config-sensitive-added-missing-from-store', FormatSensitiveKeys($aAddedMissingKeys), $sEnvironment);
+		$aMessages[] = Dict::S('config-sensitive-added-missing-from-store').'<br>'.Dict::Format('config-sensitive-keys-concerned', FormatSensitiveKeys($aAddedMissingKeys));
 	}
 	if ($aMessages === []) {
 		return null;
@@ -168,6 +167,8 @@ function MakeSensitiveWarning(array $aDeclassifiedKeys, array $aShadowedKeys, ar
 	$sWarnings = (count($aMessages) > 1)
 		? '<ul class="ibo-sensitive-config--alert-messages"><li>'.implode('</li><li>', $aMessages).'</li></ul>'
 		: '<p>'.$aMessages[0].'</p>';
+	// The request to the system administrator is common to all the messages
+	$sWarnings .= '<p class="ibo-sensitive-config--alert-inform">👉 '.Dict::S('config-sensitive-inform-admin').'</p>';
 	$sWarnings .= '<div class="ibo-sensitive-config--alert-actions">'.SensitiveConfigProvider::MakeLearnMoreButtonHtml(Dict::S('config-sensitive-learn-more')).'</div>';
 
 	$oAlert = AlertUIBlockFactory::MakeForWarning('', $sWarnings)
