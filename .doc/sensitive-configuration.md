@@ -107,7 +107,10 @@ confirmation and optional `--backup`) and does not move any parameter between th
 `--add` or `--remove`, the files are reconciled as well.
 
 `access_mode` can never be classified as sensitive, as iTop and the setup change it while running (read-only mode during
-a setup). The list of such parameters is in the code (`SensitiveParameters::NEVER_SENSITIVE`) and cannot be overridden: a
+a setup). The same goes for the legacy settings that are not declared in `Config::$m_aSettings` and cannot be routed to the
+sensitive store (`csv_import_charsets`, `default_language`, `encryption_library`, `fast_reload_interval`, `log_global`, `log_issue`,
+`log_notification`, `log_web_service`, `max_display_limit`, `min_display_limit`, `password_hash_algo`, `secure_connection_required`
+and `standard_reload_interval`; `encryption_key` and `allowed_login_types` are the legacy settings that can be classified). The list of such parameters is in the code (`SensitiveParameters::NEVER_SENSITIVE`) and cannot be overridden: a
 `+<parameter>` line is ignored, with a warning in the setup log and in `--check`, and `--add` refuses them. A value found in the
 sensitive configuration file is ignored: the configuration editor reports it, and `--fix` moves it back to the configuration file.
 

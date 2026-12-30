@@ -31,11 +31,27 @@ final class SensitiveParameters
 		'allowed_login_types' => false,
 	];
 	/**
-	 * Parameters that can never be classified as sensitive, whatever the .local file contains: iTop, the setup or an extension changes them
-	 * while running, which is refused (or overwritten by the value of the sensitive store) for a sensitive parameter. None of them is a secret.
+	 * Parameters that can never be classified as sensitive, whatever the .local file contains. None of them is a secret.
+	 * - access_mode: iTop, the setup or an extension changes it while running (read-only mode during the setup and the restore of a backup),
+	 *   which is refused (or overwritten by the value of the sensitive store) for a sensitive parameter.
+	 * - The other ones are legacy settings, not declared in Config::$m_aSettings, that cannot be routed to the sensitive store
+	 *   (see {@see LEGACY_SETTINGS} for the legacy settings that can be classified).
 	 */
 	public const NEVER_SENSITIVE = [
-		'access_mode', // Read-only mode during the setup and the restore of a backup
+		'access_mode',
+		'csv_import_charsets',
+		'default_language',
+		'encryption_library',
+		'fast_reload_interval',
+		'log_global',
+		'log_issue',
+		'log_notification',
+		'log_web_service',
+		'max_display_limit',
+		'min_display_limit',
+		'password_hash_algo',
+		'secure_connection_required',
+		'standard_reload_interval',
 	];
 	public const LOCAL_FILE_NAME = 'sensitive.parameters.env.local';
 	public const MATERIALIZED_FILE_NAME = 'sensitive.parameters.env';
