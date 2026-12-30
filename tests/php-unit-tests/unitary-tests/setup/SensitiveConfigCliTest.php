@@ -82,6 +82,35 @@ class SensitiveConfigCliTest extends TestCase
 	}
 
 	/** @since 3.2.5 N°10293 */
+	public function testBackupDirSelectsTheBackupLocation(): void
+	{
+		$sBackupDir = $this->sRoot.'/custom-backups';
+		mkdir($sBackupDir, 0700);
+		try {
+			[$iCode, $sOutput] = $this->RunCli(['--fix', '--backup-dir='.$sBackupDir], "APPLY\n");
+			$this->assertContains($iCode, [0, 1]); // A non-root account must still remediate ownership.
+			$this->assertStringContainsString("in $sBackupDir", $sOutput);
+			$this->assertCount(1, glob($sBackupDir.'/config-itop.php.backup-*'));
+			$this->assertCount(1, glob($sBackupDir.'/'.SensitiveConfigStore::FILE_NAME.'.backup-*'));
+			$this->assertSame([], glob(dirname($this->sYamlPath).'/*.backup-*'));
+		} finally {
+			array_map('unlink', glob($sBackupDir.'/*'));
+			rmdir($sBackupDir);
+		}
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testBackupDirMustBeAnExistingAbsoluteDirectory(): void
+	{
+		foreach (['relative/dir', $this->sRoot.'/missing'] as $sBackupDir) {
+			[$iCode, $sOutput] = $this->RunCli(['--fix', '--backup-dir='.$sBackupDir], "APPLY\n");
+			$this->assertSame(2, $iCode);
+			$this->assertStringContainsString('--backup-dir must be', $sOutput);
+			$this->assertStringNotContainsString('Type APPLY', $sOutput);
+		}
+	}
+
+	/** @since 3.2.5 N°10293 */
 	public function testNoBackupIsCreatedWithoutTheBackupOption(): void
 	{
 		[$iCode, $sOutput] = $this->RunCli(['--fix'], "APPLY\n");
@@ -129,7 +158,7 @@ class SensitiveConfigCliTest extends TestCase
 	public function testCleanOnlyCleansTheOverridesAndMovesNothing(): void
 	{
 		$sLocalFile = SensitiveParameters::GetDefaultLocalFilePath();
-		// The first line selects the store of the test. csv_import_charsets cannot be routed to the sensitive store: it must not prevent the cleaning
+		// The first line selects the store of the test. csv_import_charsets can never be sensitive: its line is dropped
 		file_put_contents($sLocalFile, SensitiveParameters::CONFIG_PATH_KEY.'='.$this->sRoot."\n# kept\n+access_mode\n+app_icon_url\n+app_icon_url\n-db_pwd\n-not_a_default\napp_root_url\n+csv_import_charsets\n");
 		$sConfigBefore = file_get_contents($this->sConfigFile);
 		[$iCode, $sOutput] = $this->RunCli(['--clean', '--backup'], "APPLY\n");
@@ -137,10 +166,11 @@ class SensitiveConfigCliTest extends TestCase
 		$this->assertStringContainsString('[PLAN] drop line 3', $sOutput);
 		$this->assertStringContainsString('never sensitive', $sOutput);
 		$this->assertStringContainsString('add the missing + on line 8', $sOutput);
+		$this->assertStringContainsString('drop line 9', $sOutput);
 		$this->assertStringContainsString('Classification overrides cleaned', $sOutput);
 		$this->assertStringNotContainsString('Files reconciled', $sOutput);
 		$this->assertStringNotContainsString('WITNESS', $sOutput);
-		$this->assertSame(SensitiveParameters::CONFIG_PATH_KEY.'='.$this->sRoot."\n# kept\n+app_icon_url\n-db_pwd\n+app_root_url\n+csv_import_charsets\n", file_get_contents($sLocalFile));
+		$this->assertSame(SensitiveParameters::CONFIG_PATH_KEY.'='.$this->sRoot."\n# kept\n+app_icon_url\n-db_pwd\n+app_root_url\n", file_get_contents($sLocalFile));
 		$this->assertCount(1, glob(dirname($this->sYamlPath).'/'.SensitiveParameters::LOCAL_FILE_NAME.'.backup-*'));
 		// Nothing is moved between the configuration files
 		$this->assertSame($sConfigBefore, file_get_contents($this->sConfigFile));

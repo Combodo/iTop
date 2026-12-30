@@ -66,6 +66,10 @@ final class SensitiveConfigReconciler
 		$sLocalContent = $this->sOriginalLocal;
 		if ($aAddedParameters !== [] || $aRemovedParameters !== []) {
 			$sLocalContent = $oParameters->BuildLocalContent($this->sOriginalLocal, $aAddedParameters, $aRemovedParameters);
+			if ($this->sOriginalLocal === null && $sLocalContent !== '') {
+				// A new file always records the location of the sensitive configuration file, even when it is the default one
+				$sLocalContent = SensitiveParameters::CONFIG_PATH_KEY.'='.dirname($oStore->GetPath(), 2)."\n".$sLocalContent;
+			}
 			// The plan is computed with the classification requested by the administrator
 			$oParameters = new SensitiveParameters($aBaselineKeys, $sLocalContent);
 			$this->sNewLocal = ($sLocalContent === (string)$this->sOriginalLocal) ? null : $sLocalContent;
@@ -222,16 +226,17 @@ final class SensitiveConfigReconciler
 
 	/**
 	 * Back up both files before replacing either (unless told otherwise). Refuse changed inputs and unresolved conflicts.
-	 * Backups are created in the directory of the sensitive configuration file, whatever the location of the original.
+	 * Backups are created in the given directory, by default in the directory of the sensitive configuration file, whatever the location of the original.
 	 * The sensitive configuration file is rewritten with the description, type and default value of each known parameter as comments.
 	 *
 	 * @param string $sConfirmation must be 'APPLY'
 	 * @param bool $bBackup false to replace the files without creating timestamped backups
+	 * @param string|null $sBackupDir existing directory of the backups, null for the directory of the sensitive configuration file
 	 *
 	 * @return string[] paths of timestamped backups, empty without backup
 	 * @since 3.2.5 N°10293
 	 */
-	public function Apply(string $sConfirmation, bool $bBackup = true): array
+	public function Apply(string $sConfirmation, bool $bBackup = true, ?string $sBackupDir = null): array
 	{
 		if (PHP_SAPI !== 'cli' || $sConfirmation !== 'APPLY') {
 			throw new ConfigException('Filesystem reconciliation requires explicit APPLY confirmation');
@@ -285,8 +290,8 @@ final class SensitiveConfigReconciler
 		if ($this->sNewLocal !== null) {
 			$aToBackup[$sLocalPath] = $this->sOriginalLocal;
 		}
-		// Every backup goes next to the sensitive values, whatever the location of the original: the configuration file backup holds them as well
-		$sBackupDir = dirname($sYamlPath);
+		// By default, every backup goes next to the sensitive values, whatever the location of the original: the configuration file backup holds them as well
+		$sBackupDir ??= dirname($sYamlPath);
 		foreach ($aToBackup as $sPath => $sContent) {
 			if ($bBackup && $sContent !== null) {
 				$sBackup = $sBackupDir.'/'.basename($sPath).$sSuffix;

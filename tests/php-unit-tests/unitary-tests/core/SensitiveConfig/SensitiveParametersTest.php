@@ -308,12 +308,10 @@ class SensitiveParametersTest extends ItopTestCase
 	}
 
 	/** @since 3.2.5 N°10293 */
-	public function testNeverSensitiveParametersExistAndAreNotFlaggedAsSensitive(): void
+	public function testNeverSensitiveParametersAreNotFlaggedAsSensitive(): void
 	{
 		$oConfig = new \Config(null, false);
-		foreach (SensitiveParameters::NEVER_SENSITIVE as $sId) {
-			$this->assertTrue($oConfig->IsProperty($sId), $sId);
-		}
 		$this->assertSame([], array_intersect(SensitiveParameters::NEVER_SENSITIVE, $oConfig->GetCoreSensitiveKeys()));
+		$this->assertSame([], array_intersect(SensitiveParameters::NEVER_SENSITIVE, array_keys(SensitiveParameters::LEGACY_SETTINGS)));
 	}
 }

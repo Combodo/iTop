@@ -10,6 +10,7 @@ namespace Combodo\iTop\Test\UnitTest\Core\SensitiveConfig;
 use Combodo\iTop\Core\Config\Sensitive\ClassicConfigFile;
 use Combodo\iTop\Core\Config\Sensitive\SensitiveConfigReconciler;
 use Combodo\iTop\Core\Config\Sensitive\SensitiveConfigStore;
+use Combodo\iTop\Core\Config\Sensitive\SensitiveParameters;
 use ConfigException;
 use PHPUnit\Framework\TestCase;
 
@@ -264,9 +265,11 @@ class SensitiveConfigReconcilerTest extends TestCase
 	/** @since 3.2.5 N°10293 */
 	public function testUnsupportedSensitiveLegacyParametersAreNotMoved(): void
 	{
-		$sConfig = $this->WriteConfigFile(['db_pwd' => 'p', 'encryption_key' => 'k', 'max_display_limit' => 42]);
-		$oStore = $this->CreateStore('', "+max_display_limit\n");
-		$this->assertContains('Parameter cannot be routed to the sensitive store: max_display_limit', (new SensitiveConfigReconciler($sConfig, $oStore))->GetErrors());
+		$sConfig = $this->WriteConfigFile(['db_pwd' => 'p', 'encryption_key' => 'k']);
+		$oStore = $this->CreateStore('', "+max_display_limit\n+unknown_setting\n");
+		$oReconciler = new SensitiveConfigReconciler($sConfig, $oStore);
+		$this->assertNotContains('Parameter cannot be routed to the sensitive store: max_display_limit', $oReconciler->GetErrors(), 'A never sensitive parameter is ignored');
+		$this->assertContains('Parameter cannot be routed to the sensitive store: unknown_setting', $oReconciler->GetErrors());
 	}
 
 	/** @since 3.2.5 N°10293 */
@@ -313,6 +316,21 @@ class SensitiveConfigReconcilerTest extends TestCase
 			$this->assertSame($sYaml, file_get_contents($oStore->GetPath()));
 			$this->assertSame([], glob($this->sFixtureDir.'/*.backup-*'));
 		}
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testNewLocalFileRecordsTheLocationOfTheStore(): void
+	{
+		$sConfig = $this->WriteConfigFile(['app_icon_url' => 'https://example.com/icon.png']);
+		$oStore = $this->CreateStore("db_host: h\ndb_name: n\ndb_subname: ''\ndb_user: u\ndb_pwd: p\nencryption_key: k\n");
+		$sLocalPath = $oStore->GetLocalFilePath();
+		@unlink($sLocalPath);
+		$oReconciler = new SensitiveConfigReconciler($sConfig, $oStore, ['app_icon_url']);
+		$this->assertSame([], $oReconciler->GetErrors());
+		$this->assertTrue($oReconciler->HasClassificationChanges());
+		$oReconciler->Apply('APPLY', false);
+		$sExpected = SensitiveParameters::CONFIG_PATH_KEY.'='.dirname($oStore->GetPath(), 2)."\n+app_icon_url\n";
+		$this->assertSame($sExpected, file_get_contents($sLocalPath));
 	}
 
 	/** @since 3.2.5 N°10293 */

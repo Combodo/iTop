@@ -69,6 +69,7 @@ line in `data/sensitive.parameters.env.local`, next to the classification overri
 (`+<parameter>` / `-<parameter>` lines). It is read from this file only, so the
 application, the setup and the CLI always use the same location; environment and
 web server variables are ignored. Without this line, the root directory is `conf/`.
+The setup, and the CLI when it creates the file, always write this line, even for the default location.
 A relative path is refused. The tool always appends
 `<environment>/sensitive-config-itop.yml`.
 

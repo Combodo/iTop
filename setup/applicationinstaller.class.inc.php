@@ -1057,14 +1057,9 @@ class ApplicationInstaller
 			if ($aSensitiveErrors !== []) {
 				throw new ConfigException('Invalid sensitive configuration parameters: '.strip_tags(implode(' ', $aSensitiveErrors)));
 			}
-			// Only a location that differs from the configuration directory needs to be recorded
-			$sSensitivePath = rtrim(trim((string)($aSensitiveConfigParams['path'] ?? '')), '/\\');
-			if ($sSensitivePath === rtrim(APPCONF, '/\\')) {
-				$sSensitivePath = '';
-			}
-			if ($sSensitivePath !== '') {
-				SensitiveParameters::WriteLocalFile($sSensitivePath);
-			}
+			// The location is always recorded, even when it is the default one (the configuration directory)
+			$sSensitivePath = trim((string)($aSensitiveConfigParams['path'] ?? ''));
+			SensitiveParameters::WriteLocalFile(rtrim($sSensitivePath === '' ? APPCONF : $sSensitivePath, '/\\'));
 			$oProductionEnv->EnsureSensitiveConfigStore($oConfig);
 		}
 		$oProductionEnv->PrepareSensitiveConfigStore($oConfig);

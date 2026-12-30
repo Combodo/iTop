@@ -131,9 +131,11 @@ function MakeSensitiveModalContent(array $aSensitiveKeys, array $aExcludedKeys =
 {
 	$oContent = new UIContentBlock();
 	$oContent->AddSubBlock(new Html(
-		'<p>'.Dict::S('config-sensitive-managed-by-sysadmin').'</p>'
-		.SensitiveConfigProvider::MakeKeysHtml($aSensitiveKeys, $aExcludedKeys, $aDescriptions, $aAddedKeys)
+		'<div class="ibo-sensitive-config--modal-content">'
+		.'<p>'.Dict::S('config-sensitive-managed-by-sysadmin').'</p>'
 		.'<div>'.SensitiveConfigProvider::MakeLearnMoreButtonHtml(Dict::S('config-sensitive-learn-more')).'</div>'
+		.SensitiveConfigProvider::MakeKeysHtml($aSensitiveKeys, $aExcludedKeys, $aDescriptions, $aAddedKeys)
+		.'</div>'
 	));
 
 	return $oContent;
@@ -163,17 +165,50 @@ function MakeSensitiveWarning(array $aDeclassifiedKeys, array $aShadowedKeys, ar
 	if ($aMessages === []) {
 		return null;
 	}
-	// A list as soon as several messages are displayed
-	$sWarnings = (count($aMessages) > 1)
+
+	// The request to the system administrator is common to all the messages
+	return MakeSensitiveAlert(AlertUIBlockFactory::MakeForWarning('', MakeSensitiveAlertContent($aMessages, Dict::S('config-sensitive-inform-admin'))));
+}
+
+/**
+ * Error displayed in the page when sensitive parameters were submitted: they cannot be set in the editor
+ *
+ * @param string[] $aRefusedKeys parameter names (never values)
+ *
+ * @since 3.2.5 N°10293
+ */
+function MakeSensitiveRefusedAlert(array $aRefusedKeys): Alert
+{
+	$sMessage = Dict::S('config-sensitive-write-refused').'<br>'.Dict::Format('config-sensitive-keys-concerned', FormatSensitiveKeys($aRefusedKeys));
+
+	return MakeSensitiveAlert(AlertUIBlockFactory::MakeForDanger('', MakeSensitiveAlertContent([$sMessage])));
+}
+
+/**
+ * @param string[] $aMessages HTML messages, as a list as soon as there are several of them
+ * @param string|null $sInform request to the system administrator, common to all the messages, null for none
+ *
+ * @since 3.2.5 N°10293
+ */
+function MakeSensitiveAlertContent(array $aMessages, ?string $sInform = null): string
+{
+	$sContent = (count($aMessages) > 1)
 		? '<ul class="ibo-sensitive-config--alert-messages"><li>'.implode('</li><li>', $aMessages).'</li></ul>'
 		: '<p>'.$aMessages[0].'</p>';
-	// The request to the system administrator is common to all the messages
-	$sWarnings .= '<p class="ibo-sensitive-config--alert-inform">👉 '.Dict::S('config-sensitive-inform-admin').'</p>';
-	$sWarnings .= '<div class="ibo-sensitive-config--alert-actions">'.SensitiveConfigProvider::MakeLearnMoreButtonHtml(Dict::S('config-sensitive-learn-more')).'</div>';
+	if ($sInform !== null) {
+		$sContent .= '<p class="ibo-sensitive-config--alert-inform">👉 '.$sInform.'</p>';
+	}
+	$sContent .= '<div>'.SensitiveConfigProvider::MakeLearnMoreButtonHtml(Dict::S('config-sensitive-learn-more')).'</div>';
 
-	$oAlert = AlertUIBlockFactory::MakeForWarning('', $sWarnings)
-		->SetIsCollapsible(false)
-		->SetIsClosable(false);
+	return $sContent;
+}
+
+/**
+ * @since 3.2.5 N°10293
+ */
+function MakeSensitiveAlert(Alert $oAlert): Alert
+{
+	$oAlert->SetIsCollapsible(false)->SetIsClosable(false);
 	$oAlert->AddCSSClass('ibo-sensitive-config--alert');
 
 	return $oAlert;
@@ -245,6 +280,7 @@ try {
 	$bSensitiveStoreExists = $oSensitiveStore->Exists();
 	$aShadowedKeys = [];
 	$aRefusedKeys = [];
+	$oRefusedAlert = null;
 	$aSensitiveKeys = [];
 	$aExcludedKeys = [];
 	$aDeclassifiedKeys = [];
@@ -324,7 +360,7 @@ try {
 					'user' => UserRights::GetUserId() ? UserRights::GetUser() : '',
 					'keys' => $aSubmittedSensitiveKeys,
 				]);
-				throw new Exception(Dict::Format('config-sensitive-write-refused', FormatSensitiveKeys($aSubmittedSensitiveKeys)), CONFIG_ERROR);
+				throw new Exception(Dict::S('config-sensitive-write-refused'), CONFIG_ERROR);
 			}
 			$oTempConfig->PreserveShadowedSensitiveKeys($aShadowedKeys);
 			@chmod($sConfigFile, 0770); // Allow overwriting the file
@@ -354,13 +390,21 @@ try {
 			}
 		}
 	} catch (Exception $e) {
-		// N°10293: remind that sensitive parameters are set elsewhere, without disclosing the location
-		$oAlert = GetAlertFromException($e, $bSensitiveStoreExists ? '<br>'.Dict::S('config-sensitive-separate-file') : '');
-		$oP->AddUiBlock($oAlert);
+		if ($aRefusedKeys !== []) {
+			// N°10293: displayed with the other messages about the sensitive parameters
+			$oRefusedAlert = MakeSensitiveRefusedAlert($aRefusedKeys);
+		} else {
+			// N°10293: remind that sensitive parameters are set elsewhere, without disclosing the location
+			$oAlert = GetAlertFromException($e, $bSensitiveStoreExists ? '<br>'.Dict::S('config-sensitive-separate-file') : '');
+			$oP->AddUiBlock($oAlert);
+		}
 	}
 
 	// (remove EscapeHtml)  N°5914 - Wrong encoding in modules configuration editor
 	$oP->AddUiBlock(new Html('<p>'.Dict::S('config-edit-intro').'</p>'));
+	if ($oRefusedAlert !== null) {
+		$oP->AddUiBlock($oRefusedAlert);
+	}
 	$oSensitiveWarning = MakeSensitiveWarning($aDeclassifiedKeys, $aShadowedKeys, $aAddedMissingKeys);
 	if ($oSensitiveWarning !== null) {
 		$oP->AddUiBlock($oSensitiveWarning);

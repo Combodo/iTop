@@ -23,7 +23,7 @@ use Combodo\iTop\Core\Config\Sensitive\SensitiveParameters;
 require_once __DIR__.'/../approot.inc.php';
 require_once APPROOT.'core/config.class.inc.php';
 
-const USAGE = "Usage: php setup/validate-sensitive-config.php [--check|--fix] [--add=<parameters>] [--remove=<parameters>] [--clean] [--backup] [--env=<env>] [--web-user=<user>] [--help]\n"
+const USAGE = "Usage: php setup/validate-sensitive-config.php [--check|--fix] [--add=<parameters>] [--remove=<parameters>] [--clean] [--backup] [--backup-dir=<path>] [--env=<env>] [--web-user=<user>] [--help]\n"
 	."  --check      Read-only consistency check (default)\n"
 	."  --fix        Reconcile files after a plan and an explicit APPLY confirmation\n"
 	."  --add=<parameters>     Classify parameters as sensitive (comma separated, repeatable): writes +<parameter> in data/sensitive.parameters.env.local,\n"
@@ -33,6 +33,8 @@ const USAGE = "Usage: php setup/validate-sensitive-config.php [--check|--fix] [-
 	."               or about a parameter that can never be sensitive, is already sensitive by default or is not sensitive by default) and adds the\n"
 	."               missing + before the parameters. Combined with --fix, --add or --remove, the files are also reconciled\n"
 	."  --backup     Create private timestamped backups of the files before replacing them (none by default)\n"
+	."  --backup-dir=<path>  Directory of the backups, implies --backup: absolute path of an existing directory writable by the system administrator\n"
+	."               (default: the directory of the sensitive configuration file). Protect it: the backups contain the original values\n"
 	."  --env=<env>  iTop environment (default: production)\n"
 	."  --web-user=<user>  Web server identity for file permissions (default: www-data or IIS_IUSRS)\n"
 	."  --help       Display this help\n"
@@ -88,6 +90,7 @@ $sMode = null;
 $aAdded = [];
 $aRemoved = [];
 $bBackup = false;
+$sBackupDir = null;
 $bClean = false;
 $sWebUser = PHP_OS_FAMILY === 'Windows' ? 'IIS_IUSRS' : 'www-data';
 foreach (array_slice($argv, 1) as $sArg) {
@@ -109,7 +112,7 @@ foreach (array_slice($argv, 1) as $sArg) {
 				exit(2);
 			}
 			if ($bAdd && in_array($sId, SensitiveParameters::NEVER_SENSITIVE, true)) {
-				fwrite(STDERR, "This parameter cannot be classified as sensitive, as iTop changes it while running: $sId\n");
+				fwrite(STDERR, "This parameter cannot be classified as sensitive: $sId\n");
 				exit(2);
 			}
 		}
@@ -125,6 +128,9 @@ foreach (array_slice($argv, 1) as $sArg) {
 	} elseif ($sArg === '--clean') {
 		$bClean = true;
 	} elseif ($sArg === '--backup') {
+		$bBackup = true;
+	} elseif (str_starts_with($sArg, '--backup-dir=')) {
+		$sBackupDir = rtrim(substr($sArg, strlen('--backup-dir=')), '/\\');
 		$bBackup = true;
 	} elseif (str_starts_with($sArg, '--env=')) {
 		$sEnv = substr($sArg, strlen('--env='));
@@ -154,6 +160,10 @@ if ($aAdded !== [] || $aRemoved !== [] || $bClean) {
 		$sMode = '--clean';
 	}
 }
+if ($sBackupDir !== null && (!(str_starts_with($sBackupDir, '/') || preg_match('/^[A-Za-z]:[\\\\\/]/', $sBackupDir)) || !is_dir($sBackupDir) || !is_writable($sBackupDir))) {
+	fwrite(STDERR, "--backup-dir must be the absolute path of an existing directory writable by the current user.\n");
+	exit(2);
+}
 if (!preg_match('/^[A-Za-z0-9_\-]+$/D', $sEnv) || !preg_match('/^[A-Za-z0-9_.\\\\ -]+\$?$/D', $sWebUser)) {
 	fwrite(STDERR, "Invalid environment name or web server identity\n");
 	exit(2);
@@ -178,7 +188,7 @@ try {
 			exit(0);
 		}
 		PrintCleanPlan($aCleaned['normalized'], $aCleaned['removed']);
-		echo $bBackup ? "[PLAN] Create a private timestamped backup of the classification overrides before replacing it.\n" : "[PLAN] No backup will be created (use --backup to create it).\n";
+		echo $bBackup ? "[PLAN] Create a private timestamped backup of the classification overrides before replacing it".($sBackupDir === null ? '' : " in $sBackupDir").".\n" : "[PLAN] No backup will be created (use --backup to create it).\n";
 		echo "Type APPLY to confirm: ";
 		$sConfirmation = fgets(STDIN);
 		if ($sConfirmation === false || trim($sConfirmation) !== 'APPLY') {
@@ -186,8 +196,8 @@ try {
 			exit(1);
 		}
 		if ($bBackup) {
-			$sBackupDir = is_dir(dirname($oStore->GetPath())) ? dirname($oStore->GetPath()) : dirname($sLocalFile);
-			$sBackup = $sBackupDir.'/'.basename($sLocalFile).'.backup-'.gmdate('Ymd-His').'-'.bin2hex(random_bytes(4));
+			$sTargetDir = $sBackupDir ?? (is_dir(dirname($oStore->GetPath())) ? dirname($oStore->GetPath()) : dirname($sLocalFile));
+			$sBackup = $sTargetDir.'/'.basename($sLocalFile).'.backup-'.gmdate('Ymd-His').'-'.bin2hex(random_bytes(4));
 			SensitiveConfigReconciler::WritePrivateFile($sBackup, $sCurrent);
 			echo "[INFO] BACKUP $sBackup\n";
 		}
@@ -234,7 +244,7 @@ try {
 		}
 		echo "[PLAN] Normalize YAML and apply read-only file permissions.\n";
 		echo $bBackup
-			? "[PLAN] Create private timestamped backups before replacing either file".($oReconciler->HasClassificationChanges() ? ' or the classification overrides' : '; classification files remain unchanged').".\n"
+			? "[PLAN] Create private timestamped backups".($sBackupDir === null ? '' : " in $sBackupDir")." before replacing either file".($oReconciler->HasClassificationChanges() ? ' or the classification overrides' : '; classification files remain unchanged').".\n"
 			: "[PLAN] No backup will be created (use --backup to create them).\n";
 		echo "Type APPLY to confirm: ";
 		$sConfirmation = fgets(STDIN);
@@ -242,7 +252,7 @@ try {
 			fwrite(STDERR, "Cancelled; no files changed.\n");
 			exit(1);
 		}
-		foreach ($oReconciler->Apply('APPLY', $bBackup) as $sBackup) {
+		foreach ($oReconciler->Apply('APPLY', $bBackup, $sBackupDir) as $sBackup) {
 			echo "[INFO] BACKUP $sBackup\n";
 		}
 		$aPermissionIssues = $oReconciler->FixPermissions($sWebUser);
