@@ -28,13 +28,17 @@ final class ModuleDefinitionsReader
 {
 	/**
 	 * @param string $sModulesDir directory of a compiled environment (env-xxx), holding one directory by module
+	 * @param string[]|null $aModuleNames only read these modules (changed in 3.2.5 N°10293), null for all of them
 	 *
 	 * @return array<string, array{description?: string, type?: string}> by identifier "<module>.<setting>", without the settings having none of them
 	 */
-	public static function ReadDirectory(string $sModulesDir): array
+	public static function ReadDirectory(string $sModulesDir, ?array $aModuleNames = null): array
 	{
 		$aDefinitions = [];
 		foreach (glob($sModulesDir.'/*/module.*.php') ?: [] as $sFile) {
+			if ($aModuleNames !== null && !in_array(basename(dirname($sFile)), $aModuleNames, true)) {
+				continue;
+			}
 			$sContent = is_file($sFile) ? @file_get_contents($sFile) : false;
 			if ($sContent !== false) {
 				$aDefinitions = array_merge($aDefinitions, self::ReadContent($sContent));

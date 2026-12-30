@@ -11,6 +11,7 @@ use AbstractWelcomePopupExtension;
 use ApplicationMenu;
 use Combodo\iTop\Application\WelcomePopup\MessageFactory;
 use Combodo\iTop\Core\Config\Sensitive\SensitiveConfigStore;
+use Combodo\iTop\Core\Config\Sensitive\SensitiveParameters;
 use ConfigException;
 use Dict;
 use ExceptionLog;
@@ -28,8 +29,8 @@ class SensitiveConfigProvider extends AbstractWelcomePopupExtension
 	public const CONFIG_EDITOR_MENU_ID = 'ConfigEditor';
 	public const MESSAGE_ID_ACTIVE = '325_01_SensitiveConfig_AdminOnly';
 	public const MESSAGE_ID_AVAILABLE = '325_02_SensitiveConfigAvailable_AdminOnly';
-	/** Number of parameters always displayed, the others are folded */
-	public const VISIBLE_KEYS_COUNT = 5;
+	/** Dictionary entry of the label of the button leading to the documentation, shared by both messages */
+	public const LEARN_MORE_DICT_CODE = 'UI:WelcomePopup:Message:325_SensitiveConfig:LearnMore';
 
 	/**
 	 * @inheritDoc
@@ -48,18 +49,20 @@ class SensitiveConfigProvider extends AbstractWelcomePopupExtension
 			return [];
 		}
 
-		$sConfigEditorUrl = utils::EscapeHtml(utils::GetAbsoluteUrlModulePage('itop-config', 'config.php'));
+		$sLearnMoreButton = static::MakeLearnMoreButtonHtml(Dict::S(static::LEARN_MORE_DICT_CODE));
 		$sIllustrationUrl = utils::GetAbsoluteUrlAppRoot().'images/illustrations/undraw_safe.svg';
 		if ($bStoreExists) {
 			// Names only, never values
-			$aKeys = MetaModel::GetConfig()->GetSensitiveKeys();
-			$sKeys = static::MakeKeysHtml($aKeys);
+			$oConfig = MetaModel::GetConfig();
+			$aKeys = $oConfig->GetSensitiveKeys();
+			$aExcludedKeys = $oConfig->GetExcludedSensitiveKeys();
+			$sKeys = static::MakeKeysHtml($aKeys, $aExcludedKeys, $oConfig->GetSensitiveKeysDescriptions(array_merge($aKeys, $aExcludedKeys)), $oConfig->GetLocallyAddedSensitiveKeys());
 
 			return [
 				MessageFactory::MakeForLeftTextsRightIllustrationAsSVGMarkup(
 					static::MESSAGE_ID_ACTIVE,
 					Dict::S('UI:WelcomePopup:Message:'.static::MESSAGE_ID_ACTIVE.':Title'),
-					Dict::Format('UI:WelcomePopup:Message:'.static::MESSAGE_ID_ACTIVE.':Description', $sConfigEditorUrl, $sKeys),
+					Dict::Format('UI:WelcomePopup:Message:'.static::MESSAGE_ID_ACTIVE.':Description', $sKeys, $sLearnMoreButton),
 					$sIllustrationUrl
 				),
 			];
@@ -69,39 +72,55 @@ class SensitiveConfigProvider extends AbstractWelcomePopupExtension
 			MessageFactory::MakeForLeftTextsRightIllustrationAsSVGMarkup(
 				static::MESSAGE_ID_AVAILABLE,
 				Dict::S('UI:WelcomePopup:Message:'.static::MESSAGE_ID_AVAILABLE.':Title'),
-				Dict::Format('UI:WelcomePopup:Message:'.static::MESSAGE_ID_AVAILABLE.':Description', $sConfigEditorUrl),
+				Dict::Format('UI:WelcomePopup:Message:'.static::MESSAGE_ID_AVAILABLE.':Description', $sLearnMoreButton),
 				$sIllustrationUrl
 			),
 		];
 	}
 
 	/**
-	 * The first parameters are listed, the others are folded in a scrollable list that the user can expand (no JavaScript needed)
+	 * The parameters are listed in a scrollable container, so that a long list does not stretch the dialog.
+	 * Also used by the configuration editor, so that both display the same list.
 	 *
 	 * @param string[] $aKeys parameter names (never values)
+	 * @param string[] $aExcludedKeys parameters sensitive by default, declassified by the system administrator: listed with a mention
+	 * @param array<string, string> $aDescriptions explanation of what the parameters do, by parameter name
+	 * @param string[] $aAddedKeys parameters not sensitive by default, made sensitive by the system administrator: listed with a mention
 	 *
 	 * @return string HTML
 	 */
-	public static function MakeKeysHtml(array $aKeys): string
+	public static function MakeKeysHtml(array $aKeys, array $aExcludedKeys = [], array $aDescriptions = [], array $aAddedKeys = []): string
 	{
-		$fMakeList = static fn (array $aNames): string => '<ul class="ibo-welcome-popup--sensitive-keys">'
-			.implode('', array_map(static fn (string $sKey): string => '<li>'.utils::EscapeHtml($sKey).'</li>', $aNames))
-			.'</ul>';
+		$aItems = array_fill_keys($aKeys, false) + array_fill_keys($aExcludedKeys, true);
+		ksort($aItems);
+		$sExcludedLabel = utils::EscapeHtml(Dict::S('config-sensitive-excluded'));
+		$sAddedLabel = utils::EscapeHtml(Dict::S('config-sensitive-added'));
 
-		$aVisible = array_slice($aKeys, 0, static::VISIBLE_KEYS_COUNT);
-		$aFolded = array_slice($aKeys, static::VISIBLE_KEYS_COUNT);
-		$sHtml = $fMakeList($aVisible);
-		if (count($aFolded) === 0) {
-			return $sHtml;
+		$sItems = '';
+		foreach ($aItems as $sKey => $bExcluded) {
+			$sKey = (string)$sKey;
+			$sName = '<span class="ibo-sensitive-config--key-name">'.utils::EscapeHtml($sKey).'</span>';
+			if ($bExcluded) {
+				$sName .= '<span class="ibo-sensitive-config--key-badge ibo-is-excluded">'.$sExcludedLabel.'</span>';
+			} elseif (in_array($sKey, $aAddedKeys, true)) {
+				$sName .= '<span class="ibo-sensitive-config--key-badge ibo-is-added">'.$sAddedLabel.'</span>';
+			}
+			$sDescription = isset($aDescriptions[$sKey]) ? '<span class="ibo-sensitive-config--key-description">'.utils::EscapeHtml($aDescriptions[$sKey]).'</span>' : '';
+			$sItems .= '<li class="ibo-sensitive-config--key">'.$sName.$sDescription.'</li>';
 		}
 
-		$sPrefix = 'UI:WelcomePopup:Message:'.static::MESSAGE_ID_ACTIVE;
+		return '<div class="ibo-sensitive-config--keys-scroll"><ul class="ibo-sensitive-config--keys">'.$sItems.'</ul></div>';
+	}
 
-		return $sHtml
-			.'<details class="ibo-welcome-popup--sensitive-keys-more"><summary>'
-			.'<span class="ibo-welcome-popup--sensitive-keys-more-label">'.utils::EscapeHtml(Dict::Format($sPrefix.':ViewMore', count($aFolded))).'</span>'
-			.'<span class="ibo-welcome-popup--sensitive-keys-less-label">'.utils::EscapeHtml(Dict::S($sPrefix.':ViewLess')).'</span>'
-			.'</summary><div class="ibo-welcome-popup--sensitive-keys-scroll">'.$fMakeList($aFolded).'</div></details>';
+	/**
+	 * @param string $sLabel label of the button
+	 *
+	 * @return string HTML of a button opening the documentation of the sensitive configuration in a new tab
+	 */
+	public static function MakeLearnMoreButtonHtml(string $sLabel): string
+	{
+		return '<a class="ibo-button ibo-is-regular ibo-is-neutral" href="'.utils::EscapeHtml(SensitiveParameters::GetDocumentationUrl()).'" target="_blank" rel="noopener noreferrer">'
+			.'<span class="ibo-button--label">'.utils::EscapeHtml($sLabel).'</span></a>';
 	}
 
 	/**

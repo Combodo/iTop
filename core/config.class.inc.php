@@ -52,6 +52,7 @@ require_once('attributedef.class.inc.php'); // For the defines
 require_once('simplecrypt.class.inc.php');
 
 use Combodo\iTop\Core\Config\Sensitive\SensitiveConfigStore;
+use Combodo\iTop\Core\Config\Sensitive\ModuleDefinitionsReader;
 use Combodo\iTop\Core\Config\Sensitive\SensitiveParameters;
 
 // was utf8 but it only supports BMP chars (https://dev.mysql.com/doc/refman/5.5/en/charset-unicode-utf8mb4.html)
@@ -2740,6 +2741,75 @@ class Config
 	public function GetSensitiveKeys(): array
 	{
 		return $this->bSensitiveStoreExists ? $this->oSensitiveParameters->GetEffective() : [];
+	}
+
+	/**
+	 * Explanation of what the parameters do, to help understanding the list of the sensitive ones.
+	 * Taken from the dictionary, then from the description of the parameter, then from the one given by its module.
+	 *
+	 * @param string[] $aIds parameter names
+	 *
+	 * @return array<string, string> by identifier, only for the parameters having one
+	 * @since 3.2.5 N°10293
+	 */
+	public function GetSensitiveKeysDescriptions(array $aIds): array
+	{
+		$aDescriptions = [];
+		$aModuleSettings = [];
+		foreach ($aIds as $sId) {
+			$sDictCode = 'config-sensitive-description:'.$sId;
+			if (Dict::Exists($sDictCode)) {
+				$aDescriptions[$sId] = Dict::S($sDictCode);
+			} elseif ($this->IsProperty($sId)) {
+				if (!utils::IsNullOrEmptyString($this->m_aSettings[$sId]['description'] ?? null)) {
+					$aDescriptions[$sId] = $this->m_aSettings[$sId]['description'];
+				}
+			} elseif (str_contains($sId, '.')) {
+				$aModuleSettings[explode('.', $sId, 2)[0]][] = $sId;
+			}
+		}
+		if (count($aModuleSettings) > 0) {
+			$aDefinitions = ModuleDefinitionsReader::ReadDirectory(APPROOT.'env-'.utils::GetCurrentEnvironment(), array_keys($aModuleSettings));
+			foreach (array_merge(...array_values($aModuleSettings)) as $sId) {
+				if (isset($aDefinitions[$sId]['description'])) {
+					$aDescriptions[$sId] = $aDefinitions[$sId]['description'];
+				}
+			}
+		}
+
+		return $aDescriptions;
+	}
+
+	/**
+	 * @return string[] parameters made sensitive by the system administrator through the local file, which are not sensitive by default (sorted)
+	 * @since 3.2.5 N°10293
+	 */
+	public function GetLocallyAddedSensitiveKeys(): array
+	{
+		if (!$this->bSensitiveStoreExists) {
+			return [];
+		}
+
+		$aAdded = array_values(array_intersect(array_diff($this->oSensitiveParameters->GetAdded(), $this->oSensitiveParameters->GetBaseline()), $this->oSensitiveParameters->GetEffective()));
+		sort($aAdded);
+
+		return $aAdded;
+	}
+
+	/**
+	 * @return string[] sorted names of the parameters sensitive by default, that the .local file declassifies ("-" lines)
+	 * @since 3.2.5 N°10293
+	 */
+	public function GetExcludedSensitiveKeys(): array
+	{
+		if (!$this->bSensitiveStoreExists) {
+			return [];
+		}
+
+		$aExcluded = array_values(array_intersect($this->oSensitiveParameters->GetRemoved(), $this->oSensitiveParameters->GetBaseline()));
+		sort($aExcluded);
+
+		return $aExcluded;
 	}
 
 	/** @since 3.2.5 N°10293 */

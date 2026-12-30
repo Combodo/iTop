@@ -35,15 +35,6 @@ $ibo-welcome-popup--message-illustration--spacing: $ibo-spacing-800 !default;
 
 $ibo-welcome-popup--message-title--margin-bottom: $ibo-spacing-700 !default;
 
-$ibo-welcome-popup--sensitive-keys--font-family: $ibo-font-family-code !default;
-$ibo-welcome-popup--sensitive-keys--spacing: $ibo-spacing-100 !default;
-$ibo-welcome-popup--sensitive-keys-scroll--max-height: 9em !default;
-$ibo-welcome-popup--sensitive-keys-scroll--padding: $ibo-spacing-200 $ibo-spacing-400 !default;
-$ibo-welcome-popup--sensitive-keys-scroll--border: 1px solid $ibo-color-grey-300 !default;
-$ibo-welcome-popup--sensitive-keys-scroll--border-radius: $ibo-border-radius-300 !default;
-$ibo-welcome-popup--sensitive-keys-scroll--background-color: $ibo-color-grey-100 !default;
-$ibo-welcome-popup--sensitive-keys-more--color: $ibo-color-primary-600 !default;
-
 
 .ibo-welcome-popup--dialog {
   @extend %ibo-full-height-content;
@@ -152,64 +143,5 @@ $ibo-welcome-popup--sensitive-keys-more--color: $ibo-color-primary-600 !default;
   /* Raw svg has its own height: forcing a square would letterbox it with blank space above and below */
   &.ibo-svg-illustration--container {
     aspect-ratio: auto;
-  }
-}
-
-.ibo-welcome-popup--sensitive-keys {
-  margin: $ibo-welcome-popup--sensitive-keys--spacing 0 0;
-  padding: 0;
-  list-style: none;
-  font-family: $ibo-welcome-popup--sensitive-keys--font-family;
-
-  > li {
-    padding: $ibo-welcome-popup--sensitive-keys--spacing 0;
-  }
-}
-
-.ibo-welcome-popup--sensitive-keys-more {
-  > summary {
-    margin-top: $ibo-welcome-popup--sensitive-keys--spacing;
-    color: $ibo-welcome-popup--sensitive-keys-more--color;
-    cursor: pointer;
-    list-style: none;
-
-    &::-webkit-details-marker {
-      display: none;
-    }
-    &::before {
-      content: "\25B8  ";
-    }
-  }
-
-  .ibo-welcome-popup--sensitive-keys-less-label {
-    display: none;
-  }
-
-  &[open] {
-    > summary {
-      &::before {
-        content: "\25BE  ";
-      }
-      .ibo-welcome-popup--sensitive-keys-more-label {
-        display: none;
-      }
-      .ibo-welcome-popup--sensitive-keys-less-label {
-        display: inline;
-      }
-    }
-  }
-}
-
-.ibo-welcome-popup--sensitive-keys-scroll {
-  max-height: $ibo-welcome-popup--sensitive-keys-scroll--max-height;
-  margin-top: $ibo-welcome-popup--sensitive-keys--spacing;
-  padding: $ibo-welcome-popup--sensitive-keys-scroll--padding;
-  overflow-y: auto;
-  border: $ibo-welcome-popup--sensitive-keys-scroll--border;
-  border-radius: $ibo-welcome-popup--sensitive-keys-scroll--border-radius;
-  background-color: $ibo-welcome-popup--sensitive-keys-scroll--background-color;
-
-  .ibo-welcome-popup--sensitive-keys {
-    margin-top: 0;
   }
 }

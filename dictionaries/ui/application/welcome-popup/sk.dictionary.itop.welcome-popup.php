@@ -53,12 +53,15 @@ Dict::Add('SK SK', 'Slovak', 'Slovenčina', [
 <br>
 <div>Configure it today and see how much more efficient your alerts process can be!</div>~~',
 	'UI:WelcomePopup:Message:325_01_SensitiveConfig_AdminOnly:Title' => 'Sensitive parameters~~',
-	'UI:WelcomePopup:Message:325_01_SensitiveConfig_AdminOnly:ViewMore' => 'View %1$s more~~',
-	'UI:WelcomePopup:Message:325_01_SensitiveConfig_AdminOnly:ViewLess' => 'View less~~',
-	'UI:WelcomePopup:Message:325_01_SensitiveConfig_AdminOnly:Description' => '<div>They are now managed by the system administrator and no longer available in the <a href="%1$s">configuration editor</a>:</div>
+	'UI:WelcomePopup:Message:325_01_SensitiveConfig_AdminOnly:Description' => '<div>Sensitive parameters are now managed by the system administrator and no longer available in the configuration editor.</div>
+<div>See the documentation to adjust the sensitive list to your need.</div>
+%1$s
 <div>%2$s</div>~~',
 	'UI:WelcomePopup:Message:325_02_SensitiveConfigAvailable_AdminOnly:Title' => 'Sensitive parameters~~',
-	'UI:WelcomePopup:Message:325_02_SensitiveConfigAvailable_AdminOnly:Description' => '<div>Passwords, keys and other sensitive parameters can now be stored in a file managed by the system administrator, outside the <a href="%1$s">configuration editor</a>.</div>
+	'UI:WelcomePopup:Message:325_02_SensitiveConfigAvailable_AdminOnly:Description' => '<div>Passwords, keys and other sensitive parameters can now be stored in a file managed by the system administrator, outside the configuration editor.</div>
 <br>
-<div>Not enabled yet. Contact your system administrator to enable it.</div>~~',
+<div>Not enabled yet. Contact your system administrator to enable it.</div>
+<br>
+<div>%1$s</div>~~',
+	'UI:WelcomePopup:Message:325_SensitiveConfig:LearnMore' => 'Learn more~~',
 ]);

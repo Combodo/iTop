@@ -61,12 +61,15 @@ Nous espérons que vous apprécierez cette version autant que nous avons pris pl
 <br>
 <div>Configurez-le dès aujourd\'hui et voyez à quel point votre processus d\'alerte peut être plus efficace !</div>',
 	'UI:WelcomePopup:Message:325_01_SensitiveConfig_AdminOnly:Title' => 'Paramètres sensibles',
-	'UI:WelcomePopup:Message:325_01_SensitiveConfig_AdminOnly:ViewMore' => 'Voir %1$s de plus',
-	'UI:WelcomePopup:Message:325_01_SensitiveConfig_AdminOnly:ViewLess' => 'Voir moins',
-	'UI:WelcomePopup:Message:325_01_SensitiveConfig_AdminOnly:Description' => '<div>Ils sont désormais gérés par l\'administrateur système et ne sont plus disponibles dans l\'<a href="%1$s">éditeur de configuration</a> :</div>
+	'UI:WelcomePopup:Message:325_01_SensitiveConfig_AdminOnly:Description' => '<div>Les paramètres sensibles sont désormais gérés par l\'administrateur système et ne sont plus disponibles dans l\'éditeur de configuration.</div>
+<div>Consultez la documentation pour ajuster la liste des paramètres sensibles selon vos besoins.</div>
+%1$s
 <div>%2$s</div>',
 	'UI:WelcomePopup:Message:325_02_SensitiveConfigAvailable_AdminOnly:Title' => 'Paramètres sensibles',
-	'UI:WelcomePopup:Message:325_02_SensitiveConfigAvailable_AdminOnly:Description' => '<div>Les mots de passe, clés et autres paramètres sensibles peuvent désormais être stockés dans un fichier géré par l\'administrateur système, hors de l\'<a href="%1$s">éditeur de configuration</a>.</div>
+	'UI:WelcomePopup:Message:325_02_SensitiveConfigAvailable_AdminOnly:Description' => '<div>Les mots de passe, clés et autres paramètres sensibles peuvent désormais être stockés dans un fichier géré par l\'administrateur système, hors de l\'éditeur de configuration.</div>
 <br>
-<div>Pas encore activé. Contactez votre administrateur système pour l\'activer.</div>',
+<div>Pas encore activé. Contactez votre administrateur système pour l\'activer.</div>
+<br>
+<div>%1$s</div>',
+	'UI:WelcomePopup:Message:325_SensitiveConfig:LearnMore' => 'En savoir plus',
 ]);

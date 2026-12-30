@@ -78,7 +78,8 @@ class SensitiveConfigProviderTest extends ItopDataTestCase
 		$aMessages = $this->MakeProvider(true)->GetMessages();
 		$this->assertCount(1, $aMessages);
 		$this->assertSame(SensitiveConfigProvider::MESSAGE_ID_AVAILABLE, $aMessages[0]->GetID());
-		$this->assertStringContainsString('exec_module=itop-config&amp;exec_page=config.php', $aMessages[0]->GetDescription());
+		$this->assertStringContainsString('sensitive_configuration', $aMessages[0]->GetDescription());
+		$this->assertStringNotContainsString('exec_page=config.php', $aMessages[0]->GetDescription());
 	}
 
 	/** @since 3.2.5 N°10293 */
@@ -89,22 +90,35 @@ class SensitiveConfigProviderTest extends ItopDataTestCase
 		$this->assertCount(1, $aMessages);
 		$this->assertSame(SensitiveConfigProvider::MESSAGE_ID_ACTIVE, $aMessages[0]->GetID());
 		$this->assertStringNotContainsString('WITNESS', $aMessages[0]->GetDescription());
+		$this->assertStringContainsString('ibo-button', $aMessages[0]->GetDescription());
 	}
 
 	/** @since 3.2.5 N°10293 */
-	public function testKeysAreFoldedAfterTheFirstOnesAndEscaped(): void
+	public function testKeysAreListedInAScrollableContainerAndEscaped(): void
 	{
-		$sShort = SensitiveConfigProvider::MakeKeysHtml(['a', 'b']);
-		$this->assertStringNotContainsString('<details', $sShort);
-		$this->assertSame(2, substr_count($sShort, '<li>'));
-
-		$aKeys = ['<b>x</b>', 'k2', 'k3', 'k4', 'k5', 'k6', 'k7'];
-		$sHtml = SensitiveConfigProvider::MakeKeysHtml($aKeys);
-		$this->assertSame(7, substr_count($sHtml, '<li>'));
+		$sHtml = SensitiveConfigProvider::MakeKeysHtml(['<b>x</b>', 'k2', 'k3', 'k4', 'k5', 'k6', 'k7']);
+		$this->assertStringStartsWith('<div class="ibo-sensitive-config--keys-scroll">', $sHtml);
+		$this->assertSame(7, substr_count($sHtml, '<li '));
 		$this->assertStringNotContainsString('<b>', $sHtml);
-		[$sVisible, $sFolded] = explode('<details', $sHtml, 2);
-		$this->assertSame(SensitiveConfigProvider::VISIBLE_KEYS_COUNT, substr_count($sVisible, '<li>'));
-		$this->assertSame(2, substr_count($sFolded, '<li>'));
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testExcludedKeysAreListedWithAMentionAndDescriptionsAreEscaped(): void
+	{
+		$sHtml = SensitiveConfigProvider::MakeKeysHtml(['a', 'c'], ['b'], ['a' => 'About <i>a</i>']);
+		$this->assertSame(1, substr_count($sHtml, 'ibo-is-excluded'));
+		$this->assertLessThan(strpos($sHtml, '>c<'), strpos($sHtml, 'ibo-is-excluded'));
+		$this->assertGreaterThan(strpos($sHtml, '>a<'), strpos($sHtml, 'ibo-is-excluded'));
+		$this->assertSame(1, substr_count($sHtml, 'ibo-sensitive-config--key-description'));
+		$this->assertStringContainsString('About &lt;i&gt;a&lt;/i&gt;', $sHtml);
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testKeysAddedThroughTheLocalFileAreListedWithAMention(): void
+	{
+		$sHtml = SensitiveConfigProvider::MakeKeysHtml(['a', 'b'], [], [], ['b']);
+		$this->assertSame(1, substr_count($sHtml, 'ibo-is-added'));
+		$this->assertGreaterThan(strpos($sHtml, '>b<'), strpos($sHtml, 'ibo-is-added'));
 	}
 
 	/** @since 3.2.5 N°10293 */

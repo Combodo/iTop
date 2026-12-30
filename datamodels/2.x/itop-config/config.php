@@ -17,6 +17,7 @@ use Combodo\iTop\Application\UI\Base\Component\Toolbar\ToolbarSpacer\ToolbarSpac
 use Combodo\iTop\Application\UI\Base\Component\Toolbar\ToolbarUIBlockFactory;
 use Combodo\iTop\Application\UI\Base\Layout\UIContentBlock;
 use Combodo\iTop\Application\WebPage\iTopWebPage;
+use Combodo\iTop\Application\WelcomePopup\Provider\SensitiveConfigProvider;
 use Combodo\iTop\Config\Validator\iTopConfigAstValidator;
 use Combodo\iTop\Config\Validator\iTopConfigSensitiveEnvValidator;
 use Combodo\iTop\Config\Validator\iTopConfigSyntaxValidator;
@@ -117,29 +118,22 @@ function FormatSensitiveKeys(array $aKeys): string
 }
 
 /**
- * @param string[] $aKeys parameter names (never values)
- *
- * @return string HTML list, one parameter per item
- * @since 3.2.5 N°10293
- */
-function FormatSensitiveKeysAsList(array $aKeys): string
-{
-	return '<ul>'.implode('', array_map(static fn (string $sKey): string => '<li><code>'.utils::EscapeHtml($sKey).'</code></li>', $aKeys)).'</ul>';
-}
-
-/**
  * Content of the modal opened from the sensitive parameters button of the editor: purely informative
  *
  * @param string[] $aSensitiveKeys parameter names (never values)
+ * @param string[] $aExcludedKeys parameter names (never values)
+ * @param array<string, string> $aDescriptions explanation of what the parameters do, by parameter name
+ * @param string[] $aAddedKeys parameter names (never values)
  *
  * @since 3.2.5 N°10293
  */
-function MakeSensitiveModalContent(array $aSensitiveKeys): UIContentBlock
+function MakeSensitiveModalContent(array $aSensitiveKeys, array $aExcludedKeys = [], array $aDescriptions = [], array $aAddedKeys = []): UIContentBlock
 {
 	$oContent = new UIContentBlock();
 	$oContent->AddSubBlock(new Html(
-		'<p class="cfg-sensitive-modal-intro">'.Dict::S('config-sensitive-managed-by-sysadmin').'</p>'
-		.'<div class="cfg-sensitive-modal-keys">'.FormatSensitiveKeysAsList($aSensitiveKeys).'</div>'
+		'<p>'.Dict::S('config-sensitive-managed-by-sysadmin').'</p>'
+		.SensitiveConfigProvider::MakeKeysHtml($aSensitiveKeys, $aExcludedKeys, $aDescriptions, $aAddedKeys)
+		.'<div>'.SensitiveConfigProvider::MakeLearnMoreButtonHtml(Dict::S('config-sensitive-learn-more')).'</div>'
 	));
 
 	return $oContent;
@@ -239,11 +233,13 @@ try {
 	$aShadowedKeys = [];
 	$aRefusedKeys = [];
 	$aSensitiveKeys = [];
+	$aExcludedKeys = [];
 	$aDeclassifiedKeys = [];
 	$aAddedMissingKeys = [];
 	if ($bSensitiveStoreExists) {
 		$oCurrentConfig = new Config($sConfigFile, true, $oSensitiveStore);
 		$aSensitiveKeys = $oCurrentConfig->GetSensitiveKeys();
+		$aExcludedKeys = $oCurrentConfig->GetExcludedSensitiveKeys();
 		$aDeclassifiedKeys = $oCurrentConfig->GetDeclassifiedKeysInSensitiveStore();
 		$aAddedMissingKeys = $oCurrentConfig->GetAddedSensitiveKeysMissingFromStore();
 		// Still in the file: shown in the editor and kept when saving, so that no value is lost before they are moved
@@ -390,7 +386,7 @@ try {
 	$oForm->AddHtml('<div id="new_config" style="position: relative; min-height: 200px; margin-top: 1em;"></div>');
 	$oP->AddUiBlock($oForm);
 	if ($bSensitiveStoreExists) {
-		$oP->AddUiBlock(TemplateUIBlockFactory::MakeForBlock('cfg-sensitive-modal-content', MakeSensitiveModalContent($aSensitiveKeys)));
+		$oP->AddUiBlock(TemplateUIBlockFactory::MakeForBlock('cfg-sensitive-modal-content', MakeSensitiveModalContent($aSensitiveKeys, $aExcludedKeys, $oCurrentConfig->GetSensitiveKeysDescriptions(array_merge($aSensitiveKeys, $aExcludedKeys)), $oCurrentConfig->GetLocallyAddedSensitiveKeys())));
 	}
 
 	$oP->add_script(
@@ -578,14 +574,6 @@ JS
 .cfg-buttons-toolbar {
 	gap: 0.5rem;
 }
-.cfg-sensitive-modal-intro {
-	margin-bottom: 1rem;
-}
-.cfg-sensitive-modal-keys {
-	max-height: 30vh;
-	overflow-y: auto;
-	margin-bottom: 1rem;
-}
 CSS
 	);
 	if ($bSensitiveStoreExists) {
@@ -600,7 +588,7 @@ $($sSensitiveButtonSelector).on('click', function(oEvent) {
 	CombodoModal.OpenModal({
 		title: $sSensitiveModalTitle,
 		content: $('#cfg-sensitive-modal-content').html(),
-		size: 'md',
+		size: 's',
 		extra_options: {
 			callback_on_modal_close: function() {
 				$(this).dialog('destroy');

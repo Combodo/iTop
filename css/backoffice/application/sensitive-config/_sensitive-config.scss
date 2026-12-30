@@ -1,0 +1,76 @@
+/*
+ * @copyright   Copyright (C) 2010-2026 Combodo SAS
+ * @license     http://opensource.org/licenses/AGPL-3.0
+ */
+
+/* List of the sensitive parameters, displayed in the welcome popup and in the configuration editor */
+$ibo-sensitive-config--keys-scroll--max-height: 22em !default;
+$ibo-sensitive-config--keys-scroll--margin: $ibo-spacing-400 0 !default;
+$ibo-sensitive-config--keys-scroll--padding: $ibo-spacing-200 $ibo-spacing-500 !default;
+$ibo-sensitive-config--keys-scroll--border: 1px solid $ibo-color-grey-300 !default;
+$ibo-sensitive-config--keys-scroll--border-radius: $ibo-border-radius-300 !default;
+$ibo-sensitive-config--keys-scroll--background-color: $ibo-color-grey-100 !default;
+
+$ibo-sensitive-config--key--padding-y: $ibo-spacing-300 !default;
+$ibo-sensitive-config--keys--padding-left: $ibo-spacing-500 !default;
+$ibo-sensitive-config--key-name--font-family: $ibo-font-family-code !default;
+$ibo-sensitive-config--key-description--color: $ibo-color-grey-700 !default;
+$ibo-sensitive-config--key-description--font-size: $ibo-font-size-100 !default;
+$ibo-sensitive-config--key-badge--margin-left: $ibo-spacing-200 !default;
+$ibo-sensitive-config--key-badge--padding: 0 $ibo-spacing-200 !default;
+$ibo-sensitive-config--key-badge--border-radius: $ibo-border-radius-300 !default;
+$ibo-sensitive-config--key-excluded-badge--background-color: $ibo-color-warning-200 !default;
+$ibo-sensitive-config--key-excluded-badge--color: $ibo-color-warning-900 !default;
+$ibo-sensitive-config--key-added-badge--background-color: $ibo-color-purple-200 !default;
+$ibo-sensitive-config--key-added-badge--color: $ibo-color-purple-900 !default;
+$ibo-sensitive-config--key-badge--font-size: $ibo-font-size-100 !default;
+
+.ibo-sensitive-config--keys-scroll {
+  max-height: $ibo-sensitive-config--keys-scroll--max-height;
+  margin: $ibo-sensitive-config--keys-scroll--margin;
+  padding: $ibo-sensitive-config--keys-scroll--padding;
+  overflow-y: auto;
+  border: $ibo-sensitive-config--keys-scroll--border;
+  border-radius: $ibo-sensitive-config--keys-scroll--border-radius;
+  background-color: $ibo-sensitive-config--keys-scroll--background-color;
+}
+
+.ibo-sensitive-config--keys-scroll > .ibo-sensitive-config--keys {
+  margin: 0;
+  padding: 0 0 0 $ibo-sensitive-config--keys--padding-left;
+  list-style: disc outside;
+
+  > .ibo-sensitive-config--key {
+    display: list-item;
+    padding: $ibo-sensitive-config--key--padding-y 0;
+    list-style: disc outside;
+  }
+}
+
+.ibo-sensitive-config--key-name {
+  font-family: $ibo-sensitive-config--key-name--font-family;
+  color: inherit;
+}
+
+.ibo-sensitive-config--key-description {
+  display: block;
+  color: $ibo-sensitive-config--key-description--color;
+  font-size: $ibo-sensitive-config--key-description--font-size;
+}
+
+.ibo-sensitive-config--key-badge {
+  margin-left: $ibo-sensitive-config--key-badge--margin-left;
+  padding: $ibo-sensitive-config--key-badge--padding;
+  border-radius: $ibo-sensitive-config--key-badge--border-radius;
+  font-size: $ibo-sensitive-config--key-badge--font-size;
+
+  &.ibo-is-excluded {
+    background-color: $ibo-sensitive-config--key-excluded-badge--background-color;
+    color: $ibo-sensitive-config--key-excluded-badge--color;
+  }
+
+  &.ibo-is-added {
+    background-color: $ibo-sensitive-config--key-added-badge--background-color;
+    color: $ibo-sensitive-config--key-added-badge--color;
+  }
+}

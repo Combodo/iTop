@@ -219,6 +219,16 @@ final class SensitiveParameters
 		$this->aRefused = array_values($this->aRefused);
 	}
 
+	/**
+	 * @return string URL of the documentation page about the sensitive configuration, for the current version of iTop
+	 * @throws \ApplicationException if the version of iTop is invalid
+	 * @since 3.2.5 N°10293
+	 */
+	public static function GetDocumentationUrl(): string
+	{
+		return 'https://www.itophub.io/wiki/page?id='.utils::GetItopVersionWikiSyntax().'%3Aadmin%3Asensitive_configuration';
+	}
+
 	/** @return string[] */
 	public function GetBaseline(): array
 	{

@@ -68,6 +68,35 @@ class ConfigSensitiveEditorTest extends TestCase
 	}
 
 	/** @since 3.2.5 N°10293 */
+	public function testGetLocallyAddedSensitiveKeysIgnoresDefaultAndRemovedParameters(): void
+	{
+		$sConfig = $this->WriteConfigFile(['encryption_key' => 'key']);
+		$oStore = $this->CreateStore("encryption_key: key\n", "+custom.added\n+php_path\n+removed.too\n-removed.too\n");
+		$oConfig = new Config($sConfig, true, $oStore);
+		$this->assertSame(['custom.added'], $oConfig->GetLocallyAddedSensitiveKeys());
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testGetSensitiveKeysDescriptionsUsesTheSettingDescriptionAndIgnoresUnknownKeys(): void
+	{
+		$sConfig = $this->WriteConfigFile(['encryption_key' => 'key']);
+		$oConfig = new Config($sConfig, true, $this->CreateStore("encryption_key: key\n", ''));
+		$aDescriptions = $oConfig->GetSensitiveKeysDescriptions(['php_path', 'unknown.key', 'no_such_parameter']);
+		$this->assertSame(['php_path'], array_keys($aDescriptions));
+		$this->assertNotSame('', $aDescriptions['php_path']);
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testGetExcludedSensitiveKeysListsDefaultSensitiveParametersRemovedThroughLocalFile(): void
+	{
+		$sConfig = $this->WriteConfigFile(['encryption_key' => 'key']);
+		$oStore = $this->CreateStore("encryption_key: key\n", "-php_path\n-db_pwd\n-not.a_default_one\n+custom.added\n");
+		$oConfig = new Config($sConfig, true, $oStore);
+		$this->assertSame(['db_pwd', 'php_path'], $oConfig->GetExcludedSensitiveKeys());
+		$this->assertNotContains('db_pwd', $oConfig->GetSensitiveKeys());
+	}
+
+	/** @since 3.2.5 N°10293 */
 	public function testReconciliationClearsDeclassifiedNamesAndMakesModuleSettingVisible(): void
 	{
 		$sConfig = $this->WriteConfigFile(['encryption_key' => 'key', 'db_pwd' => 'pwd'] + $this->GetDBSettings());
