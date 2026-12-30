@@ -220,7 +220,7 @@ class AttributeExternalKey extends AttributeDBFieldVoid
 			return 0;
 		}
 		if (MetaModel::IsValidObject($proposedValue)) {
-			return $proposedValue->GetKey();
+			return (int)$proposedValue->GetKey();
 		}
 
 		return (int)$proposedValue;
