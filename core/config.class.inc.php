@@ -2870,17 +2870,24 @@ class Config
 	}
 
 	/**
-	 * @return string[] names of the parameters still present in the sensitive store while they are declassified, or can never be sensitive
+	 * @return string[] sorted names of the parameters present in the sensitive store while they are not sensitive: declassified, or never sensitive,
+	 *     or core parameters that are not classified (unknown names are ignored)
 	 * @since 3.2.5 N°10293
 	 */
 	public function GetDeclassifiedKeysInSensitiveStore(): array
 	{
-		return $this->bSensitiveStoreExists
-			? array_values(array_intersect(
-				array_unique(array_merge($this->oSensitiveParameters->GetRemoved(), SensitiveParameters::NEVER_SENSITIVE)),
-				$this->oSensitiveStore->GetKeys()
-			))
-			: [];
+		if (!$this->bSensitiveStoreExists) {
+			return [];
+		}
+		$aEffective = $this->oSensitiveParameters->GetEffective();
+		$aExplicit = array_merge($this->oSensitiveParameters->GetRemoved(), SensitiveParameters::NEVER_SENSITIVE);
+		$aKeys = array_filter(
+			$this->oSensitiveStore->GetKeys(),
+			fn (string $sId): bool => !in_array($sId, $aEffective, true) && (in_array($sId, $aExplicit, true) || in_array($this->GetSensitiveIdKind($sId)[0], ['core', 'legacy'], true))
+		);
+		sort($aKeys);
+
+		return array_values($aKeys);
 	}
 
 	/**

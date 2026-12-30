@@ -11,7 +11,7 @@ if (PHP_SAPI !== 'cli') {
  * @license     http://opensource.org/licenses/AGPL-3.0
  *
  * N°10293 - Consistency check and explicit filesystem reconciliation.
- * Usage: php setup/validate-sensitive-config.php [--check|--fix] [--add=<parameters>] [--remove=<parameters>] [--env=<env>] [--help]
+ * Usage: php setup/validate-sensitive-config.php [--check|--fix] [--add=<parameters>] [--remove=<parameters>] [--clean] [--env=<env>] [--help]
  * Exit codes: 0 = no error, 1 = at least one error, 2 = invalid usage
  */
 
@@ -23,12 +23,15 @@ use Combodo\iTop\Core\Config\Sensitive\SensitiveParameters;
 require_once __DIR__.'/../approot.inc.php';
 require_once APPROOT.'core/config.class.inc.php';
 
-const USAGE = "Usage: php setup/validate-sensitive-config.php [--check|--fix] [--add=<parameters>] [--remove=<parameters>] [--backup] [--env=<env>] [--web-user=<user>] [--help]\n"
+const USAGE = "Usage: php setup/validate-sensitive-config.php [--check|--fix] [--add=<parameters>] [--remove=<parameters>] [--clean] [--backup] [--env=<env>] [--web-user=<user>] [--help]\n"
 	."  --check      Read-only consistency check (default)\n"
 	."  --fix        Reconcile files after a plan and an explicit APPLY confirmation\n"
 	."  --add=<parameters>     Classify parameters as sensitive (comma separated, repeatable): writes +<parameter> in data/sensitive.parameters.env.local,\n"
 	."                         then reconciles the files like --fix\n"
 	."  --remove=<parameters>  Declassify parameters (comma separated, repeatable): writes -<parameter> in the same file, then reconciles like --fix\n"
+	."  --clean      Clean data/sensitive.parameters.env.local only, without moving any parameter: drops the lines that have no effect (invalid, duplicated,\n"
+	."               or about a parameter that can never be sensitive, is already sensitive by default or is not sensitive by default) and adds the\n"
+	."               missing + before the parameters. Combined with --fix, --add or --remove, the files are also reconciled\n"
 	."  --backup     Create private timestamped backups of the files before replacing them (none by default)\n"
 	."  --env=<env>  iTop environment (default: production)\n"
 	."  --web-user=<user>  Web server identity for file permissions (default: www-data or IIS_IUSRS)\n"
@@ -63,11 +66,29 @@ function PrintLine(string $sLine): void
 	echo str_starts_with($sLine, '[ERROR]') ? Colorize($sLine, '31') : $sLine, "\n";
 }
 
+/**
+ * Prints the plan of the cleaning of the classification overrides
+ *
+ * @param array<int, array{line: int, id: string}> $aNormalized
+ * @param array<int, array{line: int, id: string, reason: string}> $aRemoved
+ */
+function PrintCleanPlan(array $aNormalized, array $aRemoved): void
+{
+	foreach ($aNormalized as $aLine) {
+		echo "[PLAN] add the missing + on line {$aLine['line']} of the classification overrides: ".ColorizeName($aLine['id'])."\n";
+	}
+	foreach ($aRemoved as $aLine) {
+		// The content of an invalid line is never displayed
+		echo "[PLAN] drop line {$aLine['line']} of the classification overrides: ".(($aLine['id'] === '') ? '' : ColorizeName($aLine['id']).', ').str_replace('_', ' ', $aLine['reason'])."\n";
+	}
+}
+
 $sEnv = 'production';
 $sMode = null;
 $aAdded = [];
 $aRemoved = [];
 $bBackup = false;
+$bClean = false;
 $sWebUser = PHP_OS_FAMILY === 'Windows' ? 'IIS_IUSRS' : 'www-data';
 foreach (array_slice($argv, 1) as $sArg) {
 	if ($sArg === '--help' || $sArg === '-h') {
@@ -101,6 +122,8 @@ foreach (array_slice($argv, 1) as $sArg) {
 		} else {
 			$aRemoved = array_merge($aRemoved, $aIds);
 		}
+	} elseif ($sArg === '--clean') {
+		$bClean = true;
 	} elseif ($sArg === '--backup') {
 		$bBackup = true;
 	} elseif (str_starts_with($sArg, '--env=')) {
@@ -118,13 +141,18 @@ if (array_intersect($aAdded, $aRemoved) !== []) {
 	fwrite(STDERR, "A parameter cannot be both added and removed.\n");
 	exit(2);
 }
-if (($aAdded !== [] || $aRemoved !== [])) {
+if ($aAdded !== [] || $aRemoved !== [] || $bClean) {
 	if ($sMode === '--check') {
-		fwrite(STDERR, "--add and --remove modify files: they cannot be used with --check.\n");
+		fwrite(STDERR, "--add, --remove and --clean modify files: they cannot be used with --check.\n");
 		exit(2);
 	}
-	// Changing the classification always goes with the reconciliation of the files
-	$sMode = '--fix';
+	if ($aAdded !== [] || $aRemoved !== []) {
+		// Changing the classification always goes with the reconciliation of the files
+		$sMode = '--fix';
+	} elseif ($sMode === null) {
+		// --clean alone only cleans the classification overrides
+		$sMode = '--clean';
+	}
 }
 if (!preg_match('/^[A-Za-z0-9_\-]+$/D', $sEnv) || !preg_match('/^[A-Za-z0-9_.\\\\ -]+\$?$/D', $sWebUser)) {
 	fwrite(STDERR, "Invalid environment name or web server identity\n");
@@ -134,6 +162,43 @@ if (!preg_match('/^[A-Za-z0-9_\-]+$/D', $sEnv) || !preg_match('/^[A-Za-z0-9_.\\\
 try {
 	$sConfigFile = APPCONF.$sEnv.'/config-itop.php';
 	$oStore = SensitiveConfigStore::ForEnvironment($sEnv);
+
+	if ($sMode === '--clean') {
+		// Only the classification overrides are modified: parameters are not moved between the files
+		$sLocalFile = $oStore->GetLocalFilePath();
+		$sCurrent = is_file($sLocalFile) ? file_get_contents($sLocalFile) : false;
+		if ($sCurrent === false) {
+			echo "[INFO] No classification overrides file to clean.\n";
+			exit(0);
+		}
+		$oParameters = new SensitiveParameters((new Config(null, false))->GetSensitiveBaselineKeys($sLocalFile), $sCurrent);
+		$aCleaned = $oParameters->CleanLocalContent($sCurrent);
+		if ($aCleaned['content'] === $sCurrent) {
+			echo "[INFO] The classification overrides are already clean.\n";
+			exit(0);
+		}
+		PrintCleanPlan($aCleaned['normalized'], $aCleaned['removed']);
+		echo $bBackup ? "[PLAN] Create a private timestamped backup of the classification overrides before replacing it.\n" : "[PLAN] No backup will be created (use --backup to create it).\n";
+		echo "Type APPLY to confirm: ";
+		$sConfirmation = fgets(STDIN);
+		if ($sConfirmation === false || trim($sConfirmation) !== 'APPLY') {
+			fwrite(STDERR, "Cancelled; no files changed.\n");
+			exit(1);
+		}
+		if ($bBackup) {
+			$sBackupDir = is_dir(dirname($oStore->GetPath())) ? dirname($oStore->GetPath()) : dirname($sLocalFile);
+			$sBackup = $sBackupDir.'/'.basename($sLocalFile).'.backup-'.gmdate('Ymd-His').'-'.bin2hex(random_bytes(4));
+			SensitiveConfigReconciler::WritePrivateFile($sBackup, $sCurrent);
+			echo "[INFO] BACKUP $sBackup\n";
+		}
+		// Written in place to keep the ownership and permissions
+		if (@file_put_contents($sLocalFile, $aCleaned['content'], LOCK_EX) === false) {
+			throw new ConfigException('Could not write the classification overrides file', ['file' => $sLocalFile]);
+		}
+		echo "[INFO] Classification overrides cleaned. Run --fix to move the parameters between the files.\n";
+		exit(0);
+	}
+
 	PrintLine(($oStore->Exists() ? '[INFO]' : '[ERROR]')." STATUS: environment=$sEnv, store=".$oStore->GetPath().($oStore->Exists() ? '' : ', missing file'));
 
 	if (!$oStore->Exists()) {
@@ -142,7 +207,7 @@ try {
 	}
 
 	if ($sMode === '--fix') {
-		$oReconciler = new SensitiveConfigReconciler($sConfigFile, $oStore, $aAdded, $aRemoved);
+		$oReconciler = new SensitiveConfigReconciler($sConfigFile, $oStore, $aAdded, $aRemoved, null, $bClean);
 		if ($oReconciler->HasClassificationChanges()) {
 			foreach ($aAdded as $sId) {
 				echo '[PLAN] classify '.ColorizeName($sId)." as sensitive in the classification overrides\n";
@@ -150,9 +215,10 @@ try {
 			foreach ($aRemoved as $sId) {
 				echo '[PLAN] declassify '.ColorizeName($sId)." in the classification overrides\n";
 			}
-		} elseif ($aAdded !== [] || $aRemoved !== []) {
+		} elseif ($aAdded !== [] || $aRemoved !== [] || $bClean) {
 			echo "[INFO] The classification overrides already match the request.\n";
 		}
+		PrintCleanPlan($oReconciler->GetNormalizedLines(), $oReconciler->GetCleanedLines());
 		foreach ($oReconciler->GetPlan() as $aStep) {
 			echo "[PLAN] {$aStep['action']} ".ColorizeName($aStep['key']).' -> '.(($aStep['target'] === 'yaml') ? 'sensitive configuration' : 'standard configuration')."\n";
 		}

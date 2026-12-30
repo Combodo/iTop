@@ -35,18 +35,24 @@ final class SensitiveConfigReconciler
 	private ?string $sOriginalLocal;
 	/** Content of the .local file once the requested additions and removals are applied, null if there is none to apply */
 	private ?string $sNewLocal = null;
+	/** @var array<int, array{line: int, id: string, reason: string}> lines of the .local file dropped by the cleaning */
+	private array $aCleanedLines = [];
+	/** @var array<int, array{line: int, id: string}> lines of the .local file that get a "+" with the cleaning */
+	private array $aNormalizedLines = [];
 
 	/**
 	 * @param string[] $aAddedParameters parameters to classify as sensitive, written in the .local file when the plan is applied
 	 * @param string[] $aRemovedParameters parameters to declassify, written in the .local file when the plan is applied
 	 * @param string|null $sModulesDir directory of the modules describing their settings, null for the environment of the configuration file
+	 * @param bool $bCleanLocal true to drop the lines of the .local file that have no effect, when the plan is applied
 	 */
 	public function __construct(
 		private readonly string $sConfigFile,
 		private readonly SensitiveConfigStore $oStore,
 		array $aAddedParameters = [],
 		array $aRemovedParameters = [],
-		private readonly ?string $sModulesDir = null
+		private readonly ?string $sModulesDir = null,
+		bool $bCleanLocal = false
 	) {
 		$this->sOriginalClassic = self::ReadFile($sConfigFile);
 		$this->sOriginalYaml = is_file($oStore->GetPath()) ? self::ReadFile($oStore->GetPath()) : null;
@@ -55,12 +61,22 @@ final class SensitiveConfigReconciler
 		$this->aYamlValues = $oStore->GetRawValues();
 		$oDefaults = new Config(null, false);
 		$this->oDefaults = $oDefaults;
-		$oParameters = new SensitiveParameters($oDefaults->GetSensitiveBaselineKeys($oStore->GetLocalFilePath()), $this->sOriginalLocal);
+		$aBaselineKeys = $oDefaults->GetSensitiveBaselineKeys($oStore->GetLocalFilePath());
+		$oParameters = new SensitiveParameters($aBaselineKeys, $this->sOriginalLocal);
 		$sLocalContent = $this->sOriginalLocal;
 		if ($aAddedParameters !== [] || $aRemovedParameters !== []) {
 			$sLocalContent = $oParameters->BuildLocalContent($this->sOriginalLocal, $aAddedParameters, $aRemovedParameters);
 			// The plan is computed with the classification requested by the administrator
-			$oParameters = new SensitiveParameters($oDefaults->GetSensitiveBaselineKeys($oStore->GetLocalFilePath()), $sLocalContent);
+			$oParameters = new SensitiveParameters($aBaselineKeys, $sLocalContent);
+			$this->sNewLocal = ($sLocalContent === (string)$this->sOriginalLocal) ? null : $sLocalContent;
+		}
+		if ($bCleanLocal && $sLocalContent !== null) {
+			$aCleaned = $oParameters->CleanLocalContent($sLocalContent);
+			$this->aCleanedLines = $aCleaned['removed'];
+			$this->aNormalizedLines = $aCleaned['normalized'];
+			$sLocalContent = $aCleaned['content'];
+			// The effective classification does not change, invalid lines are the only ones that were reported as errors
+			$oParameters = new SensitiveParameters($aBaselineKeys, $sLocalContent);
 			$this->sNewLocal = ($sLocalContent === (string)$this->sOriginalLocal) ? null : $sLocalContent;
 		}
 		if ($oParameters->GetInvalidLines() !== []) {
@@ -150,6 +166,24 @@ final class SensitiveConfigReconciler
 	public function HasClassificationChanges(): bool
 	{
 		return $this->sNewLocal !== null;
+	}
+
+	/**
+	 * @return array<int, array{line: int, id: string, reason: string}> lines of the .local file that the cleaning drops (see {@see SensitiveParameters::CleanLocalContent()})
+	 * @since 3.2.5 N°10293
+	 */
+	public function GetCleanedLines(): array
+	{
+		return $this->aCleanedLines;
+	}
+
+	/**
+	 * @return array<int, array{line: int, id: string}> lines of the .local file that the cleaning rewrites with a "+" (additions written without a sign)
+	 * @since 3.2.5 N°10293
+	 */
+	public function GetNormalizedLines(): array
+	{
+		return $this->aNormalizedLines;
 	}
 
 	/** @return array<string, array{classic: string, yaml: string}> */
@@ -301,7 +335,13 @@ final class SensitiveConfigReconciler
 		return $sContent;
 	}
 
-	private static function WritePrivateFile(string $sPath, string $sContent): void
+	/**
+	 * Create a new file readable by its owner only
+	 *
+	 * @throws \ConfigException if the file already exists or cannot be written
+	 * @since 3.2.5 N°10293
+	 */
+	public static function WritePrivateFile(string $sPath, string $sContent): void
 	{
 		$iUmask = umask(0077);
 		try {

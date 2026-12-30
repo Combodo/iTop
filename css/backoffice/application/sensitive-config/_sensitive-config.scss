@@ -11,6 +11,11 @@ $ibo-sensitive-config--keys-scroll--border: 1px solid $ibo-color-grey-300 !defau
 $ibo-sensitive-config--keys-scroll--border-radius: $ibo-border-radius-300 !default;
 $ibo-sensitive-config--keys-scroll--background-color: $ibo-color-grey-100 !default;
 
+$ibo-sensitive-config--alert--margin-top: $ibo-spacing-400 !default;
+$ibo-sensitive-config--alert-messages--padding-left: $ibo-spacing-500 !default;
+$ibo-sensitive-config--alert-messages--item-spacing: $ibo-spacing-300 !default;
+$ibo-sensitive-config--alert-actions--margin-top: $ibo-spacing-400 !default;
+
 $ibo-sensitive-config--key--padding-y: $ibo-spacing-300 !default;
 $ibo-sensitive-config--keys--padding-left: $ibo-spacing-500 !default;
 $ibo-sensitive-config--key-name--font-family: $ibo-font-family-code !default;
@@ -73,4 +78,30 @@ $ibo-sensitive-config--key-badge--font-size: $ibo-font-size-100 !default;
     background-color: $ibo-sensitive-config--key-added-badge--background-color;
     color: $ibo-sensitive-config--key-added-badge--color;
   }
+}
+
+/* Alert of the configuration editor about the sensitive parameters */
+.ibo-sensitive-config--alert {
+  margin-top: $ibo-sensitive-config--alert--margin-top;
+}
+
+/* Messages of the alert, as a list when there are several */
+.ibo-sensitive-config--alert-messages {
+  margin: 0;
+  padding-left: $ibo-sensitive-config--alert-messages--padding-left;
+  list-style: disc outside;
+
+  > li {
+    display: list-item;
+    list-style: disc outside;
+  }
+
+  > li + li {
+    margin-top: $ibo-sensitive-config--alert-messages--item-spacing;
+  }
+}
+
+/* Button displayed under the messages of the alert of the configuration editor */
+.ibo-sensitive-config--alert-actions {
+  margin-top: $ibo-sensitive-config--alert-actions--margin-top;
 }

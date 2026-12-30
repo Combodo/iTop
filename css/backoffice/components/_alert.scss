@@ -44,7 +44,7 @@ $ibo-alert-colors: (
 	%ibo-alert-#{$sColor}, .ibo-alert.ibo-is-#{$sColor} {
 		background-color: $bg-color;
 		color: $text-color;
-    a {
+    a:not(.ibo-button) {
       color: $text-color;
       @extend %ibo-font-ral-bol-150;
     }

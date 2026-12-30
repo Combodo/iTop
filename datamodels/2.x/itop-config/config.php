@@ -151,23 +151,31 @@ function MakeSensitiveModalContent(array $aSensitiveKeys, array $aExcludedKeys =
 function MakeSensitiveWarning(array $aDeclassifiedKeys, array $aShadowedKeys, array $aAddedMissingKeys = []): ?Alert
 {
 	$sEnvironment = utils::EscapeHtml(utils::GetCurrentEnvironment());
-	$sWarnings = '';
+	$aMessages = [];
 	if (count($aShadowedKeys) > 0) {
-		$sWarnings .= '<p>'.Dict::Format('config-sensitive-shadowed', FormatSensitiveKeys($aShadowedKeys), $sEnvironment).'</p>';
+		$aMessages[] = Dict::S('config-sensitive-shadowed').'<br>'.Dict::Format('config-sensitive-keys-concerned', FormatSensitiveKeys($aShadowedKeys));
 	}
 	if (count($aDeclassifiedKeys) > 0) {
-		$sWarnings .= '<p>'.Dict::Format('config-sensitive-declassified-in-store', FormatSensitiveKeys($aDeclassifiedKeys), $sEnvironment).'</p>';
+		$aMessages[] = Dict::S('config-sensitive-declassified-in-store').'<br>'.Dict::Format('config-sensitive-keys-concerned', FormatSensitiveKeys($aDeclassifiedKeys));
 	}
 	if (count($aAddedMissingKeys) > 0) {
-		$sWarnings .= '<p>'.Dict::Format('config-sensitive-added-missing-from-store', FormatSensitiveKeys($aAddedMissingKeys), $sEnvironment).'</p>';
+		$aMessages[] = Dict::Format('config-sensitive-added-missing-from-store', FormatSensitiveKeys($aAddedMissingKeys), $sEnvironment);
 	}
-	if ($sWarnings === '') {
+	if ($aMessages === []) {
 		return null;
 	}
+	// A list as soon as several messages are displayed
+	$sWarnings = (count($aMessages) > 1)
+		? '<ul class="ibo-sensitive-config--alert-messages"><li>'.implode('</li><li>', $aMessages).'</li></ul>'
+		: '<p>'.$aMessages[0].'</p>';
+	$sWarnings .= '<div class="ibo-sensitive-config--alert-actions">'.SensitiveConfigProvider::MakeLearnMoreButtonHtml(Dict::S('config-sensitive-learn-more')).'</div>';
 
-	return AlertUIBlockFactory::MakeForWarning('', $sWarnings)
+	$oAlert = AlertUIBlockFactory::MakeForWarning('', $sWarnings)
 		->SetIsCollapsible(false)
 		->SetIsClosable(false);
+	$oAlert->AddCSSClass('ibo-sensitive-config--alert');
+
+	return $oAlert;
 }
 
 /**
@@ -175,15 +183,19 @@ function MakeSensitiveWarning(array $aDeclassifiedKeys, array $aShadowedKeys, ar
  *
  * @param string[] $aShadowedKeys sensitive parameters still in the file
  * @param string[] $aRefusedKeys sensitive parameters submitted and refused
+ * @param string[] $aDeclassifiedKeys parameters of the file that are not sensitive but are also in the sensitive configuration file
  *
  * @return array<string, array{type: string, message: string}> indexed by parameter name (module settings: <module>.<setting>), type is an Ace annotation type
  * @since 3.2.5 N°10293
  */
-function MakeEditorLineIssues(array $aShadowedKeys, array $aRefusedKeys): array
+function MakeEditorLineIssues(array $aShadowedKeys, array $aRefusedKeys, array $aDeclassifiedKeys = []): array
 {
 	$aIssues = [];
 	foreach ($aShadowedKeys as $sKey) {
 		$aIssues[$sKey] = ['type' => 'warning', 'message' => Dict::S('config-sensitive-line-shadowed')];
+	}
+	foreach ($aDeclassifiedKeys as $sKey) {
+		$aIssues[$sKey] = ['type' => 'warning', 'message' => Dict::S('config-sensitive-line-declassified')];
 	}
 	foreach ($aRefusedKeys as $sKey) {
 		$aIssues[$sKey] = ['type' => 'error', 'message' => Dict::S('config-sensitive-line-refused')];
@@ -608,7 +620,7 @@ $($sSensitiveButtonSelector).on('click', function(oEvent) {
 JS
 		);
 	}
-	$aLineIssues = MakeEditorLineIssues($aShadowedKeys, $aRefusedKeys);
+	$aLineIssues = MakeEditorLineIssues($aShadowedKeys, $aRefusedKeys, $aDeclassifiedKeys);
 	if (count($aLineIssues) > 0) {
 		$oP->add_style(
 			<<<'CSS'

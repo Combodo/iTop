@@ -368,6 +368,75 @@ final class SensitiveParameters
 	}
 
 	/**
+	 * Content of the .local file without the lines that have no effect, the effective set stays the same:
+	 * invalid lines, additions of parameters that can never be sensitive, already sensitive by default or removed by another line,
+	 * removals of parameters that are not sensitive by default, and duplicates. The additions written without a sign get their "+".
+	 * Other lines (comments, location of the store...) are kept as is.
+	 *
+	 * @param string|null $sLocalContent current content of the .local file (null = no file)
+	 *
+	 * @return array{content: string, removed: array<int, array{line: int, id: string, reason: string}>, normalized: array<int, array{line: int, id: string}>}
+	 *     new content, the lines dropped (reason: invalid, never_sensitive, already_sensitive, overridden, not_sensitive or duplicate;
+	 *     id is empty for an invalid line) and the lines that got a "+"
+	 * @since 3.2.5 N°10293
+	 */
+	public function CleanLocalContent(?string $sLocalContent): array
+	{
+		$aLines = preg_split('/\R/', (string)$sLocalContent);
+		$aRemovals = [];
+		foreach ($aLines as $sRawLine) {
+			$sLine = trim($sRawLine);
+			if ($sLine !== '' && $sLine[0] === '-' && preg_match(self::ID_PATTERN, substr($sLine, 1))) {
+				$aRemovals[substr($sLine, 1)] = true;
+			}
+		}
+
+		$aKept = [];
+		$aDropped = [];
+		$aNormalized = [];
+		$aSeen = [];
+		foreach ($aLines as $iIndex => $sRawLine) {
+			$sLine = trim($sRawLine);
+			if ($sLine === '' || str_starts_with($sLine, '#') || preg_match('/^'.self::CONFIG_PATH_KEY.'\s*=/', $sLine)) {
+				$aKept[] = $sRawLine;
+				continue;
+			}
+			$bRemoval = ($sLine[0] === '-');
+			$sId = ($sLine[0] === '+' || $bRemoval) ? substr($sLine, 1) : $sLine;
+			$sReason = null;
+			if (!preg_match(self::ID_PATTERN, $sId)) {
+				$sReason = 'invalid';
+				$sId = '';
+			} elseif (isset($aSeen[($bRemoval ? '-' : '+').$sId])) {
+				$sReason = 'duplicate';
+			} elseif ($bRemoval) {
+				$sReason = in_array($sId, $this->aBaseline, true) ? null : 'not_sensitive';
+			} elseif (in_array($sId, self::NEVER_SENSITIVE, true)) {
+				$sReason = 'never_sensitive';
+			} elseif (isset($aRemovals[$sId])) {
+				$sReason = 'overridden';
+			} elseif (in_array($sId, $this->aBaseline, true)) {
+				$sReason = 'already_sensitive';
+			}
+			if ($sReason === null) {
+				$aSeen[($bRemoval ? '-' : '+').$sId] = true;
+				if ($sLine[0] !== '+' && !$bRemoval) {
+					$aNormalized[] = ['line' => $iIndex + 1, 'id' => $sId];
+					$sRawLine = '+'.$sId;
+				}
+				$aKept[] = $sRawLine;
+			} else {
+				$aDropped[] = ['line' => $iIndex + 1, 'id' => $sId, 'reason' => $sReason];
+			}
+		}
+		while ($aKept !== [] && trim(end($aKept)) === '') {
+			array_pop($aKept);
+		}
+
+		return ['content' => ($aKept === []) ? '' : implode("\n", $aKept)."\n", 'removed' => $aDropped, 'normalized' => $aNormalized];
+	}
+
+	/**
 	 * Read the baseline listed by the last setup in the materialized file.
 	 *
 	 * @param string|null $sPath materialized file, data/sensitive.parameters.env by default

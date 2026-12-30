@@ -126,6 +126,34 @@ class SensitiveConfigCliTest extends TestCase
 	}
 
 	/** @since 3.2.5 N°10293 */
+	public function testCleanOnlyCleansTheOverridesAndMovesNothing(): void
+	{
+		$sLocalFile = SensitiveParameters::GetDefaultLocalFilePath();
+		// The first line selects the store of the test. csv_import_charsets cannot be routed to the sensitive store: it must not prevent the cleaning
+		file_put_contents($sLocalFile, SensitiveParameters::CONFIG_PATH_KEY.'='.$this->sRoot."\n# kept\n+access_mode\n+app_icon_url\n+app_icon_url\n-db_pwd\n-not_a_default\napp_root_url\n+csv_import_charsets\n");
+		$sConfigBefore = file_get_contents($this->sConfigFile);
+		[$iCode, $sOutput] = $this->RunCli(['--clean', '--backup'], "APPLY\n");
+		$this->assertSame(0, $iCode);
+		$this->assertStringContainsString('[PLAN] drop line 3', $sOutput);
+		$this->assertStringContainsString('never sensitive', $sOutput);
+		$this->assertStringContainsString('add the missing + on line 8', $sOutput);
+		$this->assertStringContainsString('Classification overrides cleaned', $sOutput);
+		$this->assertStringNotContainsString('Files reconciled', $sOutput);
+		$this->assertStringNotContainsString('WITNESS', $sOutput);
+		$this->assertSame(SensitiveParameters::CONFIG_PATH_KEY.'='.$this->sRoot."\n# kept\n+app_icon_url\n-db_pwd\n+app_root_url\n+csv_import_charsets\n", file_get_contents($sLocalFile));
+		$this->assertCount(1, glob(dirname($this->sYamlPath).'/'.SensitiveParameters::LOCAL_FILE_NAME.'.backup-*'));
+		// Nothing is moved between the configuration files
+		$this->assertSame($sConfigBefore, file_get_contents($this->sConfigFile));
+		$this->assertSame([], (new SensitiveConfigStore($this->sYamlPath))->GetRawValues());
+
+		[$iCode, $sOutput] = $this->RunCli(['--clean']);
+		$this->assertSame(0, $iCode);
+		$this->assertStringContainsString('already clean', $sOutput);
+		[$iCode] = $this->RunCli(['--check', '--clean']);
+		$this->assertSame(2, $iCode);
+	}
+
+	/** @since 3.2.5 N°10293 */
 	public function testCancellationLeavesFilesUnchanged(): void
 	{
 		$sBefore = file_get_contents($this->sConfigFile);

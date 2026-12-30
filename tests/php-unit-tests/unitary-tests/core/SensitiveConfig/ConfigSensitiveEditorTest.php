@@ -52,6 +52,14 @@ class ConfigSensitiveEditorTest extends TestCase
 	}
 
 	/** @since 3.2.5 N°10293 */
+	public function testGetDeclassifiedKeysInSensitiveStoreIncludesCoreParametersThatAreNotClassified(): void
+	{
+		$sConfig = $this->WriteConfigFile(['encryption_key' => 'key']);
+		$oStore = $this->CreateStore("encryption_key: key\nshortcut_actions: 'UI:Menu:Modify'\n", "");
+		$this->assertSame(['shortcut_actions'], (new Config($sConfig, true, $oStore))->GetDeclassifiedKeysInSensitiveStore());
+	}
+
+	/** @since 3.2.5 N°10293 */
 	public function testGetDeclassifiedKeysInSensitiveStoreIsEmptyWithoutYaml(): void
 	{
 		$sConfig = $this->WriteConfigFile(['encryption_key' => 'key']);

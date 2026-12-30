@@ -98,6 +98,14 @@ The `.local` file stays minimal (an addition cancels a matching `-` line and is 
 parameter that is not already in the baseline, and the other way round for a removal), its other
 lines are kept, and with `--backup` a timestamped backup is created before it is modified.
 
+`--clean` drops the lines of `data/sensitive.parameters.env.local` that have no effect, such as a `+access_mode` line
+(see below), a duplicate, an invalid line, a `+` line for a parameter that is already sensitive by default, or a `-` line
+for a parameter that is not. The plan lists the lines dropped (by number, never their content), the effective list of
+sensitive parameters does not change, and the comments and the location of the store are kept. Like `--add` and `--remove`,
+it also adds the missing `+` before the parameters written without a sign. Used alone, it only cleans that file (plan, `APPLY`
+confirmation and optional `--backup`) and does not move any parameter between the configuration files; combined with `--fix`,
+`--add` or `--remove`, the files are reconciled as well.
+
 `access_mode` can never be classified as sensitive, as iTop and the setup change it while running (read-only mode during
 a setup). The list of such parameters is in the code (`SensitiveParameters::NEVER_SENSITIVE`) and cannot be overridden: a
 `+<parameter>` line is ignored, with a warning in the setup log and in `--check`, and `--add` refuses them. A value found in the

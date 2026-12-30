@@ -259,6 +259,33 @@ class SensitiveParametersTest extends ItopTestCase
 	}
 
 	/** @since 3.2.5 N°10293 */
+	public function testCleanLocalContentDropsTheLinesWithoutEffect(): void
+	{
+		$sContent = "# comment\nITOP_SENSITIVE_CONFIG_PATH=/etc/itop\n+access_mode\n+db_pwd\n+my.custom\n+my.custom\n-db_pwd\n-unknown\n+overridden\n-overridden\nbad line\n-db_tls.ca\nbare.param\n";
+		$oParameters = new SensitiveParameters(['db_pwd', 'db_tls.ca'], $sContent);
+		$aResult = $oParameters->CleanLocalContent($sContent);
+
+		$this->assertSame("# comment\nITOP_SENSITIVE_CONFIG_PATH=/etc/itop\n+my.custom\n-db_pwd\n-db_tls.ca\n+bare.param\n", $aResult['content']);
+		$this->assertSame([['line' => 13, 'id' => 'bare.param']], $aResult['normalized']);
+		$this->assertSame(
+			[
+				['line' => 3, 'id' => 'access_mode', 'reason' => 'never_sensitive'],
+				['line' => 4, 'id' => 'db_pwd', 'reason' => 'overridden'],
+				['line' => 6, 'id' => 'my.custom', 'reason' => 'duplicate'],
+				['line' => 8, 'id' => 'unknown', 'reason' => 'not_sensitive'],
+				['line' => 9, 'id' => 'overridden', 'reason' => 'overridden'],
+				['line' => 10, 'id' => 'overridden', 'reason' => 'not_sensitive'],
+				['line' => 11, 'id' => '', 'reason' => 'invalid'],
+			],
+			$aResult['removed']
+		);
+		$oCleaned = new SensitiveParameters(['db_pwd', 'db_tls.ca'], $aResult['content']);
+		$this->assertSame($oParameters->GetEffective(), $oCleaned->GetEffective());
+		$this->assertSame('', $oParameters->CleanLocalContent("+access_mode\n")['content']);
+		$this->assertSame([], $oParameters->CleanLocalContent(null)['removed']);
+	}
+
+	/** @since 3.2.5 N°10293 */
 	public function testBuildLocalContentRejectsInvalidRequests(): void
 	{
 		$oParameters = new SensitiveParameters([]);

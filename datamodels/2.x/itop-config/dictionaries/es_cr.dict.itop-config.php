@@ -27,7 +27,7 @@ Dict::Add('ES CR', 'Spanish', 'Español, Castellano', [
 	'config-error-file-changed' => 'Error: el archivo de configuración ha cambiado desde que lo abrió y no se puede guardar. Actualice y aplique sus cambios nuevamente.',
 	'config-not-allowed-in-demo' => 'Lo sentimos, '.ITOP_APPLICATION_SHORT.' está en <b>modo de demostración</b>: el archivo de configuración no se puede editar.',
 	'config-interactive-not-allowed' => ITOP_APPLICATION_SHORT.' edición interactiva de la configuración como deshabilitada. Consulte <code>\'config_editor\' => \'disabled\'</code> en el archivo de configuración.',
-	'config-sensitive-declassified-in-store' => 'The following parameters are not (or no longer) classified as sensitive but are still present in sensitive-config-itop.yml and ignored there: %1$s. Ask the system administrator to reconcile the configuration files with <code>php setup/validate-sensitive-config.php --fix --env=%2$s</code>. Saving this editor will not reconcile the YAML file.~~',
+	'config-sensitive-declassified-in-store' => 'Some parameters that are not sensitive are present in the sensitive configuration file and should be moved to the general configuration.<br>Inform the system administrator so that they can perform the switch.~~',
 	'config-sensitive-added-missing-from-store' => 'The following parameters are declared sensitive in sensitive.parameters.env.local but are not set in sensitive-config-itop.yml: %1$s. Their default value is used. Ask the system administrator to set them in the sensitive configuration file of the %2$s environment, or to remove them from sensitive.parameters.env.local.~~',
 	'config-sensitive-managed-by-sysadmin-title' => 'Sensitive parameters~~',
 	'config-sensitive-separate-file' => 'Sensitive parameters are managed by the system administrator in a separate file and cannot be set in this editor.~~',
@@ -44,5 +44,7 @@ Dict::Add('ES CR', 'Spanish', 'Español, Castellano', [
 	'config-sensitive-added' => 'included~~',
 	'config-sensitive-managed-by-sysadmin' => 'Sensitive parameters are now managed by the system administrator and no longer available in the configuration editor.<br>See the documentation to adjust the sensitive list to your need.~~',
 	'config-sensitive-line-shadowed' => 'This sensitive parameter should be managed by the system administrator. It is still read from this file: ask the system administrator to move it to the sensitive configuration file.~~',
+	'config-sensitive-line-declassified' => 'This parameter is not sensitive but is also present in the sensitive configuration file, where it is ignored. Inform the system administrator so that they can move it to the general configuration.~~',
+	'config-sensitive-keys-concerned' => 'Parameters: %1$s~~',
 	'config-sensitive-line-refused' => 'Sensitive parameters cannot be set in this editor: remove this line.~~',
 ]);
