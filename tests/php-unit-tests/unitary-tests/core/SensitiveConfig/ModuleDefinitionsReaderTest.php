@@ -60,6 +60,29 @@ PHP;
 		], ModuleDefinitionsReader::ReadContent($sContent));
 	}
 
+	public function testReadContentWithDefaults(): void
+	{
+		$sContent = <<<'PHP'
+<?php
+SetupWebPage::AddModule(__FILE__, 'my-module/1.0.0', array(
+	'settings' => ['host' => 'localhost', 'both' => 'legacy'],
+	'settings_definitions' => [
+		'both' => ['type' => 'string', 'default' => 'declared'],
+		'list' => ['description' => 'A list', 'default' => ['log', 'sql']],
+		'computed' => ['type' => 'string', 'default' => bin2hex(random_bytes(4))],
+		'empty' => ['type' => 'string', 'default' => null],
+	],
+));
+PHP;
+		$this->assertSame([
+			'my-module.both' => ['type' => 'string', 'default' => 'declared'],
+			'my-module.list' => ['description' => 'A list', 'default' => ['log', 'sql']],
+			'my-module.computed' => ['type' => 'string'],
+			'my-module.empty' => ['type' => 'string'],
+		], ModuleDefinitionsReader::ReadContent($sContent, true));
+		$this->assertArrayNotHasKey('default', ModuleDefinitionsReader::ReadContent($sContent)['my-module.both']);
+	}
+
 	public function testReadContentWithoutDefinition(): void
 	{
 		$this->assertSame([], ModuleDefinitionsReader::ReadContent(''));

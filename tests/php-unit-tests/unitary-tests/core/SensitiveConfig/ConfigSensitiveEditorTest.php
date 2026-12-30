@@ -68,6 +68,21 @@ class ConfigSensitiveEditorTest extends TestCase
 	}
 
 	/** @since 3.2.5 N°10293 */
+	public function testModuleSettingDescriptionsAndDefaultsAreWrittenAsComments(): void
+	{
+		$sConfig = $this->WriteConfigFile(['encryption_key' => 'key'], ['my-module' => ['with_description' => 'a', 'without' => 'b']]);
+		$oConfig = new class ($sConfig, true) extends Config {
+			protected static function ReadModuleSettingsDefinitions(array $aModuleNames, bool $bWithDefaults = false): array
+			{
+				return ['my-module.with_description' => ['description' => "First line\n  second line", 'default' => ['log', 'xml']]];
+			}
+		};
+		$sContent = $oConfig->RenderFileContent();
+		$this->assertStringContainsString("\t\t// with_description: First line second line\n\t\t//\tdefault: array (\n\t\t//\t\t  0 => 'log',\n\t\t//\t\t  1 => 'xml',\n\t\t//\t\t)\n\t\t'with_description' => 'a',", $sContent);
+		$this->assertStringNotContainsString('// without', $sContent);
+	}
+
+	/** @since 3.2.5 N°10293 */
 	public function testGetLocallyAddedSensitiveKeysIgnoresDefaultAndRemovedParameters(): void
 	{
 		$sConfig = $this->WriteConfigFile(['encryption_key' => 'key']);

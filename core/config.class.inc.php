@@ -2769,7 +2769,7 @@ class Config
 			}
 		}
 		if (count($aModuleSettings) > 0) {
-			$aDefinitions = ModuleDefinitionsReader::ReadDirectory(APPROOT.'env-'.utils::GetCurrentEnvironment(), array_keys($aModuleSettings));
+			$aDefinitions = static::ReadModuleSettingsDefinitions(array_keys($aModuleSettings));
 			foreach (array_merge(...array_values($aModuleSettings)) as $sId) {
 				if (isset($aDefinitions[$sId]['description'])) {
 					$aDescriptions[$sId] = $aDefinitions[$sId]['description'];
@@ -2778,6 +2778,18 @@ class Config
 		}
 
 		return $aDescriptions;
+	}
+
+	/**
+	 * @param string[] $aModuleNames
+	 * @param bool $bWithDefaults also read the default values
+	 *
+	 * @return array<string, array{description?: string, type?: string, default?: mixed}> definitions given by the modules to their settings, by identifier "<module>.<setting>"
+	 * @since 3.2.5 N°10293
+	 */
+	protected static function ReadModuleSettingsDefinitions(array $aModuleNames, bool $bWithDefaults = false): array
+	{
+		return ModuleDefinitionsReader::ReadDirectory(APPROOT.'env-'.utils::GetCurrentEnvironment(), $aModuleNames, $bWithDefaults);
 	}
 
 	/**
@@ -3567,6 +3579,7 @@ class Config
 		$sOut .= "/**\n *\n * Modules specific settings\n *\n */\n";
 		$sOut .= "\$MyModuleSettings = array(\n";
 		$aModuleNames = array_unique(array_merge(array_keys($this->m_aModuleSettings), array_keys($aKeptModuleSettings)));
+		$aModuleDefinitions = static::ReadModuleSettingsDefinitions(array_map('strval', $aModuleNames), true);
 		foreach ($aModuleNames as $sModule) {
 			$aProperties = array_diff_key($this->m_aModuleSettings[$sModule] ?? [], $aSensitiveModuleSettings[$sModule] ?? []);
 			$aProperties = array_replace($aProperties, $aKeptModuleSettings[$sModule] ?? []);
@@ -3575,6 +3588,15 @@ class Config
 			}
 			$sOut .= "\t".var_export((string) $sModule, true)." => array (\n";
 			foreach ($aProperties as $sProperty => $value) {
+				$sDescription = $aModuleDefinitions[$sModule.'.'.$sProperty]['description'] ?? null;
+				if (!utils::IsNullOrEmptyString($sDescription)) {
+					// A comment must stay on one line
+					$sOut .= "\t\t// $sProperty: ".preg_replace('/\s+/', ' ', trim($sDescription))."\n";
+				}
+				if (isset($aModuleDefinitions[$sModule.'.'.$sProperty]['default'])) {
+					$sComment = self::PrettyVarExport(null, $aModuleDefinitions[$sModule.'.'.$sProperty]['default'], "\t\t//\t\t", true);
+					$sOut .= "\t\t//\tdefault: {$sComment}\n";
+				}
 				$sNiceExport = self::PrettyVarExport($this->oItopConfigParser->GetVarValue('MyModuleSettings', $sProperty), $value, "\t\t");
 				$sOut .= "\t\t".var_export((string) $sProperty, true)." => $sNiceExport,\n";
 			}

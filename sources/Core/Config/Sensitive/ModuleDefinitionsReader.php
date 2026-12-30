@@ -30,9 +30,11 @@ final class ModuleDefinitionsReader
 	 * @param string $sModulesDir directory of a compiled environment (env-xxx), holding one directory by module
 	 * @param string[]|null $aModuleNames only read these modules (changed in 3.2.5 N°10293), null for all of them
 	 *
-	 * @return array<string, array{description?: string, type?: string}> by identifier "<module>.<setting>", without the settings having none of them
+	 * @param bool $bWithDefaults also read the default values (changed in 3.2.5 N°10293), see {@see ReadContent()}
+	 *
+	 * @return array<string, array{description?: string, type?: string, default?: mixed}> by identifier "<module>.<setting>", without the settings having none of them
 	 */
-	public static function ReadDirectory(string $sModulesDir, ?array $aModuleNames = null): array
+	public static function ReadDirectory(string $sModulesDir, ?array $aModuleNames = null, bool $bWithDefaults = false): array
 	{
 		$aDefinitions = [];
 		foreach (glob($sModulesDir.'/*/module.*.php') ?: [] as $sFile) {
@@ -41,7 +43,7 @@ final class ModuleDefinitionsReader
 			}
 			$sContent = is_file($sFile) ? @file_get_contents($sFile) : false;
 			if ($sContent !== false) {
-				$aDefinitions = array_merge($aDefinitions, self::ReadContent($sContent));
+				$aDefinitions = array_merge($aDefinitions, self::ReadContent($sContent, $bWithDefaults));
 			}
 		}
 
@@ -50,10 +52,11 @@ final class ModuleDefinitionsReader
 
 	/**
 	 * @param string $sContent content of a module.<name>.php file
+	 * @param bool $bWithDefaults also read the 'default' of the settings, only when it is made of literals
 	 *
-	 * @return array<string, array{description?: string, type?: string}> see {@see ReadDirectory()}
+	 * @return array<string, array{description?: string, type?: string, default?: mixed}> see {@see ReadDirectory()}
 	 */
-	public static function ReadContent(string $sContent): array
+	public static function ReadContent(string $sContent, bool $bWithDefaults = false): array
 	{
 		try {
 			$aStatements = (new ParserFactory())->create(ParserFactory::PREFER_PHP7)->parse($sContent) ?? [];
@@ -80,6 +83,12 @@ final class ModuleDefinitionsReader
 					'description' => self::EvaluateString($aFields['description'] ?? null),
 					'type' => self::EvaluateString($aFields['type'] ?? null),
 				], fn (?string $sText): bool => $sText !== null);
+				if ($bWithDefaults) {
+					$default = self::EvaluateValue($aFields['default'] ?? null);
+					if ($default !== null) {
+						$aDefinition['default'] = $default;
+					}
+				}
 				if ($aDefinition !== [] && !str_contains($sModuleName, '.') && preg_match(SensitiveParameters::ID_PATTERN, $sId)) {
 					$aDefinitions[$sId] = $aDefinition;
 				}
@@ -109,16 +118,24 @@ final class ModuleDefinitionsReader
 	 */
 	private static function EvaluateString(?Node $oNode): ?string
 	{
+		$value = self::EvaluateValue($oNode);
+
+		return is_string($value) ? $value : null;
+	}
+
+	/**
+	 * @return mixed value made of literals only, null for anything else
+	 */
+	private static function EvaluateValue(?Node $oNode): mixed
+	{
 		if (!$oNode instanceof Expr) {
 			return null;
 		}
 		try {
-			$value = (new ConstExprEvaluator())->evaluateSilently($oNode);
+			return (new ConstExprEvaluator())->evaluateSilently($oNode);
 		} catch (ConstExprEvaluationException $e) {
 			// Computed by the module: not executed, thus unknown
 			return null;
 		}
-
-		return is_string($value) ? $value : null;
 	}
 }
