@@ -96,9 +96,12 @@ class SensitiveConfigProvider extends AbstractWelcomePopupExtension
 		$sExcludedLabel = utils::EscapeHtml(Dict::S('config-sensitive-excluded'));
 		$sAddedLabel = utils::EscapeHtml(Dict::S('config-sensitive-added'));
 
-		$sItems = '';
+		// Core parameters first, then the settings of each module
+		$oConfig = MetaModel::GetConfig();
+		$aSections = [];
 		foreach ($aItems as $sKey => $bExcluded) {
 			$sKey = (string)$sKey;
+			$sSection = (str_contains($sKey, '.') && !$oConfig->IsProperty($sKey)) ? explode('.', $sKey, 2)[0] : '';
 			$sName = '<span class="ibo-sensitive-config--key-name">'.utils::EscapeHtml($sKey).'</span>';
 			if ($bExcluded) {
 				$sName .= '<span class="ibo-sensitive-config--key-badge ibo-is-excluded">'.$sExcludedLabel.'</span>';
@@ -106,10 +109,19 @@ class SensitiveConfigProvider extends AbstractWelcomePopupExtension
 				$sName .= '<span class="ibo-sensitive-config--key-badge ibo-is-added">'.$sAddedLabel.'</span>';
 			}
 			$sDescription = isset($aDescriptions[$sKey]) ? '<span class="ibo-sensitive-config--key-description">'.utils::EscapeHtml($aDescriptions[$sKey]).'</span>' : '';
-			$sItems .= '<li class="ibo-sensitive-config--key">'.$sName.$sDescription.'</li>';
+			$aSections[$sSection] = ($aSections[$sSection] ?? '').'<li class="ibo-sensitive-config--key">'.$sName.$sDescription.'</li>';
+		}
+		ksort($aSections);
+
+		$sSectionsHtml = '';
+		foreach ($aSections as $sSection => $sItems) {
+			$sSectionTitle = ($sSection === '') ? Dict::S('config-sensitive-section-core') : $sSection;
+			$sSectionsHtml .= '<div class="ibo-sensitive-config--keys-section">'.utils::EscapeHtml($sSectionTitle).'</div>'
+				.'<ul class="ibo-sensitive-config--keys">'.$sItems.'</ul>';
 		}
 
-		return '<div class="ibo-sensitive-config--keys-scroll"><ul class="ibo-sensitive-config--keys">'.$sItems.'</ul></div>';
+		return '<div class="ibo-sensitive-config--keys-title">'.utils::EscapeHtml(Dict::S('config-sensitive-list-title')).'</div>'
+			.'<div class="ibo-sensitive-config--keys-scroll">'.$sSectionsHtml.'</div>';
 	}
 
 	/**
@@ -119,7 +131,7 @@ class SensitiveConfigProvider extends AbstractWelcomePopupExtension
 	 */
 	public static function MakeLearnMoreButtonHtml(string $sLabel): string
 	{
-		return '<a class="ibo-button ibo-is-regular ibo-is-neutral" href="'.utils::EscapeHtml(SensitiveParameters::GetDocumentationUrl()).'" target="_blank" rel="noopener noreferrer">'
+		return '<a class="ibo-button ibo-is-regular ibo-is-neutral ibo-sensitive-config--learn-more" href="'.utils::EscapeHtml(SensitiveParameters::GetDocumentationUrl()).'" target="_blank" rel="noopener noreferrer">'
 			.'<span class="ibo-button--label">'.utils::EscapeHtml($sLabel).'</span></a>';
 	}
 

@@ -165,10 +165,11 @@ class SensitiveConfigDiagnosticTest extends ItopTestCase
 		$sYaml = "db_pwd: p\nencryption_key: k\n";
 		$oStore = $this->CreateStore($sYaml);
 		chmod($oStore->GetPath(), 0644);
-		$aCodes = array_column((new SensitiveConfigDiagnostic($this->WriteConfigFile([], []), $oStore))->Run(), 'code');
-		$this->assertContains('W_PERMS_WRITABLE', $aCodes);
-		$this->assertContains('W_PERMS_WORLD_READABLE', $aCodes);
+		$sCurrentUser = posix_getpwuid(posix_geteuid())['name'];
+		$aCodes = array_column((new SensitiveConfigDiagnostic($this->WriteConfigFile([], []), $oStore, null, null, $sCurrentUser))->Run(), 'code');
+		$this->assertContains('W_PERMS', $aCodes);
 		$this->assertStringContainsString('chmod 0440', SensitiveConfigDiagnostic::GetRemediationCommand('/x', 'Linux'));
+		$this->assertStringContainsString("chown root:'web' ", SensitiveConfigDiagnostic::GetRemediationCommand('/x', 'Linux', 'web'));
 		$this->assertStringContainsString('icacls', SensitiveConfigDiagnostic::GetRemediationCommand('C:\\x', 'Windows'));
 		$this->assertSame('icacls "C:\\x & calc" /inheritance:r /grant:r "SYSTEM:F" "Administrators:F" "IIS_IUSRS:R"', SensitiveConfigDiagnostic::GetRemediationCommand('C:\\x" & calc"', 'Windows'), 'The path cannot end the quoting');
 	}
@@ -209,7 +210,7 @@ class SensitiveConfigDiagnosticTest extends ItopTestCase
 		try {
 			file_put_contents($sConfDir.'/config-itop.php', "<?php\n\$MySettings = array('db_pwd' => 'WITNESS_FILE', 'encryption_key' => 'WITNESS_KEY');\n\$MyModuleSettings = array();\n\$MyModules = array();\n");
 			$this->SetInstanceSensitiveConfigPath($sRoot);
-			$sCmd = PHP_BINARY.' '.escapeshellarg(APPROOT.'setup/validate-sensitive-config.php').' --check --env=sensitivetest 2>&1';
+			$sCmd = PHP_BINARY.' '.escapeshellarg(APPROOT.'setup/validate-sensitive-config.php').' --check --env=sensitivetest --web-user='.posix_getpwuid(posix_geteuid())['name'].' 2>&1';
 			exec($sCmd, $aOutput, $iCode);
 		} finally {
 			@unlink($sConfDir.'/config-itop.php');
@@ -219,7 +220,7 @@ class SensitiveConfigDiagnosticTest extends ItopTestCase
 		// Note: the CLI reads the instance-wide data/sensitive.parameters.env.local, so only baseline-independent findings are asserted
 		$this->assertStringContainsString('[INFO] STATUS: environment=sensitivetest', $sOutput);
 		$this->assertStringContainsString('[WARNING] W_DUPLICATE db_pwd', $sOutput);
-		$this->assertStringContainsString('[WARNING] W_PERMS_WRITABLE', $sOutput);
+		$this->assertStringContainsString('[WARNING] W_PERMS:', $sOutput);
 		$this->assertStringContainsString('[PLAN] CONFLICT db_pwd', $sOutput);
 		$this->assertStringNotContainsString('WITNESS', $sOutput);
 	}

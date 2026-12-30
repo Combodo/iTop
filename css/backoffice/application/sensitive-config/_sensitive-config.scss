@@ -4,8 +4,14 @@
  */
 
 /* List of the sensitive parameters, displayed in the welcome popup and in the configuration editor */
-$ibo-sensitive-config--keys-scroll--max-height: 22em !default;
-$ibo-sensitive-config--keys-scroll--margin: $ibo-spacing-400 0 !default;
+$ibo-sensitive-config--keys-scroll--min-height: 8em !default;
+$ibo-sensitive-config--keys-scroll--welcome-popup--max-height: 12em !default;
+$ibo-sensitive-config--keys-title--margin: $ibo-spacing-500 0 0 !default;
+$ibo-sensitive-config--keys-title--font-weight: $ibo-font-weight-700 !default;
+$ibo-sensitive-config--keys-section--margin: $ibo-spacing-400 0 $ibo-spacing-200 !default;
+$ibo-sensitive-config--keys-section--font-weight: $ibo-font-weight-700 !default;
+$ibo-sensitive-config--keys-section--color: $ibo-color-grey-700 !default;
+$ibo-sensitive-config--keys-scroll--margin: $ibo-spacing-300 0 $ibo-spacing-400 !default;
 $ibo-sensitive-config--keys-scroll--padding: $ibo-spacing-200 $ibo-spacing-500 !default;
 $ibo-sensitive-config--keys-scroll--border: 1px solid $ibo-color-grey-300 !default;
 $ibo-sensitive-config--keys-scroll--border-radius: $ibo-border-radius-300 !default;
@@ -15,7 +21,7 @@ $ibo-sensitive-config--alert--margin-top: $ibo-spacing-400 !default;
 $ibo-sensitive-config--alert-messages--padding-left: $ibo-spacing-500 !default;
 $ibo-sensitive-config--alert-messages--item-spacing: $ibo-spacing-300 !default;
 $ibo-sensitive-config--alert-inform--margin-top: $ibo-spacing-400 !default;
-$ibo-sensitive-config--alert-actions--margin-top: $ibo-spacing-400 !default;
+$ibo-sensitive-config--learn-more--margin-top: $ibo-spacing-400 !default;
 
 $ibo-sensitive-config--key--padding-y: $ibo-spacing-300 !default;
 $ibo-sensitive-config--keys--padding-left: $ibo-spacing-500 !default;
@@ -31,14 +37,36 @@ $ibo-sensitive-config--key-added-badge--background-color: $ibo-color-purple-200 
 $ibo-sensitive-config--key-added-badge--color: $ibo-color-purple-900 !default;
 $ibo-sensitive-config--key-badge--font-size: $ibo-font-size-100 !default;
 
+.ibo-sensitive-config--keys-title {
+  margin: $ibo-sensitive-config--keys-title--margin;
+  font-weight: $ibo-sensitive-config--keys-title--font-weight;
+}
+
 .ibo-sensitive-config--keys-scroll {
-  max-height: $ibo-sensitive-config--keys-scroll--max-height;
+  flex: 1 1 auto; /* Takes the remaining height of its container when it is a flex column */
+  min-height: $ibo-sensitive-config--keys-scroll--min-height;
   margin: $ibo-sensitive-config--keys-scroll--margin;
   padding: $ibo-sensitive-config--keys-scroll--padding;
   overflow-y: auto;
   border: $ibo-sensitive-config--keys-scroll--border;
   border-radius: $ibo-sensitive-config--keys-scroll--border-radius;
   background-color: $ibo-sensitive-config--keys-scroll--background-color;
+}
+
+/* The size of the welcome popup depends on the displayed messages: the list has a fixed height there */
+.ibo-welcome-popup--message-description .ibo-sensitive-config--keys-scroll {
+  flex: none;
+  max-height: $ibo-sensitive-config--keys-scroll--welcome-popup--max-height;
+}
+
+.ibo-sensitive-config--keys-section {
+  margin: $ibo-sensitive-config--keys-section--margin;
+  font-weight: $ibo-sensitive-config--keys-section--font-weight;
+  color: $ibo-sensitive-config--keys-section--color;
+
+  &:first-child {
+    margin-top: 0;
+  }
 }
 
 .ibo-sensitive-config--keys-scroll > .ibo-sensitive-config--keys {
@@ -81,6 +109,17 @@ $ibo-sensitive-config--key-badge--font-size: $ibo-font-size-100 !default;
   }
 }
 
+/* Content of the modal of the configuration editor: the list takes the remaining height of the modal */
+.ibo-sensitive-config--modal-content {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+
+  > *:not(.ibo-sensitive-config--keys-scroll) {
+    flex: none;
+  }
+}
+
 /* Alert of the configuration editor about the sensitive parameters */
 .ibo-sensitive-config--alert {
   margin-top: $ibo-sensitive-config--alert--margin-top;
@@ -107,7 +146,7 @@ $ibo-sensitive-config--key-badge--font-size: $ibo-font-size-100 !default;
   }
 }
 
-/* Button displayed under the messages of the alert of the configuration editor */
-.ibo-sensitive-config--alert-actions {
-  margin-top: $ibo-sensitive-config--alert-actions--margin-top;
+/* Learn more button, in the welcome popup, the modal and the alert of the configuration editor */
+.ibo-sensitive-config--learn-more {
+  margin-top: $ibo-sensitive-config--learn-more--margin-top;
 }

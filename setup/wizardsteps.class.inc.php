@@ -2645,7 +2645,7 @@ class WizStepDone extends WizardStep
 			return;
 		}
 		SetupUtils::LoadSetupDictionaryEntries();
-		$oPage->add('<div class="message message-warning">'.Dict::Format(
+		$oPage->add('<div class="message message-warning" style="margin:20px 0;">'.Dict::Format(
 			'Setup:SensitiveConfig:Done:NotMoved',
 			utils::EscapeHtml(implode(', ', $aKeys)),
 			utils::EscapeHtml('php setup/validate-sensitive-config.php --fix --env=production')

@@ -238,6 +238,20 @@ class SensitiveConfigReconcilerTest extends TestCase
 	}
 
 	/** @since 3.2.5 N°10293 */
+	public function testModuleWithOnlySensitiveParametersIsNoLongerListed(): void
+	{
+		$sConfig = $this->WriteConfigFile(['db_pwd' => 'p', 'encryption_key' => 'k'] + $this->GetDBSettings(), [
+			'only-sensitive' => ['token' => 'first'],
+			'mixed-module' => ['token' => 'second', 'other' => 'kept'],
+		]);
+		$oStore = $this->CreateStore('', "+only-sensitive.token\n+mixed-module.token\n");
+		(new SensitiveConfigReconciler($sConfig, $oStore))->Apply('APPLY');
+		$sContent = file_get_contents($sConfig);
+		$this->assertStringNotContainsString('only-sensitive', $sContent);
+		$this->assertSame(['mixed-module.other'], array_values(array_filter((new ClassicConfigFile($sContent))->GetKeys(), static fn ($sKey) => str_contains($sKey, '-module.'))));
+	}
+
+	/** @since 3.2.5 N°10293 */
 	public function testMovedCoreValuesKeepTheirExistingNormalization(): void
 	{
 		$sConfig = $this->WriteConfigFile(['db_pwd' => '  p  ', 'encryption_key' => '  k  ', 'email_transport_smtp.port' => ' 25 '] + $this->GetDBSettings(), [

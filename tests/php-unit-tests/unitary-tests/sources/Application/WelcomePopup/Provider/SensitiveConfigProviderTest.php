@@ -97,9 +97,21 @@ class SensitiveConfigProviderTest extends ItopDataTestCase
 	public function testKeysAreListedInAScrollableContainerAndEscaped(): void
 	{
 		$sHtml = SensitiveConfigProvider::MakeKeysHtml(['<b>x</b>', 'k2', 'k3', 'k4', 'k5', 'k6', 'k7']);
-		$this->assertStringStartsWith('<div class="ibo-sensitive-config--keys-scroll">', $sHtml);
+		$this->assertStringContainsString('<div class="ibo-sensitive-config--keys-scroll">', $sHtml);
 		$this->assertSame(7, substr_count($sHtml, '<li '));
 		$this->assertStringNotContainsString('<b>', $sHtml);
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testKeysAreGroupedByCoreAndByModule(): void
+	{
+		$sHtml = SensitiveConfigProvider::MakeKeysHtml(['mod-b.token', 'db_pwd', 'mod-a.secret', 'apc_cache.enabled', 'mod-a.other']);
+		$this->assertSame(3, substr_count($sHtml, 'ibo-sensitive-config--keys-section'));
+		$this->assertSame(3, substr_count($sHtml, '<ul '));
+		$iCore = strpos($sHtml, 'db_pwd');
+		$this->assertLessThan(strpos($sHtml, '>mod-a<'), $iCore);
+		$this->assertLessThan(strpos($sHtml, 'mod-a.other'), strpos($sHtml, 'apc_cache.enabled'));
+		$this->assertLessThan(strpos($sHtml, '>mod-b<'), strpos($sHtml, 'mod-a.secret'));
 	}
 
 	/** @since 3.2.5 N°10293 */

@@ -15,8 +15,12 @@ The permissions of its directory are not checked: a user who can write in it can
 The system administrator can check an environment without changing any files:
 
 ```sh
-sudo -u www-data php setup/validate-sensitive-config.php --check --env=production
+sudo php setup/validate-sensitive-config.php --check --env=production
 ```
+
+The tool is meant to be run as root; `--check` also works as the web server user. On Linux, `--check` warns (`W_PERMS`)
+unless the sensitive configuration file belongs to root, has the group of the web server user (`--web-user`, default
+`www-data`) and is read-only for both (`0440`).
 
 When the sensitive configuration file is missing, both `--check` and `--fix` stop
 after an `[ERROR] STATUS ... missing file` line: run the setup to create it. They

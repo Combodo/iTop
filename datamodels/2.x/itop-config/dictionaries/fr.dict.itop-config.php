@@ -38,6 +38,7 @@ Dict::Add('FR FR', 'French', 'Français', [
 	'config-sensitive-keys-concerned' => 'Paramètres : %1$s',
 	'config-sensitive-inform-admin' => 'Informez l\'administrateur système pour qu\'il procède à la bascule.',
 	'config-sensitive-list-title' => 'Liste des paramètres sensibles',
+	'config-sensitive-section-core' => 'Paramètres du cœur',
 	'config-sensitive-line-refused' => 'Les paramètres sensibles ne peuvent pas être définis dans cet éditeur : supprimez cette ligne.',
 	'config-sensitive-env-refused' => 'Erreur : la configuration référence des variables d\'environnement ou serveur portant des paramètres sensibles (ou utilise $GLOBALS, des variables dynamiques, ou des index non littéraux de $_SERVER / $_ENV). La configuration n\'a <b>PAS</b> été modifiée.',
 	'config-sensitive-managed-by-sysadmin-title' => 'Paramètres sensibles',

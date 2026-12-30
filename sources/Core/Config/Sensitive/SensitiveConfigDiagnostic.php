@@ -39,7 +39,8 @@ final class SensitiveConfigDiagnostic
 		private readonly string $sConfigFile,
 		private readonly SensitiveConfigStore $oStore,
 		private readonly ?string $sLocalFile = null,
-		private readonly ?array $aEnv = null
+		private readonly ?array $aEnv = null,
+		private readonly ?string $sWebUser = null
 	) {
 	}
 
@@ -200,8 +201,10 @@ final class SensitiveConfigDiagnostic
 
 	/**
 	 * Remediation commands for the store permissions, according to the OS
+	 *
+	 * @param string|null $sWebGroup group of the web server, a placeholder is displayed when it is unknown
 	 */
-	public static function GetRemediationCommand(string $sPath, string $sOsFamily = PHP_OS_FAMILY): string
+	public static function GetRemediationCommand(string $sPath, string $sOsFamily = PHP_OS_FAMILY, ?string $sWebGroup = null): string
 	{
 		$sArg = escapeshellarg($sPath);
 		if ($sOsFamily === 'Windows') {
@@ -211,23 +214,51 @@ final class SensitiveConfigDiagnostic
 			return 'icacls "'.$sPath.'" /inheritance:r /grant:r "SYSTEM:F" "Administrators:F" "IIS_IUSRS:R"';
 		}
 
-		return "chown root:<web-server-group> $sArg && chmod 0440 $sArg";
+		return 'chown root:'.($sWebGroup === null ? '<web-server-group>' : escapeshellarg($sWebGroup))." $sArg && chmod 0440 $sArg";
 	}
 
+	/**
+	 * On Linux, the file must belong to root, have the group of the web server user, and be read-only for both (0440)
+	 */
 	private function CheckPermissions(): void
 	{
 		$sPath = $this->oStore->GetPath();
-		$sFix = ' - remediation: '.self::GetRemediationCommand($sPath);
 		if (!is_readable($sPath)) {
-			$this->Add(self::SEVERITY_ERROR, 'E_PERMS_UNREADABLE', '', 'Sensitive store not readable by the current user (run this tool as the web server user)'.$sFix);
+			$this->Add(self::SEVERITY_ERROR, 'E_PERMS_UNREADABLE', '', 'Sensitive store not readable by the current user (run this tool as the web server user or as root)'.' - remediation: '.self::GetRemediationCommand($sPath));
 
 			return;
 		}
-		if (is_writable($sPath)) {
-			$this->Add(self::SEVERITY_WARNING, 'W_PERMS_WRITABLE', '', 'Sensitive store writable by the current user'.$sFix);
+		if (PHP_OS_FAMILY === 'Windows') {
+			if (is_writable($sPath)) {
+				$this->Add(self::SEVERITY_WARNING, 'W_PERMS_WRITABLE', '', 'Sensitive store writable by the current user - remediation: '.self::GetRemediationCommand($sPath));
+			}
+
+			return;
 		}
-		if (PHP_OS_FAMILY !== 'Windows' && (fileperms($sPath) & 0004)) {
-			$this->Add(self::SEVERITY_WARNING, 'W_PERMS_WORLD_READABLE', '', 'Sensitive store readable by others'.$sFix);
+
+		$aStat = stat($sPath);
+		$sWebUser = $this->sWebUser ?? 'www-data';
+		$aWebUser = function_exists('posix_getpwnam') ? posix_getpwnam($sWebUser) : false;
+		if ($aStat === false || $aWebUser === false) {
+			$this->Add(self::SEVERITY_WARNING, 'W_PERMS_WEB_USER', '', "Cannot check the group of the sensitive store: unknown web server user '$sWebUser' (use --web-user)");
+
+			return;
+		}
+		$aGroup = function_exists('posix_getgrgid') ? posix_getgrgid($aWebUser['gid']) : false;
+		$sWebGroup = ($aGroup === false) ? (string)$aWebUser['gid'] : $aGroup['name'];
+
+		$aIssues = [];
+		if ($aStat['uid'] !== 0) {
+			$aIssues[] = 'owner must be root';
+		}
+		if ($aStat['gid'] !== $aWebUser['gid']) {
+			$aIssues[] = "group must be $sWebGroup";
+		}
+		if (($aStat['mode'] & 0777) !== 0440) {
+			$aIssues[] = 'mode must be 0440, read-only for the owner and the group';
+		}
+		if ($aIssues !== []) {
+			$this->Add(self::SEVERITY_WARNING, 'W_PERMS', '', 'Sensitive store: '.implode(', ', $aIssues).' - remediation: '.self::GetRemediationCommand($sPath, PHP_OS_FAMILY, $sWebGroup));
 		}
 	}
 

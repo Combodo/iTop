@@ -51,6 +51,7 @@ Dict::Add('EN US', 'English', 'English', [
 	'config-sensitive-keys-concerned' => 'Parameters: %1$s',
 	'config-sensitive-inform-admin' => 'Inform the system administrator so that they can perform the switch.',
 	'config-sensitive-list-title' => 'List of sensitive parameters',
+	'config-sensitive-section-core' => 'Core parameters',
 	'config-sensitive-line-refused' => 'Sensitive parameters cannot be set in this editor: remove this line.',
 	'config-sensitive-env-refused' => 'Error: the configuration references environment or server variables that carry sensitive parameters (or uses $GLOBALS, dynamic variables, or non-literal $_SERVER / $_ENV indexes). The configuration was <b>NOT</b> modified.',
 	'config-sensitive-managed-by-sysadmin-title' => 'Sensitive parameters',

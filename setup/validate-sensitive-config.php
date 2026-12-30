@@ -41,7 +41,7 @@ const USAGE = "Usage: php setup/validate-sensitive-config.php [--check|--fix] [-
 	."Exit codes: 0 = no error, 1 = at least one error, 2 = invalid usage\n"
 	."ITOP_SENSITIVE_CONFIG_PATH=<absolute path> in data/sensitive.parameters.env.local selects the root directory (default: conf/);\n"
 	."the environment subdirectory is always appended.\n"
-	."Run --check as the web server user and --fix as the system administrator.\n"
+	."Run this tool as root (or as the system administrator). --check can also be run as the web server user.\n"
 	."Conflicting values require manual arbitration; --fix never selects a value automatically.\n";
 
 /**
@@ -259,11 +259,11 @@ try {
 		foreach ($aPermissionIssues as $sIssue) {
 			PrintLine('[ERROR] '.$sIssue);
 		}
-		echo "[INFO] Files reconciled. ".($bBackup ? 'Protect the backup files and run' : 'Run')." --check as the web server user.\n";
+		echo "[INFO] Files reconciled. ".($bBackup ? 'Protect the backup files, then run' : 'Run')." --check to verify the result.\n";
 		exit($aPermissionIssues === [] ? 0 : 1);
 	}
 
-	$oDiagnostic = new SensitiveConfigDiagnostic($sConfigFile, $oStore);
+	$oDiagnostic = new SensitiveConfigDiagnostic($sConfigFile, $oStore, null, null, $sWebUser);
 	$aFindings = $oDiagnostic->Run();
 	foreach ($aFindings as $aFinding) {
 		if ($aFinding['code'] === 'E_STORE_MISSING') {

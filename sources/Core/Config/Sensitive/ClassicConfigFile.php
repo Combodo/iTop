@@ -150,7 +150,12 @@ final class ClassicConfigFile
 				}
 			}
 		}
+		$iCount = count($oArray->items);
 		$oArray->items = array_values(array_filter($oArray->items, static fn ($oItem) => $oItem->key->value !== $sProperty));
+		if ($sModule !== null && $oArray->items === [] && $iCount > 0) {
+			// All the settings of the module are gone: the module is not listed anymore
+			$this->aArrays[$sArray]->items = array_values(array_filter($this->aArrays[$sArray]->items, static fn ($oModule) => $oModule->key->value !== $sModule));
+		}
 	}
 
 	/**
