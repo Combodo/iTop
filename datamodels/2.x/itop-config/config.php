@@ -642,7 +642,7 @@ CSS
 			<<<JS
 $($sSensitiveButtonSelector).on('click', function(oEvent) {
 	oEvent.preventDefault();
-	CombodoModal.OpenModal({
+	const oSensitiveModal = CombodoModal.OpenModal({
 		title: $sSensitiveModalTitle,
 		content: $('#cfg-sensitive-modal-content').html(),
 		size: 's',
@@ -661,6 +661,8 @@ $($sSensitiveButtonSelector).on('click', function(oEvent) {
 			}
 		}
 	});
+	// The content is a copy of a template: tooltips must be instantiated again
+	CombodoTooltip.InitAllNonInstantiatedTooltips(oSensitiveModal, true);
 });
 JS
 		);

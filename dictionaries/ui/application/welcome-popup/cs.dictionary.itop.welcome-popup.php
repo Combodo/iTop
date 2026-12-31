@@ -54,7 +54,7 @@ Dict::Add('CS CZ', 'Czech', 'Čeština', [
 <div>Configure it today and see how much more efficient your alerts process can be!</div>~~',
 	'UI:WelcomePopup:Message:325_01_SensitiveConfig_AdminOnly:Title' => 'Sensitive parameters~~',
 	'UI:WelcomePopup:Message:325_01_SensitiveConfig_AdminOnly:Description' => '<div>Sensitive parameters are now managed by the system administrator and no longer available in the configuration editor.</div>
-<div>See the documentation to adjust the sensitive list to your need.</div>
+<div>See the documentation to learn more about sensitive configuration and the best practices for tailoring the list of sensitive parameters to your needs.</div>
 <div>%2$s</div>
 %1$s~~',
 	'UI:WelcomePopup:Message:325_02_SensitiveConfigAvailable_AdminOnly:Title' => 'Sensitive parameters~~',

@@ -95,6 +95,8 @@ class SensitiveConfigProvider extends AbstractWelcomePopupExtension
 		ksort($aItems);
 		$sExcludedLabel = utils::EscapeHtml(Dict::S('config-sensitive-excluded'));
 		$sAddedLabel = utils::EscapeHtml(Dict::S('config-sensitive-added'));
+		$sExcludedTooltip = utils::EscapeHtml(Dict::S('config-sensitive-excluded-tooltip'));
+		$sAddedTooltip = utils::EscapeHtml(Dict::S('config-sensitive-added-tooltip'));
 
 		// Core parameters first, then the settings of each module
 		$oConfig = MetaModel::GetConfig();
@@ -104,9 +106,9 @@ class SensitiveConfigProvider extends AbstractWelcomePopupExtension
 			$sSection = (str_contains($sKey, '.') && !$oConfig->IsProperty($sKey)) ? explode('.', $sKey, 2)[0] : '';
 			$sName = '<span class="ibo-sensitive-config--key-name">'.utils::EscapeHtml($sKey).'</span>';
 			if ($bExcluded) {
-				$sName .= '<span class="ibo-sensitive-config--key-badge ibo-is-excluded">'.$sExcludedLabel.'</span>';
+				$sName .= '<span class="ibo-sensitive-config--key-badge ibo-is-excluded" data-tooltip-content="'.$sExcludedTooltip.'">'.$sExcludedLabel.'</span>';
 			} elseif (in_array($sKey, $aAddedKeys, true)) {
-				$sName .= '<span class="ibo-sensitive-config--key-badge ibo-is-added">'.$sAddedLabel.'</span>';
+				$sName .= '<span class="ibo-sensitive-config--key-badge ibo-is-added" data-tooltip-content="'.$sAddedTooltip.'">'.$sAddedLabel.'</span>';
 			}
 			$sDescription = isset($aDescriptions[$sKey]) ? '<span class="ibo-sensitive-config--key-description">'.utils::EscapeHtml($aDescriptions[$sKey]).'</span>' : '';
 			$aSections[$sSection] = ($aSections[$sSection] ?? '').'<li class="ibo-sensitive-config--key">'.$sName.$sDescription.'</li>';

@@ -62,7 +62,7 @@ Nous espérons que vous apprécierez cette version autant que nous avons pris pl
 <div>Configurez-le dès aujourd\'hui et voyez à quel point votre processus d\'alerte peut être plus efficace !</div>',
 	'UI:WelcomePopup:Message:325_01_SensitiveConfig_AdminOnly:Title' => 'Paramètres sensibles',
 	'UI:WelcomePopup:Message:325_01_SensitiveConfig_AdminOnly:Description' => '<div>Les paramètres sensibles sont désormais gérés par l\'administrateur système et ne sont plus disponibles dans l\'éditeur de configuration.</div>
-<div>Consultez la documentation pour ajuster la liste des paramètres sensibles selon vos besoins.</div>
+<div>Consultez la documentation pour en savoir plus sur la configuration sensible et les bonnes pratiques pour adapter la liste des paramètres sensibles à vos besoins.</div>
 <div>%2$s</div>
 %1$s',
 	'UI:WelcomePopup:Message:325_02_SensitiveConfigAvailable_AdminOnly:Title' => 'Paramètres sensibles',
