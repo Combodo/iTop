@@ -189,12 +189,45 @@ class SetupUtilsTest extends ItopTestCase
 		}
 	}
 
+	/**
+	 * The classification overrides of the instance are written by the tests: their own warning is checked separately
+	 *
+	 * @return \CheckResult[]
+	 * @since 3.2.5 N°10293
+	 */
+	private function CheckStoreOnly(string $sEnvironment = 'production'): array
+	{
+		SetupUtils::LoadSetupDictionaryEntries();
+		$sOverridesLabel = Dict::S('Setup:SensitiveConfig:Check:OverridesWritable');
+
+		return array_values(array_filter(SetupUtils::CheckSensitiveConfigStore($sEnvironment), fn (CheckResult $oResult) => $oResult->sLabel !== $sOverridesLabel));
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testCheckSensitiveConfigStoreReportsWritableClassificationOverrides(): void
+	{
+		$this->RunWithSensitiveConfigRoot(function (string $sRoot): void {
+			$this->SetInstanceSensitiveConfigPath($sRoot);
+			$sLocalFile = SensitiveParameters::GetDefaultLocalFilePath();
+			chmod($sLocalFile, 0640);
+			$aResults = SetupUtils::CheckSensitiveConfigStore('test_env');
+			$this->assertCount(1, $aResults);
+			$this->assertSame(CheckResult::WARNING, $aResults[0]->iSeverity, 'The setup is not blocked');
+			$this->assertTrue($aResults[0]->bSecurityIssue);
+			$this->assertSame(Dict::S('Setup:SensitiveConfig:Check:OverridesWritable'), $aResults[0]->sLabel);
+			$this->assertStringNotContainsString($sRoot, $aResults[0]->sLabel);
+
+			unlink($sLocalFile);
+			$this->assertSame([], SetupUtils::CheckSensitiveConfigStore('test_env'), 'Nothing to protect when there are no overrides');
+		});
+	}
+
 	/** @since 3.2.5 N°10293 */
 	public function testCheckSensitiveConfigStoreHasNoMessageWhenTheFileCanBeCreated(): void
 	{
 		$this->RunWithSensitiveConfigRoot(function (string $sRoot): void {
 			$this->SetInstanceSensitiveConfigPath($sRoot);
-			$this->assertSame([], SetupUtils::CheckSensitiveConfigStore('test_env'));
+			$this->assertSame([], $this->CheckStoreOnly('test_env'));
 			$this->assertSame(['.', '..'], scandir($sRoot), 'The check never creates anything');
 		});
 	}
@@ -215,7 +248,7 @@ class SetupUtilsTest extends ItopTestCase
 			// Read-only, but its owner can change its permissions
 			foreach ([0600, 0440] as $iMode) {
 				chmod($sStore, $iMode);
-				$aResults = SetupUtils::CheckSensitiveConfigStore();
+				$aResults = $this->CheckStoreOnly();
 				$this->assertCount(1, $aResults);
 				$this->assertSame(CheckResult::WARNING, $aResults[0]->iSeverity, 'The setup is not blocked');
 				$this->assertTrue($aResults[0]->bSecurityIssue);
@@ -232,7 +265,7 @@ class SetupUtilsTest extends ItopTestCase
 	{
 		$this->RunWithSensitiveConfigRoot(function (string $sRoot): void {
 			$this->SetInstanceSensitiveConfigPath('relative/path');
-			$aResults = SetupUtils::CheckSensitiveConfigStore();
+			$aResults = $this->CheckStoreOnly();
 			$this->assertCount(1, $aResults);
 			$this->assertSame(CheckResult::WARNING, $aResults[0]->iSeverity);
 			$this->assertStringContainsString('absolute path', $aResults[0]->sLabel);

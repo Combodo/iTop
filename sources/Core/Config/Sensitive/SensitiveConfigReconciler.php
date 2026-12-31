@@ -98,7 +98,9 @@ final class SensitiveConfigReconciler
 				$this->aErrors[] = 'Parameter cannot be routed to the sensitive store: '.$sId;
 				continue;
 			}
-			if (!$oDefaults->IsProperty($sId) && !in_array($sId, $aKnown, true)) {
+			// A module setting that is not sensitive anymore is no longer listed anywhere but in the sensitive configuration file
+			$bStoredModuleSetting = $bYaml && !$bSensitive && !$oDefaults->IsProperty($sId) && preg_match('/^[^.]+\.[^.].*$/', $sId) === 1;
+			if (!$oDefaults->IsProperty($sId) && !$bStoredModuleSetting && !in_array($sId, $aKnown, true)) {
 				$this->aErrors[] = 'Unknown parameter requires manual correction: '.$sId;
 				continue;
 			}
@@ -416,15 +418,31 @@ final class SensitiveConfigReconciler
 
 	/**
 	 * Apply file permissions when allowed, otherwise return exact remediation commands.
+	 * They apply to the sensitive store and to the classification overrides when they exist: the latter locate the store and select
+	 * the parameters that it protects.
 	 *
 	 * @return string[] unresolved permission issues
 	 */
 	public function FixPermissions(string $sWebUser): array
 	{
-		$sPath = $this->oStore->GetPath();
 		if (PHP_SAPI !== 'cli') {
 			throw new ConfigException('Permission changes are available from the command line only');
 		}
+		$aIssues = $this->FixPathPermissions($this->oStore->GetPath(), $sWebUser);
+		$sLocalPath = $this->oStore->GetLocalFilePath();
+		if (is_file($sLocalPath)) {
+			$aIssues = array_merge($aIssues, $this->FixPathPermissions($sLocalPath, $sWebUser));
+		}
+
+		return $aIssues;
+	}
+
+	/**
+	 * @return string[] unresolved permission issues
+	 * @since 3.2.5 N°10293
+	 */
+	private function FixPathPermissions(string $sPath, string $sWebUser): array
+	{
 		if (PHP_OS_FAMILY === 'Windows') {
 			$sPathLiteral = "'".str_replace("'", "''", $sPath)."'";
 			$sUserLiteral = "'".str_replace("'", "''", $sWebUser)."'";

@@ -403,7 +403,7 @@ try {
 			fwrite(STDERR, "\nNo files changed. Resolve errors and conflicts manually (keep a single value per parameter), then run --fix again.\n");
 			exit(1);
 		}
-		$aPlanRows[] = MakeRow('FILES', "Normalize the sensitive configuration and make it read-only (owner root, group of $sWebUser)");
+		$aPlanRows[] = MakeRow('FILES', "Normalize the sensitive configuration, then protect the sensitive files (owner root, group of $sWebUser, read-only)");
 		$aPlanRows[] = MakeRow('BACKUP', DescribeBackups($bBackup, $sBackupDir, 'either file'.($oReconciler->HasClassificationChanges() ? ' or the classification overrides' : '')));
 		PrintTitle('Plan');
 		PrintRows($aPlanRows);

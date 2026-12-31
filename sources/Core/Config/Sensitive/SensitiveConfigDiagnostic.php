@@ -230,19 +230,36 @@ final class SensitiveConfigDiagnostic
 	}
 
 	/**
-	 * On Linux, the file must belong to root, have the group of the web server user, and be read-only for both (0440)
+	 * On Linux, the sensitive store, and the classification overrides when they exist, must belong to root, have the group of the web server
+	 * user, and be read-only for both (0440): the classification overrides locate the store and select the parameters that it protects
+	 *
+	 * @since 3.2.5 N°10293
 	 */
 	private function CheckPermissions(): void
 	{
-		$sPath = $this->oStore->GetPath();
+		$this->CheckFilePermissions($this->oStore->GetPath(), 'Sensitive store', '', self::SEVERITY_ERROR);
+		$sLocalFile = $this->sLocalFile ?? $this->oStore->GetLocalFilePath();
+		if (is_file($sLocalFile)) {
+			$this->CheckFilePermissions($sLocalFile, SensitiveParameters::LOCAL_FILE_NAME, '_LOCAL', self::SEVERITY_WARNING);
+		}
+	}
+
+	/**
+	 * @param string $sCodeSuffix suffix of the finding codes, to tell the files apart
+	 * @param string $sUnreadableSeverity severity when the current user cannot read the file
+	 *
+	 * @since 3.2.5 N°10293
+	 */
+	private function CheckFilePermissions(string $sPath, string $sLabel, string $sCodeSuffix, string $sUnreadableSeverity): void
+	{
 		if (!is_readable($sPath)) {
-			$this->Add(self::SEVERITY_ERROR, 'E_PERMS_UNREADABLE', '', 'Sensitive store not readable by the current user (run this tool as the web server user or as root)'.' - remediation: '.self::GetRemediationCommand($sPath));
+			$this->Add($sUnreadableSeverity, 'E_PERMS_UNREADABLE'.$sCodeSuffix, '', "$sLabel not readable by the current user (run this tool as the web server user or as root)".' - remediation: '.self::GetRemediationCommand($sPath));
 
 			return;
 		}
 		if (PHP_OS_FAMILY === 'Windows') {
 			if (is_writable($sPath)) {
-				$this->Add(self::SEVERITY_WARNING, 'W_PERMS_WRITABLE', '', 'Sensitive store writable by the current user - remediation: '.self::GetRemediationCommand($sPath));
+				$this->Add(self::SEVERITY_WARNING, 'W_PERMS_WRITABLE'.$sCodeSuffix, '', "$sLabel writable by the current user - remediation: ".self::GetRemediationCommand($sPath));
 			}
 
 			return;
@@ -252,7 +269,9 @@ final class SensitiveConfigDiagnostic
 		$sWebUser = $this->sWebUser ?? 'www-data';
 		$aWebUser = function_exists('posix_getpwnam') ? posix_getpwnam($sWebUser) : false;
 		if ($aStat === false || $aWebUser === false) {
-			$this->Add(self::SEVERITY_WARNING, 'W_PERMS_WEB_USER', '', "Cannot check the group of the sensitive store: unknown web server user '$sWebUser' (use --web-user)");
+			if (!in_array('W_PERMS_WEB_USER', array_column($this->aFindings, 'code'), true)) {
+				$this->Add(self::SEVERITY_WARNING, 'W_PERMS_WEB_USER', '', "Cannot check the group of the sensitive files: unknown web server user '$sWebUser' (use --web-user)");
+			}
 
 			return;
 		}
@@ -270,7 +289,7 @@ final class SensitiveConfigDiagnostic
 			$aIssues[] = 'mode must be 0440, read-only for the owner and the group';
 		}
 		if ($aIssues !== []) {
-			$this->Add(self::SEVERITY_WARNING, 'W_PERMS', '', 'Sensitive store: '.implode(', ', $aIssues).' - remediation: '.self::GetRemediationCommand($sPath, PHP_OS_FAMILY, $sWebGroup));
+			$this->Add(self::SEVERITY_WARNING, 'W_PERMS'.$sCodeSuffix, '', "$sLabel: ".implode(', ', $aIssues).' - remediation: '.self::GetRemediationCommand($sPath, PHP_OS_FAMILY, $sWebGroup));
 		}
 	}
 

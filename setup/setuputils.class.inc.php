@@ -22,6 +22,7 @@ use Combodo\iTop\Application\WebPage\WebPage;
 use Combodo\iTop\Core\Config\Sensitive\ModuleDefinitionsReader;
 use Combodo\iTop\Core\Config\Sensitive\SensitiveConfigDiagnostic;
 use Combodo\iTop\Core\Config\Sensitive\SensitiveConfigStore;
+use Combodo\iTop\Core\Config\Sensitive\SensitiveParameters;
 
 /**
  * The standardized result of any pass/fail check performed by the setup
@@ -2071,6 +2072,16 @@ JS
 	public static function CheckSensitiveConfigStore(string $sEnvironment = 'production'): array
 	{
 		static::LoadSetupDictionaryEntries();
+
+		return array_merge(static::CheckSensitiveConfigOverridesAreProtected(), static::CheckSensitiveConfigStoreFile($sEnvironment));
+	}
+
+	/**
+	 * @return \CheckResult[]
+	 * @since 3.2.5 N°10293
+	 */
+	private static function CheckSensitiveConfigStoreFile(string $sEnvironment): array
+	{
 		try {
 			$oStore = SensitiveConfigStore::ForEnvironment($sEnvironment);
 		} catch (ConfigException $e) {
@@ -2102,6 +2113,22 @@ JS
 			utils::EscapeHtml($oStore->GetPath()),
 			utils::EscapeHtml(implode(', ', $aMissing))
 		))];
+	}
+
+	/**
+	 * The classification overrides locate the sensitive configuration file and select the parameters that it protects: like the file
+	 * itself, they should not be modified by the web server user. Not blocking. Nothing is reported when the file does not exist.
+	 *
+	 * @return \CheckResult[]
+	 * @since 3.2.5 N°10293
+	 */
+	protected static function CheckSensitiveConfigOverridesAreProtected(): array
+	{
+		if (!SensitiveConfigStore::IsFileWritableByCurrentUser(SensitiveParameters::GetDefaultLocalFilePath())) {
+			return [];
+		}
+
+		return [new CheckResult(CheckResult::WARNING, Dict::S('Setup:SensitiveConfig:Check:OverridesWritable'), '', true)];
 	}
 
 	/**

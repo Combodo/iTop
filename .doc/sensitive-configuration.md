@@ -11,6 +11,8 @@ of the file nor the command to protect it are displayed: run `setup/validate-sen
 as the web server user to get them. It does not block the setup: a file created by the setup belongs to the web server user until
 the system administrator takes it over. Once protected, the setup can no longer add parameters to it (see below).
 The permissions of its directory are not checked: a user who can write in it can still replace the file.
+The same security issue is displayed when the classification file `data/sensitive.parameters.env.local`, which locates
+the sensitive configuration file and selects the protected parameters, can be modified by the web server user.
 
 The system administrator can check an environment without changing any files:
 
@@ -26,6 +28,10 @@ a summary and the next step to run. Colors are only used on a terminal and disab
 The tool is meant to be run as root; `--check` also works as the web server user. On Linux, `--check` warns (`W_PERMS`)
 unless the sensitive configuration file belongs to root, has the group of the web server user (`--web-user`, default: the
 first existing user among `www-data`, `apache`, `nginx`, `http`, `www` and `httpd`) and is read-only for both (`0440`).
+The same applies to `data/sensitive.parameters.env.local` when it exists (`W_PERMS_LOCAL`): it locates the sensitive
+configuration file (`ITOP_SENSITIVE_CONFIG_PATH`) and selects the protected parameters, so a user who can modify it (by default,
+the web server user, as `data/` is writable) could redirect the file or declassify parameters. The setup never writes it:
+only this tool does, as root, and `--fix` applies the same ownership and permissions to both files.
 
 When the sensitive configuration file is missing, both `--check` and `--fix` stop
 after an `ERROR` line: run the setup to create it. They

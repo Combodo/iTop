@@ -305,13 +305,23 @@ final class SensitiveConfigStore
 	 */
 	public function IsWritableByCurrentUser(): bool
 	{
+		return self::IsFileWritableByCurrentUser($this->sPath);
+	}
+
+	/**
+	 * Same as {@see IsWritableByCurrentUser()}, for any file (for instance the classification overrides)
+	 *
+	 * @since 3.2.5 N°10293
+	 */
+	public static function IsFileWritableByCurrentUser(string $sPath): bool
+	{
 		clearstatcache();
-		if (!is_file($this->sPath)) {
+		if (!is_file($sPath)) {
 			return false;
 		}
 
-		return is_writable($this->sPath)
-			|| (PHP_OS_FAMILY !== 'Windows' && function_exists('posix_geteuid') && fileowner($this->sPath) === posix_geteuid());
+		return is_writable($sPath)
+			|| (PHP_OS_FAMILY !== 'Windows' && function_exists('posix_geteuid') && fileowner($sPath) === posix_geteuid());
 	}
 
 	/**

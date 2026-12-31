@@ -144,6 +144,18 @@ class SensitiveConfigReconcilerTest extends TestCase
 	}
 
 	/** @since 3.2.5 N°10293 */
+	public function testDeclassifiedModuleParameterMovesBackToClassicFile(): void
+	{
+		$sConfig = $this->WriteConfigFile($this->GetDBSettings() + ['db_pwd' => 'p', 'encryption_key' => 'k']);
+		$oStore = $this->CreateStore($this->GetDBYaml()."modules:\n  my-extension:\n    hyperlinks: links\n");
+		$oReconciler = new SensitiveConfigReconciler($sConfig, $oStore);
+		$this->assertSame([], $oReconciler->GetErrors());
+		$oReconciler->Apply('APPLY');
+		$this->assertSame('links', (new ClassicConfigFile(file_get_contents($sConfig)))->Get('my-extension.hyperlinks'));
+		$this->assertArrayNotHasKey('my-extension.hyperlinks', (new SensitiveConfigStore($oStore->GetPath()))->GetRawValues());
+	}
+
+	/** @since 3.2.5 N°10293 */
 	public function testExplicitMigrationCreatesMissingStore(): void
 	{
 		$sConfig = $this->WriteConfigFile(['db_pwd' => 'p', 'encryption_key' => 'k'] + $this->GetDBSettings());

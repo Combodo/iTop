@@ -140,6 +140,19 @@ class SensitiveConfigDiagnosticTest extends ItopTestCase
 	}
 
 	/** @since 3.2.5 N°10293 */
+	public function testClassificationOverridesPermissionsAreChecked(): void
+	{
+		if (PHP_OS_FAMILY === 'Windows') {
+			$this->markTestSkipped('POSIX permissions');
+		}
+		$oDiagnostic = $this->Diagnose([], [], $this->GetDBYaml()."db_pwd: p\nencryption_key: k\n", "+app_icon_url\n");
+		$aMessages = array_column(array_filter($oDiagnostic->Run(), fn ($a) => $a['code'] === 'W_PERMS_LOCAL'), 'message');
+		$this->assertCount(1, $aMessages);
+		$this->assertStringContainsString('mode must be 0440', $aMessages[0]);
+		$this->assertStringContainsString('chmod 0440', $aMessages[0]);
+	}
+
+	/** @since 3.2.5 N°10293 */
 	public function testClassifiedParameterIsReported(): void
 	{
 		$aCodes = $this->Codes($this->Diagnose([], [], $this->GetDBYaml()."db_pwd: p\nencryption_key: k\napp_icon_url: u\n", "+app_icon_url\n"));
