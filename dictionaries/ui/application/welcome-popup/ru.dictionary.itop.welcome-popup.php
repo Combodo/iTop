@@ -63,5 +63,5 @@ Dict::Add('RU RU', 'Russian', 'Русский', [
 <div>Not enabled yet. Contact your system administrator to enable it.</div>
 <br>
 <div>%1$s</div>~~',
-	'UI:WelcomePopup:Message:325_SensitiveConfig:LearnMore' => 'Learn more~~',
+	'UI:WelcomePopup:Message:325_SensitiveConfig:LearnMore' => 'Read the documentation~~',
 ]);

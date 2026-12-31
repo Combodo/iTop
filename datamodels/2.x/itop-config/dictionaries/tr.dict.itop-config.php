@@ -34,7 +34,7 @@ Dict::Add('TR TR', 'Turkish', 'Türkçe', [
 	'config-sensitive-managed-by-sysadmin-title' => 'Sensitive parameters~~',
 	'config-sensitive-separate-file' => 'Sensitive parameters are managed by the system administrator in a separate file and cannot be set in this editor.~~',
 	'config-sensitive-label' => 'Sensitive parameters~~',
-	'config-sensitive-learn-more' => 'Learn more~~',
+	'config-sensitive-learn-more' => 'Read the documentation~~',
 	'config-sensitive-description:db_host' => 'Host name or address of the database server~~',
 	'config-sensitive-description:db_name' => 'Name of the database~~',
 	'config-sensitive-description:db_user' => 'User account used to connect to the database~~',

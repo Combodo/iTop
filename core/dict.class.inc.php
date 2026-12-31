@@ -33,6 +33,7 @@ class Dict
 
 	protected static $m_aLanguages = []; // array( code => array( 'description' => '...', 'localized_description' => '...') ...)
 	protected static $m_aData = [];
+	protected static $m_bLoadingFile = false; // see LoadFile()
 	protected static $m_sApplicationPrefix = null;
 	/** @var \ApcService $m_oApcService  */
 	protected static $m_oApcService = null;
@@ -355,6 +356,24 @@ class Dict
 		MyHelpers::var_dump_html(self::$m_aData);
 	}
 
+	/**
+	 * Load the entries of a dictionary file (the ones calling {@see Add()}) when the dictionaries of the compiled environment are not available, as in the setup.
+	 * The entries are merged with the ones already loaded for the language.
+	 *
+	 * @param string $sFile path of the dictionary file
+	 *
+	 * @since 3.2.5 N°10293
+	 */
+	public static function LoadFile(string $sFile): void
+	{
+		self::$m_bLoadingFile = true;
+		try {
+			require $sFile;
+		} finally {
+			self::$m_bLoadingFile = false;
+		}
+	}
+
 	// Only used by the setup to determine the list of languages to display in the initial setup screen
 	// otherwise replaced by LoadModule by its own handler
 	// sLanguageCode: Code identifying the language i.e. FR-FR
@@ -364,6 +383,11 @@ class Dict
 	// ~~ or ~* can be used to indicate entries still to be translated.
 	public static function Add($sLanguageCode, $sEnglishLanguageDesc, $sLocalizedLanguageDesc, $aEntries)
 	{
+		if (self::$m_bLoadingFile) {
+			self::$m_aData[$sLanguageCode] = array_merge(self::$m_aData[$sLanguageCode] ?? [], $aEntries);
+
+			return;
+		}
 		if (!array_key_exists($sLanguageCode, self::$m_aLanguages)) {
 			self::$m_aLanguages[$sLanguageCode] = ['description' => $sEnglishLanguageDesc, 'localized_description' => $sLocalizedLanguageDesc];
 			self::$m_aData[$sLanguageCode] = [];

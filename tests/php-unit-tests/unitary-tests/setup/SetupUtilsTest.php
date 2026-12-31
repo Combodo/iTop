@@ -203,6 +203,24 @@ class SetupUtilsTest extends ItopTestCase
 		return array_values(array_filter(SetupUtils::CheckSensitiveConfigStore($sEnvironment), fn (CheckResult $oResult) => $oResult->sLabel !== $sOverridesLabel));
 	}
 
+	/**
+	 * @since 3.2.5 N°10293
+	 */
+	public function testSensitiveParametersListIsTheOneOfTheConfigurationEditor(): void
+	{
+		$this->RunWithSensitiveConfigRoot(function (string $sRoot): void {
+			$this->SetInstanceSensitiveConfigPath($sRoot);
+			$sLocalFile = SensitiveParameters::GetDefaultLocalFilePath();
+			file_put_contents($sLocalFile, SensitiveParameters::CONFIG_PATH_KEY.'='.$sRoot."\n-php_path\n+graphviz_path\n", FILE_APPEND);
+
+			$sHtml = SetupUtils::GetSensitiveParametersListHtml();
+			$this->assertStringContainsString('<div class="ibo-sensitive-config--keys-section">Core parameters</div>', $sHtml);
+			$this->assertStringContainsString('Host name or address of the database server', $sHtml);
+			$this->assertMatchesRegularExpression('/key-name">php_path<\/span><span class="ibo-sensitive-config--key-badge ibo-is-excluded"[^>]*>excluded</', $sHtml);
+			$this->assertMatchesRegularExpression('/key-name">graphviz_path<\/span><span class="ibo-sensitive-config--key-badge ibo-is-added"[^>]*>added</', $sHtml);
+		});
+	}
+
 	/** @since 3.2.5 N°10293 */
 	public function testCheckSensitiveConfigStoreReportsWritableClassificationOverrides(): void
 	{

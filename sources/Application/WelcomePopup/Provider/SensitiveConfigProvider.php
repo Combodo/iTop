@@ -12,6 +12,7 @@ use ApplicationMenu;
 use Combodo\iTop\Application\WelcomePopup\MessageFactory;
 use Combodo\iTop\Core\Config\Sensitive\SensitiveConfigStore;
 use Combodo\iTop\Core\Config\Sensitive\SensitiveParameters;
+use Config;
 use ConfigException;
 use Dict;
 use ExceptionLog;
@@ -86,10 +87,12 @@ class SensitiveConfigProvider extends AbstractWelcomePopupExtension
 	 * @param string[] $aExcludedKeys parameters sensitive by default, declassified by the system administrator: listed with a mention
 	 * @param array<string, string> $aDescriptions explanation of what the parameters do, by parameter name
 	 * @param string[] $aAddedKeys parameters not sensitive by default, made sensitive by the system administrator: listed with a mention
+	 * @param \Config|null $oConfig configuration telling the core parameters from the module ones (changed in 3.2.5 N°10293), null for the one of the application
+	 * @param bool $bNativeTooltips (changed in 3.2.5 N°10293) set the tooltip of the badges as a title, for the pages that do not load the tooltips of the console
 	 *
 	 * @return string HTML
 	 */
-	public static function MakeKeysHtml(array $aKeys, array $aExcludedKeys = [], array $aDescriptions = [], array $aAddedKeys = []): string
+	public static function MakeKeysHtml(array $aKeys, array $aExcludedKeys = [], array $aDescriptions = [], array $aAddedKeys = [], ?Config $oConfig = null, bool $bNativeTooltips = false): string
 	{
 		$aItems = array_fill_keys($aKeys, false) + array_fill_keys($aExcludedKeys, true);
 		ksort($aItems);
@@ -97,18 +100,20 @@ class SensitiveConfigProvider extends AbstractWelcomePopupExtension
 		$sAddedLabel = utils::EscapeHtml(Dict::S('config-sensitive-added'));
 		$sExcludedTooltip = utils::EscapeHtml(Dict::S('config-sensitive-excluded-tooltip'));
 		$sAddedTooltip = utils::EscapeHtml(Dict::S('config-sensitive-added-tooltip'));
+		$sExcludedAttributes = 'data-tooltip-content="'.$sExcludedTooltip.'"'.($bNativeTooltips ? ' title="'.$sExcludedTooltip.'"' : '');
+		$sAddedAttributes = 'data-tooltip-content="'.$sAddedTooltip.'"'.($bNativeTooltips ? ' title="'.$sAddedTooltip.'"' : '');
 
 		// Core parameters first, then the settings of each module
-		$oConfig = MetaModel::GetConfig();
+		$oConfig ??= MetaModel::GetConfig();
 		$aSections = [];
 		foreach ($aItems as $sKey => $bExcluded) {
 			$sKey = (string)$sKey;
 			$sSection = (str_contains($sKey, '.') && !$oConfig->IsProperty($sKey)) ? explode('.', $sKey, 2)[0] : '';
 			$sName = '<span class="ibo-sensitive-config--key-name">'.utils::EscapeHtml($sKey).'</span>';
 			if ($bExcluded) {
-				$sName .= '<span class="ibo-sensitive-config--key-badge ibo-is-excluded" data-tooltip-content="'.$sExcludedTooltip.'">'.$sExcludedLabel.'</span>';
+				$sName .= '<span class="ibo-sensitive-config--key-badge ibo-is-excluded" '.$sExcludedAttributes.'>'.$sExcludedLabel.'</span>';
 			} elseif (in_array($sKey, $aAddedKeys, true)) {
-				$sName .= '<span class="ibo-sensitive-config--key-badge ibo-is-added" data-tooltip-content="'.$sAddedTooltip.'">'.$sAddedLabel.'</span>';
+				$sName .= '<span class="ibo-sensitive-config--key-badge ibo-is-added" '.$sAddedAttributes.'>'.$sAddedLabel.'</span>';
 			}
 			$sDescription = isset($aDescriptions[$sKey]) ? '<span class="ibo-sensitive-config--key-description">'.utils::EscapeHtml($aDescriptions[$sKey]).'</span>' : '';
 			$aSections[$sSection] = ($aSections[$sSection] ?? '').'<li class="ibo-sensitive-config--key">'.$sName.$sDescription.'</li>';

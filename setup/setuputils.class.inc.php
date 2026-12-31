@@ -22,6 +22,7 @@ use Combodo\iTop\Application\WebPage\WebPage;
 use Combodo\iTop\Core\Config\Sensitive\ModuleDefinitionsReader;
 use Combodo\iTop\Core\Config\Sensitive\SensitiveConfigDiagnostic;
 use Combodo\iTop\Core\Config\Sensitive\SensitiveConfigStore;
+use Combodo\iTop\Application\WelcomePopup\Provider\SensitiveConfigProvider;
 use Combodo\iTop\Core\Config\Sensitive\SensitiveParameters;
 
 /**
@@ -2225,7 +2226,7 @@ JS
 	 */
 	public static function GetSensitiveConfigDocumentationUrl(): string
 	{
-		return 'https://www.itophub.io/wiki/page?id='.utils::GetItopVersionWikiSyntax().':install:sensitive_parameters';
+		return SensitiveParameters::GetDocumentationUrl();
 	}
 
 	/**
@@ -2237,6 +2238,29 @@ JS
 		$oDefaults = new Config(null, false);
 
 		return $oDefaults->LoadSensitiveParameters()->GetEffective();
+	}
+
+	/**
+	 * The list displayed by the configuration editor and the welcome popup: parameters sorted by section, with their explanation,
+	 * and the mention of the ones that the system administrator excluded or added (names only, never values).
+	 *
+	 * @return string HTML
+	 * @since 3.2.5 N°10293
+	 */
+	public static function GetSensitiveParametersListHtml(): string
+	{
+		static::LoadSetupDictionaryEntries();
+		$oConfig = new Config(null, false);
+		// The labels and the explanations are the ones of the configuration editor (the file needs the constants defined by the configuration)
+		Dict::LoadFile(APPROOT.'datamodels/2.x/itop-config/dictionaries/en.dict.itop-config.php');
+
+		$oParameters = $oConfig->LoadSensitiveParameters();
+		$aKeys = $oParameters->GetEffective();
+		$aExcludedKeys = array_values(array_intersect($oParameters->GetRemoved(), $oParameters->GetBaseline()));
+		$aAddedKeys = array_values(array_intersect(array_diff($oParameters->GetAdded(), $oParameters->GetBaseline()), $aKeys));
+		$aDescriptions = $oConfig->GetSensitiveKeysDescriptions(array_merge($aKeys, $aExcludedKeys));
+
+		return SensitiveConfigProvider::MakeKeysHtml($aKeys, $aExcludedKeys, $aDescriptions, $aAddedKeys, $oConfig, true);
 	}
 
 	/**
@@ -2306,13 +2330,7 @@ JS
 		$sDefaultPath = utils::EscapeHtml(rtrim(APPCONF, '/\\'));
 		$sPathValue = utils::EscapeHtml($sPath);
 
-		$sParameters = '';
-		foreach (static::GetSensitiveParameterNames() as $sName) {
-			$sParameters .= '<li><code>'.utils::EscapeHtml($sName).'</code></li>';
-		}
-		$sDocUrl = utils::EscapeHtml(static::GetSensitiveConfigDocumentationUrl());
-
-		$oPage->add('<fieldset id="sensitive_config" style="min-width:0;"><legend>🔐 '.Dict::S('Setup:SensitiveConfig:Section').'</legend>');
+		$oPage->add('<fieldset id="sensitive_config" style="min-width:0;"><legend><i class="fas fa-lock"></i> '.Dict::S('Setup:SensitiveConfig:Section').'</legend>');
 		$oPage->add('<p>'.Dict::S('Setup:SensitiveConfig:Explanation').' <a href="#" id="sensitive_config_details">'.Dict::S('Setup:SensitiveConfig:ShowParameters').'</a></p>');
 		if ($bDBManaged) {
 			$oPage->add('<p>'.Dict::S('Setup:SensitiveConfig:DBParameters').'</p>');
@@ -2333,8 +2351,9 @@ JS
 			'<dialog id="sensitive_config_modal" style="max-width:600px;border:1px solid #ccc;border-radius:6px;padding:20px;">'
 			.'<h3>'.Dict::S('Setup:SensitiveConfig:Modal:Title').'</h3>'
 			.'<p>'.Dict::S('Setup:SensitiveConfig:Modal:Intro').'</p>'
-			.'<ul style="max-height:300px;overflow:auto;">'.$sParameters.'</ul>'
-			.'<p><a href="'.$sDocUrl.'" target="_blank" rel="noopener">'.Dict::S('Setup:SensitiveConfig:Modal:Documentation').'</a></p>'
+			.'<div>'.SensitiveConfigProvider::MakeLearnMoreButtonHtml(Dict::S('Setup:SensitiveConfig:Modal:Documentation')).'</div>'
+			.'<style>#sensitive_config_modal .ibo-sensitive-config--keys-scroll { flex: none; max-height: 40vh; }</style>'
+			.static::GetSensitiveParametersListHtml()
 			.'<p style="text-align:right;"><button type="button" id="sensitive_config_modal_close" class="ibo-button ibo-is-regular ibo-is-neutral"><span class="ibo-button--label">'.Dict::S('Setup:SensitiveConfig:Modal:Close').'</span></button></p>'
 			.'</dialog>'
 		);

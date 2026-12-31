@@ -44,7 +44,7 @@ Dict::Add('FR FR', 'French', 'Français', [
 	'config-sensitive-managed-by-sysadmin-title' => 'Paramètres sensibles',
 	'config-sensitive-separate-file' => 'Les paramètres sensibles sont gérés par l\'administrateur système dans un fichier à part et ne peuvent pas être définis dans cet éditeur.',
 	'config-sensitive-label' => 'Paramètres sensibles',
-	'config-sensitive-learn-more' => 'En savoir plus',
+	'config-sensitive-learn-more' => 'Lire la documentation',
 	'config-sensitive-description:db_host' => 'Nom ou adresse du serveur de base de données',
 	'config-sensitive-description:db_name' => 'Nom de la base de données',
 	'config-sensitive-description:db_user' => 'Compte utilisateur utilisé pour se connecter à la base de données',

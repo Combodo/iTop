@@ -71,5 +71,5 @@ Nous espérons que vous apprécierez cette version autant que nous avons pris pl
 <div>Pas encore activé. Contactez votre administrateur système pour l\'activer.</div>
 <br>
 <div>%1$s</div>',
-	'UI:WelcomePopup:Message:325_SensitiveConfig:LearnMore' => 'En savoir plus',
+	'UI:WelcomePopup:Message:325_SensitiveConfig:LearnMore' => 'Lire la documentation',
 ]);
