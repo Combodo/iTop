@@ -59,6 +59,11 @@ if (function_exists('ldap_connect')) {
 				'servers' => [],
 			],
 			'settings_definitions' => [
+				'default_user' => [
+					'sensitive' => true,
+					'type' => 'string',
+					'description' => 'User used for the initial bind to the LDAP server, blank for an anonymous bind',
+				],
 				'default_pwd' => [
 					'sensitive' => true,
 					'type' => 'string',
