@@ -139,6 +139,25 @@ class SensitiveConfigDiagnosticTest extends ItopTestCase
 		$this->assertNotContains('E_MISSING encryption_key', $aCodes);
 	}
 
+	/** @since 3.2.5 N°10293 */
+	public function testClassifiedParameterIsReported(): void
+	{
+		$aCodes = $this->Codes($this->Diagnose([], [], $this->GetDBYaml()."db_pwd: p\nencryption_key: k\napp_icon_url: u\n", "+app_icon_url\n"));
+		$this->assertContains('I_CLASSIFIED app_icon_url', $aCodes);
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testDeclassifiedParameterStillInTheStoreIsPlannedBackToTheStandardConfiguration(): void
+	{
+		$sYaml = "db_pwd: p\nencryption_key: k\n";
+		$oDiagnostic = $this->Diagnose([], [], $sYaml, "-encryption_key\n");
+		$this->assertSame(['MOVE encryption_key'], $this->Plan($oDiagnostic));
+		$this->assertSame('classic', $oDiagnostic->GetPlan()[0]['target']);
+
+		$this->assertSame(['DEDUPE encryption_key'], $this->Plan($this->Diagnose(['encryption_key' => 'k'], [], $sYaml, "-encryption_key\n")));
+		$this->assertSame(['CONFLICT encryption_key'], $this->Plan($this->Diagnose(['encryption_key' => 'other'], [], $sYaml, "-encryption_key\n")));
+	}
+
 	public function testType(): void
 	{
 		$this->assertContains('W_TYPE db_pwd', $this->Codes($this->Diagnose([], [], "db_pwd: [a, b]\nencryption_key: k\n")));
@@ -218,10 +237,9 @@ class SensitiveConfigDiagnosticTest extends ItopTestCase
 		}
 		$sOutput = implode("\n", $aOutput);
 		// Note: the CLI reads the instance-wide data/sensitive.parameters.env.local, so only baseline-independent findings are asserted
-		$this->assertStringContainsString('[INFO] STATUS: environment=sensitivetest', $sOutput);
-		$this->assertStringContainsString('[WARNING] W_DUPLICATE db_pwd', $sOutput);
-		$this->assertStringContainsString('[WARNING] W_PERMS:', $sOutput);
-		$this->assertStringContainsString('[PLAN] CONFLICT db_pwd', $sOutput);
+		$this->assertStringContainsString('environment sensitivetest', $sOutput);
+		$this->assertMatchesRegularExpression('/WARNING\s+Sensitive store: .*\(W_PERMS\)/', $sOutput);
+		$this->assertMatchesRegularExpression('/CONFLICT\s+db_pwd/', $sOutput);
 		$this->assertStringNotContainsString('WITNESS', $sOutput);
 	}
 }

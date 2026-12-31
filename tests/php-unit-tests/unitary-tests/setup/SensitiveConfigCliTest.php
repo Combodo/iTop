@@ -115,8 +115,8 @@ class SensitiveConfigCliTest extends TestCase
 	{
 		[$iCode, $sOutput] = $this->RunCli(['--fix'], "APPLY\n");
 		$this->assertContains($iCode, [0, 1]); // A non-root account must still remediate ownership.
-		$this->assertStringContainsString('No backup will be created', $sOutput);
-		$this->assertStringNotContainsString('BACKUP', $sOutput);
+		$this->assertStringContainsString('No backup (use --backup', $sOutput);
+		$this->assertStringNotContainsString('.backup-', $sOutput);
 		$this->assertSame([], (new ClassicConfigFile(file_get_contents($this->sConfigFile)))->GetKeys());
 		$this->assertSame([], glob($this->sConfigFile.'.backup-*'));
 		$this->assertSame([], glob($this->sYamlPath.'.backup-*'));
@@ -129,7 +129,7 @@ class SensitiveConfigCliTest extends TestCase
 		file_put_contents($this->sYamlPath, '');
 		[$iCode, $sOutput] = $this->RunCli(['--add=app_icon_url', '--remove=db_tls.ca', '--backup'], "APPLY\n");
 		$this->assertContains($iCode, [0, 1]); // A non-root account must still remediate ownership.
-		$this->assertStringContainsString('[PLAN] classify', $sOutput);
+		$this->assertStringContainsString('CLASSIFY', $sOutput);
 		$this->assertStringContainsString('Files reconciled', $sOutput);
 		$this->assertStringNotContainsString('WITNESS', $sOutput);
 		$this->assertSame('https://example.com/icon.png', (new SensitiveConfigStore($this->sYamlPath))->GetRawValues()['app_icon_url']);
@@ -163,10 +163,10 @@ class SensitiveConfigCliTest extends TestCase
 		$sConfigBefore = file_get_contents($this->sConfigFile);
 		[$iCode, $sOutput] = $this->RunCli(['--clean', '--backup'], "APPLY\n");
 		$this->assertSame(0, $iCode);
-		$this->assertStringContainsString('[PLAN] drop line 3', $sOutput);
+		$this->assertStringContainsString('Line 3: drop the line', $sOutput);
 		$this->assertStringContainsString('never sensitive', $sOutput);
-		$this->assertStringContainsString('add the missing + on line 8', $sOutput);
-		$this->assertStringContainsString('drop line 9', $sOutput);
+		$this->assertStringContainsString('Line 8: add the missing +', $sOutput);
+		$this->assertStringContainsString('Line 9: drop the line', $sOutput);
 		$this->assertStringContainsString('Classification overrides cleaned', $sOutput);
 		$this->assertStringNotContainsString('Files reconciled', $sOutput);
 		$this->assertStringNotContainsString('WITNESS', $sOutput);
@@ -181,6 +181,26 @@ class SensitiveConfigCliTest extends TestCase
 		$this->assertStringContainsString('already clean', $sOutput);
 		[$iCode] = $this->RunCli(['--check', '--clean']);
 		$this->assertSame(2, $iCode);
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testYesSkipsTheConfirmation(): void
+	{
+		[$iCode, $sOutput] = $this->RunCli(['--fix', '--yes']);
+		$this->assertContains($iCode, [0, 1]); // A non-root account must still remediate ownership.
+		$this->assertStringNotContainsString('Type APPLY', $sOutput);
+		$this->assertStringContainsString('Files reconciled', $sOutput);
+		$this->assertSame([], (new ClassicConfigFile(file_get_contents($this->sConfigFile)))->GetKeys());
+	}
+
+	/** @since 3.2.5 N°10293 */
+	public function testCheckExplainsWhatToReconcileAndTheNextStep(): void
+	{
+		[$iCode, $sOutput] = $this->RunCli([]);
+		$this->assertSame(1, $iCode);
+		$this->assertMatchesRegularExpression('/MOVE\s+db_pwd\s+Move to the sensitive configuration/', $sOutput);
+		$this->assertStringContainsString('Next step: run sudo php setup/validate-sensitive-config.php', $sOutput);
+		$this->assertStringNotContainsString('WITNESS', $sOutput);
 	}
 
 	/** @since 3.2.5 N°10293 */
@@ -202,7 +222,7 @@ class SensitiveConfigCliTest extends TestCase
 		$sBefore = file_get_contents($this->sConfigFile);
 		[$iCode, $sOutput] = $this->RunCli(['--fix'], "APPLY\n");
 		$this->assertSame(1, $iCode);
-		$this->assertStringContainsString('[CONFLICT] db_pwd SHA256', $sOutput);
+		$this->assertStringContainsString('SHA256 standard=', $sOutput);
 		$this->assertStringNotContainsString('WITNESS', $sOutput);
 		$this->assertStringNotContainsString('Type APPLY', $sOutput);
 		$this->assertSame($sBefore, file_get_contents($this->sConfigFile));
@@ -227,7 +247,7 @@ class SensitiveConfigCliTest extends TestCase
 		file_put_contents($this->sYamlPath, "db_pwd: WITNESS_YAML\nencryption_key: WITNESS_KEY\n");
 		[$iCode, $sOutput] = $this->RunCli(['--check']);
 		$this->assertSame(1, $iCode);
-		$this->assertStringContainsString('[PLAN] CONFLICT db_pwd', $sOutput);
+		$this->assertMatchesRegularExpression('/CONFLICT\s+db_pwd/', $sOutput);
 	}
 
 	/** @since 3.2.5 N°10293 */

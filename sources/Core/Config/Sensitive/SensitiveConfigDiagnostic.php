@@ -81,6 +81,9 @@ final class SensitiveConfigDiagnostic
 		foreach ($oParameters->GetRemoved() as $sId) {
 			$this->Add(self::SEVERITY_INFO, 'I_DECLASSIFIED', $sId, 'Parameter declassified through '.SensitiveParameters::LOCAL_FILE_NAME);
 		}
+		foreach ($oParameters->GetAdded() as $sId) {
+			$this->Add(self::SEVERITY_INFO, 'I_CLASSIFIED', $sId, 'Parameter classified as sensitive through '.SensitiveParameters::LOCAL_FILE_NAME);
+		}
 		foreach ($oParameters->GetRefused() as $sId) {
 			$this->Add(self::SEVERITY_WARNING, 'W_NEVER_SENSITIVE', $sId, 'Cannot be classified as sensitive: ignored in '.SensitiveParameters::LOCAL_FILE_NAME.', use --clean to remove the line');
 		}
@@ -95,10 +98,10 @@ final class SensitiveConfigDiagnostic
 			if ($bInStore && $bInFile) {
 				$bSame = ($aStoreRaw[$sId] === $this->GetFileValue($sId, $aFileSettings, $aFileModuleSettings));
 				$this->Add(self::SEVERITY_WARNING, 'W_DUPLICATE', $sId, 'Defined in both files, the value of the standard configuration file is ignored');
-				$this->aPlan[] = ['action' => $bSame ? self::PLAN_DEDUPE : self::PLAN_CONFLICT, 'key' => $sId];
+				$this->aPlan[] = ['action' => $bSame ? self::PLAN_DEDUPE : self::PLAN_CONFLICT, 'key' => $sId, 'target' => 'yaml'];
 			} elseif ($bInFile) {
 				$this->Add(self::SEVERITY_WARNING, 'W_MISPLACED', $sId, 'Only defined in the standard configuration file: still read from it, to be moved to the sensitive configuration file');
-				$this->aPlan[] = ['action' => self::PLAN_MOVE, 'key' => $sId];
+				$this->aPlan[] = ['action' => self::PLAN_MOVE, 'key' => $sId, 'target' => 'yaml'];
 			} elseif (!$bInStore) {
 				$bIsCore = $oDefaults->IsProperty($sId);
 				if (SensitiveParameters::IsMandatoryLegacySetting($sId) || ($bIsCore && $oDefaults->GetDefault($sId) === null)) {
@@ -118,6 +121,15 @@ final class SensitiveConfigDiagnostic
 			}
 			if (!in_array($sId, $aEffective, true)) {
 				$this->Add(self::SEVERITY_WARNING, 'W_ORPHAN', $sId, 'Not in the effective sensitive set: ignored');
+				if ($bKnown) {
+					// Not sensitive anymore (declassified): the value belongs to the standard configuration file
+					if ($this->IsInFile($sId, $aFileSettings, $aFileModuleSettings)) {
+						$bSame = ($value === $this->GetFileValue($sId, $aFileSettings, $aFileModuleSettings));
+						$this->aPlan[] = ['action' => $bSame ? self::PLAN_DEDUPE : self::PLAN_CONFLICT, 'key' => $sId, 'target' => 'classic'];
+					} else {
+						$this->aPlan[] = ['action' => self::PLAN_MOVE, 'key' => $sId, 'target' => 'classic'];
+					}
+				}
 			}
 			if (!$bPlaceholdersEnabled && $this->ContainsPlaceholder($value)) {
 				$this->Add(self::SEVERITY_WARNING, 'W_PLACEHOLDER_DISABLED', $sId, 'Placeholder found but ITOP_CONFIG_PLACEHOLDERS is not set in this context');
@@ -181,7 +193,7 @@ final class SensitiveConfigDiagnostic
 	}
 
 	/**
-	 * @return array<int, array{action: string, key: string}> reconciliation plan (never applied by this class)
+	 * @return array<int, array{action: string, key: string, target: string}> reconciliation plan (never applied by this class), the target being the file that keeps the value: 'yaml' (sensitive store) or 'classic' (standard configuration file)
 	 */
 	public function GetPlan(): array
 	{

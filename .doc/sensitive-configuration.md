@@ -15,15 +15,20 @@ The permissions of its directory are not checked: a user who can write in it can
 The system administrator can check an environment without changing any files:
 
 ```sh
-sudo php setup/validate-sensitive-config.php --check --env=production
+sudo php setup/validate-sensitive-config.php
 ```
 
+`--check` is the default command, and `--env` defaults to `production`. The output lists the files, the findings
+(errors first), the parameters to reconcile with the action that `--fix` would take (`MOVE`, `DEDUPE` or `CONFLICT`),
+a summary and the next step to run. Colors are only used on a terminal and disabled by `NO_COLOR`.
+`--help` lists the commands and options with examples.
+
 The tool is meant to be run as root; `--check` also works as the web server user. On Linux, `--check` warns (`W_PERMS`)
-unless the sensitive configuration file belongs to root, has the group of the web server user (`--web-user`, default
-`www-data`) and is read-only for both (`0440`).
+unless the sensitive configuration file belongs to root, has the group of the web server user (`--web-user`, default: the
+first existing user among `www-data`, `apache`, `nginx`, `http`, `www` and `httpd`) and is read-only for both (`0440`).
 
 When the sensitive configuration file is missing, both `--check` and `--fix` stop
-after an `[ERROR] STATUS ... missing file` line: run the setup to create it. They
+after an `ERROR` line: run the setup to create it. They
 must be run on the machine (or in the container) that holds the file.
 
 When iTop runs without this file (deleted, not mounted, or in a directory that the web server cannot
@@ -57,8 +62,10 @@ parameters that are still in the configuration file into the sensitive configura
 file (filesystem only):
 
 ```sh
-sudo php setup/validate-sensitive-config.php --fix --env=production --web-user=www-data
+sudo php setup/validate-sensitive-config.php --fix
 ```
+
+The confirmation can be skipped with `--yes` (or `-y`), for scripts.
 
 To store the file outside of `conf/`, prepare the destination directory and set its
 location before running the setup:
